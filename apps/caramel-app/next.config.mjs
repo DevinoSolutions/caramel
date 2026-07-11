@@ -1,6 +1,11 @@
+import path from 'path';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-    outputFileTracingRoot: process.cwd(),
+    outputFileTracingRoot: path.join(process.cwd(), '../../'),
+    turbopack: {
+        root: path.join(process.cwd(), '../../'),
+    },
     images: {
         remotePatterns: [
             {
