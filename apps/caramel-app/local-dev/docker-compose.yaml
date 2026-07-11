@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: mini-linkedin-postgres
+    restart: unless-stopped
+    environment:
+      # Official image requires discrete vars
+      POSTGRES_USER: ${POSTGRES_USER:-${DB_USER:-linkedin}}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${DB_PASSWORD:-linkedin}}
+      POSTGRES_DB: ${POSTGRES_DB:-${DB_NAME:-linkedin}}
+    ports:
+      - "6050:${POSTGRES_PORT:-5432}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-${DB_USER:-linkedin}} -d ${POSTGRES_DB:-${DB_NAME:-linkedin}} -p ${POSTGRES_PORT:-5432}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
