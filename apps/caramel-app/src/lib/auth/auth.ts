@@ -1,4 +1,8 @@
 import ResetPasswordTemplate from '@/emails/ResetPasswordTemplate'
+import {
+    ACCOUNT_LINKING,
+    unverifiedAccountTakeBack,
+} from '@/lib/auth/accountLinking'
 import { createAppleSocialProviderConfig } from '@/lib/auth/appleClientSecret'
 import { dynamicRegistrationDefaultsToPublicClient } from '@/lib/auth/dcrPublicClient'
 import {
@@ -218,7 +222,11 @@ export const auth = betterAuth({
     // account deletion (T-5065); oauthTokenCrypto.ts reads and writes the same
     // format for the extension/app mint. Rows written before this was enabled
     // stay readable (plain text is passed through).
-    account: { encryptOAuthTokens: true },
+    //
+    // Same email = same account, whatever the sign-in method (owner rule
+    // 2026-10-27): policy and the take-back of an unverified account in
+    // src/lib/auth/accountLinking.ts.
+    account: { encryptOAuthTokens: true, accountLinking: ACCOUNT_LINKING },
     // Every account created THROUGH better-auth (email sign-up, Google, Apple)
     // is recorded once: `users.acquisition` + the `signup_completed` event.
     // The extension's own OAuth mint creates users with raw Prisma (this hook
@@ -230,7 +238,29 @@ export const auth = betterAuth({
     // every other account creation gets its start from recordSignup. Never
     // throws, never alters the request (signupHook.ts handleSignupFlowStarting).
     hooks: signupAuthHooks,
-    databaseHooks: signupDatabaseHooks,
+    databaseHooks: {
+        ...signupDatabaseHooks,
+        account: {
+            create: {
+                // A Google/Apple sign-in proving the address of an UNVERIFIED
+                // account takes it back first: every session revoked, the
+                // password cleared (accountLinking.ts).
+                before: unverifiedAccountTakeBack(event => {
+                    Sentry.captureMessage(
+                        'auth: unverified account taken back on link',
+                        {
+                            level: 'warning',
+                            tags: {
+                                area: 'auth',
+                                event: 'account-link-take-back',
+                            },
+                            extra: { ...event },
+                        },
+                    )
+                }),
+            },
+        },
+    },
     // The jwt plugin's own `/token` route hands the browser a SESSION JWT
     // signed with the same key as MCP access tokens. Nothing here uses it,
     // and the OAuth provider docs require it off (OAuth Provider Mode).
