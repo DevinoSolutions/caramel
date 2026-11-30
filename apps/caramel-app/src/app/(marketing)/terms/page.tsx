@@ -1,4 +1,4 @@
-import { BASE_URL } from '@/lib/env.client'
+import { ogCardImages } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import TermsPageClient from './TermsPageClient'
 
@@ -11,7 +11,7 @@ const title = 'Caramel | Terms of Service'
 const description =
     'The terms for using Caramel: the free coupon extension, grabcaramel.com and the Caramel apps. Codes, accounts, acceptable use, and liability.'
 const canonicalUrl = 'https://grabcaramel.com/terms'
-const banner = `${BASE_URL}/caramel_banner.png`
+const card = ogCardImages('terms')
 
 export const metadata: Metadata = {
     title,
@@ -25,20 +25,14 @@ export const metadata: Metadata = {
         title,
         description,
         locale: 'en_US',
-        images: [
-            {
-                url: banner,
-                width: 1200,
-                height: 630,
-            },
-        ],
+        images: card.openGraph,
     },
     twitter: {
         card: 'summary_large_image',
         site: '@CaramelOfficial',
         title,
         description,
-        images: [banner],
+        images: card.twitter,
     },
 }
 

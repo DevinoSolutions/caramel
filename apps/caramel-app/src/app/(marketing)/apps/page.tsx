@@ -1,4 +1,5 @@
 import { BASE_URL } from '@/lib/env.client'
+import { ogCardImages } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import AppsPageClient from './AppsPageClient'
 import { generateAppsStructuredData } from './appsStructuredData'
@@ -12,7 +13,7 @@ const title = `Caramel Extension — Download for ${browsers.join(', ')}`
 const description =
     'Get the free Caramel coupon extension from the Chrome Web Store, Firefox Add-ons, Microsoft Edge Add-ons or the App Store, and see what the installed extension actually does.'
 const canonicalUrl = `${BASE_URL.replace(/\/+$/, '')}/apps`
-const banner = `${BASE_URL}/caramel_banner.png`
+const card = ogCardImages('apps')
 
 export const metadata: Metadata = {
     title,
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
         title,
         description,
         locale: 'en_US',
-        images: [{ url: banner, width: 1200, height: 630 }],
+        images: card.openGraph,
         siteName: 'Caramel',
     },
     twitter: {
@@ -32,7 +33,7 @@ export const metadata: Metadata = {
         site: '@CaramelOfficial',
         title,
         description,
-        images: [banner],
+        images: card.twitter,
         creator: '@CaramelOfficial',
     },
     robots: {

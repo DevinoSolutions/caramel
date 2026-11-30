@@ -1,5 +1,5 @@
 import { safeReturnPath } from '@/lib/auth/safeReturnPath'
-import { BASE_URL } from '@/lib/env.client'
+import { ogCardImages } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import VerifyPageClient from './VerifyPageClient'
@@ -8,8 +8,7 @@ const title = 'Caramel | Verify Email'
 const description =
     'Verify your email address to activate your Caramel account and start saving with our coupon extension.'
 const canonicalUrl = 'https://grabcaramel.com/verify'
-const base = BASE_URL
-const banner = `${base}/caramel_banner.png`
+const card = ogCardImages('verify')
 
 export const metadata: Metadata = {
     title,
@@ -25,20 +24,14 @@ export const metadata: Metadata = {
         title,
         description,
         locale: 'en_US',
-        images: [
-            {
-                url: banner,
-                width: 1200,
-                height: 630,
-            },
-        ],
+        images: card.openGraph,
     },
     twitter: {
         card: 'summary_large_image',
         site: '@CaramelOfficial',
         title,
         description,
-        images: [banner],
+        images: card.twitter,
     },
 }
 

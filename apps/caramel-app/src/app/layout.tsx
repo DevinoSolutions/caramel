@@ -8,6 +8,7 @@ import {
     SAFARI_APP_STORE_URL,
 } from '@/lib/brandLinks'
 import { BASE_URL } from '@/lib/env.client'
+import { HOME_OG_CARD_ID, ogCardImages } from '@/lib/og/ogCards'
 import { LLMS_TXT_ALTERNATE_TYPES } from '@/lib/seo/llmsTxtAlternate'
 import '@/styles/globals.css'
 import type { Metadata, Viewport } from 'next'
@@ -26,6 +27,11 @@ import Providers from './providers'
 const description =
     'Free, open-source coupon extension and app for Chrome, Firefox, Edge & Safari — the privacy-first Honey alternative that applies the best codes at checkout.'
 
+// The home page's own link-preview card. Every other public page declares
+// its own (src/lib/og/ogCards.ts); tests/unit/og-cards.test.tsx fails on one
+// that falls back to this.
+const homeCard = ogCardImages(HOME_OG_CARD_ID)
+
 export const metadata: Metadata = {
     title: 'Caramel: Free Coupon Extension & Trusted Honey Alternative',
     description,
@@ -36,7 +42,15 @@ export const metadata: Metadata = {
         title: 'Caramel: Free Coupon Extension & Trusted Honey Alternative',
         description,
         url: '/',
-        images: ['/caramel_banner.png'],
+        siteName: 'Caramel',
+        images: homeCard.openGraph,
+    },
+    twitter: {
+        card: 'summary_large_image',
+        site: '@CaramelOfficial',
+        title: 'Caramel: Free Coupon Extension & Trusted Honey Alternative',
+        description,
+        images: homeCard.twitter,
     },
     // Icons reach every edge with rounded corners: Google search crops the
     // favicon to a circle on a white disc (padding there showed as a small

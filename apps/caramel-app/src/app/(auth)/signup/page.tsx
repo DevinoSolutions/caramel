@@ -1,5 +1,5 @@
 import { safeReturnPath } from '@/lib/auth/safeReturnPath'
-import { BASE_URL } from '@/lib/env.client'
+import { ogCardImages } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import SignupPageClient from './SignupPageClient'
 
@@ -11,8 +11,7 @@ const title = 'Create a free Caramel account | Coupon Extension Sign Up'
 const description =
     'Create a free Caramel account to automatically apply coupon codes at checkout. Open source, no ads, and it never hijacks affiliate commissions.'
 const canonicalUrl = 'https://grabcaramel.com/signup'
-const base = BASE_URL
-const banner = `${base}/caramel_banner.png`
+const card = ogCardImages('signup')
 
 export const metadata: Metadata = {
     title,
@@ -28,20 +27,14 @@ export const metadata: Metadata = {
         title,
         description,
         locale: 'en_US',
-        images: [
-            {
-                url: banner,
-                width: 1200,
-                height: 630,
-            },
-        ],
+        images: card.openGraph,
     },
     twitter: {
         card: 'summary_large_image',
         site: '@CaramelOfficial',
         title,
         description,
-        images: [banner],
+        images: card.twitter,
     },
 }
 

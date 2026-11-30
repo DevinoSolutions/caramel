@@ -8,6 +8,7 @@ import {
     agentGuide,
 } from '@/lib/agentSetup/agentSetup.config'
 import { BASE_URL } from '@/lib/env.client'
+import { agentGuideOgCardId, ogCardImages } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -33,6 +34,7 @@ export async function generateMetadata({
     const guide = agentGuide((await params).agent)
     if (!guide) return {}
     const title = `Set up ${APP_NAME} in ${guide.name}`
+    const card = ogCardImages(agentGuideOgCardId(guide.id))
     return {
         title,
         description: guide.summary,
@@ -45,7 +47,14 @@ export async function generateMetadata({
             title,
             description: guide.summary,
             siteName: APP_NAME,
-            images: ['/caramel_banner.png'],
+            images: card.openGraph,
+        },
+        twitter: {
+            card: 'summary_large_image',
+            site: '@CaramelOfficial',
+            title,
+            description: guide.summary,
+            images: card.twitter,
         },
     }
 }

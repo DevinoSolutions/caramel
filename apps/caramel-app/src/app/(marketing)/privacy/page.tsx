@@ -1,4 +1,4 @@
-import { BASE_URL } from '@/lib/env.client'
+import { ogCardImages } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import PrivacyPageClient from './PrivacyPageClient'
 
@@ -6,8 +6,7 @@ const title = 'Caramel | Privacy Policy'
 const description =
     'Learn how Caramel protects your privacy and handles your data. Our commitment to transparency and security.'
 const canonicalUrl = 'https://grabcaramel.com/privacy'
-const base = BASE_URL
-const banner = `${base}/caramel_banner.png`
+const card = ogCardImages('privacy')
 
 export const metadata: Metadata = {
     title,
@@ -21,20 +20,14 @@ export const metadata: Metadata = {
         title,
         description,
         locale: 'en_US',
-        images: [
-            {
-                url: banner,
-                width: 1200,
-                height: 630,
-            },
-        ],
+        images: card.openGraph,
     },
     twitter: {
         card: 'summary_large_image',
         site: '@CaramelOfficial',
         title,
         description,
-        images: [banner],
+        images: card.twitter,
     },
 }
 
