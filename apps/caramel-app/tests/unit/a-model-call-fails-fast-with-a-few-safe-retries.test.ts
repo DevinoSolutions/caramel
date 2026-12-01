@@ -242,10 +242,11 @@ describe('fastFailFetch', () => {
 })
 
 describe('a busy reply with the proxy paid-fallback verdict', () => {
-    it('is returned as it is and never sent again', async () => {
+    it('is returned as it is when a paid call was made or the loop brake fired', async () => {
         for (const verdict of [
+            'paid; reason=busy',
             'failed; reason=send_error; paid_status=502',
-            'refused; reason=loop',
+            'refused; reason=loop_brake',
         ]) {
             const { fetch, calls } = scripted([
                 new Response('busy', {
@@ -259,5 +260,19 @@ describe('a busy reply with the proxy paid-fallback verdict', () => {
             expect(res.status).toBe(503)
             expect(calls).toHaveLength(1)
         }
+    })
+
+    it('is still retried when the proxy dialled nothing paid', async () => {
+        const { fetch, calls } = scripted([
+            new Response('busy', {
+                status: 503,
+                headers: { 'x-orf-fallback': 'skipped; reason=no_key' },
+            }),
+            new Response('ok', { status: 200 }),
+        ])
+        const send = fastFailFetch(fetch, { sleep: noSleep })
+        const res = await send('https://p/x', paidInit)
+        expect(res.status).toBe(200)
+        expect(calls).toHaveLength(2)
     })
 })

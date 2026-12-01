@@ -91,13 +91,23 @@ export type FastFailOptions = {
 }
 
 /**
- * The proxy's verdict on its paid fallback (`paid; ...`, `failed; ...` or
- * `refused; ...`). A busy reply that carries it already went through the paid
- * route, or was refused it on purpose (a brake, the kill switch): sending it
- * again only repeats that, or trips the proxy's loop brake. It is returned as
- * it is, never retried.
+ * The proxy's verdict on its paid fallback. A busy reply whose verdict shows a
+ * paid call was made (`paid; ...`, or `failed; ...; paid_status=NNN`) or the
+ * proxy's loop brake fired (`refused; reason=loop_brake`) is returned as it is:
+ * sending it again repeats a paid try or trips the brake again. Other verdicts
+ * (`skipped; ...`, a kill-switch or size refusal) dialled nothing paid, so the
+ * normal retry still applies.
  */
 const PROXY_VERDICT_HEADER = 'x-orf-fallback'
+
+function paidVerdict(res: Response): boolean {
+    const v = (res.headers.get(PROXY_VERDICT_HEADER) ?? '').toLowerCase()
+    return (
+        v.startsWith('paid') ||
+        v.includes('paid_status=') ||
+        v.includes('reason=loop_brake')
+    )
+}
 
 const PAID_HEADER_PREFIX = 'x-orf-fallback-'
 
@@ -240,7 +250,7 @@ export function fastFailFetch(
                     signal: controller.signal,
                 })
                 clearTimeout(timer)
-                const verdict = res.headers.has(PROXY_VERDICT_HEADER)
+                const verdict = paidVerdict(res)
                 if (!AI_RETRY_STATUSES.has(res.status) || verdict) {
                     return withIdleCut(res, idleMs, attempts, () =>
                         controller.abort(),
