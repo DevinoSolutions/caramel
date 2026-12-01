@@ -1,6 +1,6 @@
 import { safeReturnPath } from '@/lib/auth/safeReturnPath'
 import { oauthAuthorizeContinuation } from '@/lib/mcp/authorizeContinuation'
-import { ogCardImages } from '@/lib/og/ogCards'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import LoginPageClient from './LoginPageClient'
 
@@ -12,7 +12,7 @@ const title = 'Sign in to Caramel | Coupon Extension Login'
 const description =
     'Sign in to your Caramel account to sync saved coupons across browsers and manage the free, open-source coupon extension.'
 const canonicalUrl = 'https://grabcaramel.com/login'
-const card = ogCardImages('login')
+const card = ogCardMeta('login')
 
 export const metadata: Metadata = {
     title,
@@ -39,6 +39,7 @@ export const metadata: Metadata = {
         description,
         images: card.twitter,
     },
+    other: card.other,
 }
 
 /* Params read on the server, like /verify — see that page for the full note.

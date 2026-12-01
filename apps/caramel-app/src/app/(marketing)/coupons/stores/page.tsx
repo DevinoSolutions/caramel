@@ -1,7 +1,7 @@
 import StoreLetterStrip from '@/components/coupons/store-letter-strip'
 import { BASE_URL } from '@/lib/env.client'
 import { jsonLdString } from '@/lib/jsonLd'
-import { ogCardImages } from '@/lib/og/ogCards'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import { DIRECTORY_BODY, storeDirectorySummary } from '@/lib/seo/guidePageCopy'
 import {
     bucketStoresByLetter,
@@ -23,7 +23,7 @@ const title = 'All stores with coupon codes A–Z | Caramel'
 const description =
     'Every store Caramel has live coupon codes for, listed A to Z. Pick a letter to browse stores and their current promo codes.'
 const canonical = `${baseUrl}${directoryPath()}`
-const card = ogCardImages('coupons-stores')
+const card = ogCardMeta('coupons__stores')
 
 export const metadata: Metadata = {
     title,
@@ -46,6 +46,7 @@ export const metadata: Metadata = {
         description,
         images: card.twitter,
     },
+    other: card.other,
 }
 
 export default async function StoreDirectoryIndexPage() {

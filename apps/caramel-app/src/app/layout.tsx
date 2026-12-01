@@ -8,7 +8,7 @@ import {
     SAFARI_APP_STORE_URL,
 } from '@/lib/brandLinks'
 import { BASE_URL } from '@/lib/env.client'
-import { HOME_OG_CARD_ID, ogCardImages } from '@/lib/og/ogCards'
+import { HOME_OG_CARD_ID, ogCardMeta } from '@/lib/og/ogCards'
 import { LLMS_TXT_ALTERNATE_TYPES } from '@/lib/seo/llmsTxtAlternate'
 import '@/styles/globals.css'
 import type { Metadata, Viewport } from 'next'
@@ -30,7 +30,7 @@ const description =
 // The home page's own link-preview card. Every other public page declares
 // its own (src/lib/og/ogCards.ts); tests/unit/og-cards.test.tsx fails on one
 // that falls back to this.
-const homeCard = ogCardImages(HOME_OG_CARD_ID)
+const homeCard = ogCardMeta(HOME_OG_CARD_ID)
 
 export const metadata: Metadata = {
     title: 'Caramel: Free Coupon Extension & Trusted Honey Alternative',
@@ -52,6 +52,7 @@ export const metadata: Metadata = {
         description,
         images: homeCard.twitter,
     },
+    other: homeCard.other,
     // Icons reach every edge with rounded corners: Google search crops the
     // favicon to a circle on a white disc (padding there showed as a small
     // boxed tile; corner rounding stays outside the circle), while browser

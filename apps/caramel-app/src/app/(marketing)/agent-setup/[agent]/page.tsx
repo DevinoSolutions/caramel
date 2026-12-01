@@ -8,7 +8,7 @@ import {
     agentGuide,
 } from '@/lib/agentSetup/agentSetup.config'
 import { BASE_URL } from '@/lib/env.client'
-import { agentGuideOgCardId, ogCardImages } from '@/lib/og/ogCards'
+import { agentGuideOgCardId, ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -34,7 +34,7 @@ export async function generateMetadata({
     const guide = agentGuide((await params).agent)
     if (!guide) return {}
     const title = `Set up ${APP_NAME} in ${guide.name}`
-    const card = ogCardImages(agentGuideOgCardId(guide.id))
+    const card = ogCardMeta(agentGuideOgCardId(guide.id))
     return {
         title,
         description: guide.summary,
@@ -56,6 +56,7 @@ export async function generateMetadata({
             description: guide.summary,
             images: card.twitter,
         },
+        other: card.other,
     }
 }
 

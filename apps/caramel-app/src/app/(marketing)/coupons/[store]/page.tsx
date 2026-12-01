@@ -15,8 +15,8 @@ import { BASE_URL } from '@/lib/env.client'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
 import {
     COUPONS_OG_CARD_ID,
-    ogCardImages,
-    storeOgCardImages,
+    ogCardMeta,
+    storeOgCardMeta,
 } from '@/lib/og/ogCards'
 import { buildStoreFaq } from '@/lib/seo/storeFaq'
 import { evaluateStorePageIndexability } from '@/lib/seo/storeIndexability'
@@ -152,7 +152,7 @@ export async function generateMetadata({
          * cannot be registered. */
         // No store to name on a card: it takes the coupons section's, not the
         // home card it would inherit from the root layout.
-        const sectionCard = ogCardImages(COUPONS_OG_CARD_ID)
+        const sectionCard = ogCardMeta(COUPONS_OG_CARD_ID)
         return {
             title: 'Coupons | Caramel',
             description: 'Find coupons and promo codes on Caramel.',
@@ -169,6 +169,7 @@ export async function generateMetadata({
                 site: '@CaramelOfficial',
                 images: sectionCard.twitter,
             },
+            other: sectionCard.other,
         }
     }
     // Canonical always points at the NORMALIZED base-domain URL: this route
@@ -196,7 +197,7 @@ export async function generateMetadata({
     // The link-preview card says what this page lists (store, live count,
     // best percent off), from the same catalog read. Declaring `openGraph`
     // REPLACES the root layout's object wholesale, so the image is stated here.
-    const card = storeOgCardImages({ base, total, facts, uk })
+    const card = storeOgCardMeta({ base, total, facts, uk })
 
     return {
         title,
@@ -219,6 +220,7 @@ export async function generateMetadata({
             description,
             images: card.twitter,
         },
+        other: card.other,
     }
 }
 

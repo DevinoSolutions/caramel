@@ -1,7 +1,7 @@
 import StoreLetterStrip from '@/components/coupons/store-letter-strip'
 import SearchSection from '@/components/supported-site/search-section'
 import { listRecentlyAddedStores, listTopSites } from '@/lib/couponsRepo'
-import { ogCardImages } from '@/lib/og/ogCards'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import {
     RECENTLY_ADDED_STORE_COUNT,
     formatStoreAddedLabel,
@@ -22,7 +22,7 @@ const title = '4,000+ Supported Stores — Caramel Coupon Extension'
 const description =
     'Search the 4,000+ online stores where the free Caramel coupon extension finds and applies promo codes at checkout, and see the stores added most recently.'
 const canonicalUrl = 'https://grabcaramel.com/supported-stores'
-const card = ogCardImages('supported-stores')
+const card = ogCardMeta('supported-stores')
 
 export const metadata: Metadata = {
     title,
@@ -45,6 +45,7 @@ export const metadata: Metadata = {
         description,
         images: card.twitter,
     },
+    other: card.other,
 }
 
 export default async function SupportedSitesPage() {

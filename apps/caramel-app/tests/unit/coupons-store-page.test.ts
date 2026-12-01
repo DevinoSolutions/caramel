@@ -546,10 +546,10 @@ describe('StoreCouponsPage generateMetadata — canonical normalization + thin-p
         // count and best percent-off (tests/unit/og-cards.test.tsx).
         expect(metadata.openGraph?.images).toEqual([
             {
-                url: `${BASE_URL}/og/coupons/example.com.png?v=1-10`,
+                url: `${BASE_URL}/og/coupons/example.com.png?v=v2-1-10`,
                 width: 1200,
                 height: 630,
-                alt: 'Example Promo Codes & Coupons. 1 code, up to 10% off',
+                alt: 'Example promo codes. 1 code, up to 10% off',
             },
         ])
     })

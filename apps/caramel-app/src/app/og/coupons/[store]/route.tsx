@@ -19,7 +19,7 @@ import * as Sentry from '@sentry/nextjs'
 
 export const dynamic = 'force-dynamic'
 
-// The page puts the data its card was drawn from in `?v=` (storeOgCardImages),
+// The page puts the data its card was drawn from in `?v=` (storeOgCardMeta),
 // so a URL whose `v` matches the catalog shows that data for good. Anything
 // else (no `v`, or a count that has moved since) is kept only briefly.
 const CACHE_MATCHING_VERSION = 'public, max-age=31536000, immutable'

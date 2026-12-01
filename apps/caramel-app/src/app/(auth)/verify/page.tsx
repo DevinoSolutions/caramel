@@ -1,5 +1,5 @@
 import { safeReturnPath } from '@/lib/auth/safeReturnPath'
-import { ogCardImages } from '@/lib/og/ogCards'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import VerifyPageClient from './VerifyPageClient'
@@ -8,7 +8,7 @@ const title = 'Caramel | Verify Email'
 const description =
     'Verify your email address to activate your Caramel account and start saving with our coupon extension.'
 const canonicalUrl = 'https://grabcaramel.com/verify'
-const card = ogCardImages('verify')
+const card = ogCardMeta('verify')
 
 export const metadata: Metadata = {
     title,
@@ -33,6 +33,7 @@ export const metadata: Metadata = {
         description,
         images: card.twitter,
     },
+    other: card.other,
 }
 
 /* The params are read HERE, on the server, and handed down as props.

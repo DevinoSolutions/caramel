@@ -22,7 +22,7 @@ export async function GET(
     const { card } = await params
     const content = OG_CARDS.get(card.replace(/\.png$/, ''))
     if (!content) notFound()
-    // A card's URL carries a hash of its words (ogCardImages), so a URL never
+    // A card's URL carries a hash of its words (ogCardMeta), so a URL never
     // changes what it shows.
     return ogCardPngResponse(
         await renderOgCardPng(content),

@@ -2,7 +2,7 @@ import InstallCallout from '@/components/growth/InstallCallout'
 import SourceRefList, { SourceList } from '@/components/seo/SourceRefs'
 import { BASE_URL } from '@/lib/env.client'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
-import { ogCardImages } from '@/lib/og/ogCards'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
@@ -33,7 +33,7 @@ const year = COMPARISON_CHECKED_ON.getUTCFullYear()
 
 const title = `Best Coupon Extensions ${year}: Honey vs SimplyCodes | Caramel`
 const description = `Honey, Capital One Shopping, SimplyCodes, Rakuten, Coupert and Caramel compared on price, business model, rewards and browsers. Checked ${checkedOn}.`
-const card = ogCardImages('compare-coupon-extensions')
+const card = ogCardMeta('compare__coupon-extensions')
 
 export const metadata: Metadata = {
     title,
@@ -56,6 +56,7 @@ export const metadata: Metadata = {
         description,
         images: card.twitter,
     },
+    other: card.other,
 }
 
 const sourceOrder = comparisonSourceOrder()

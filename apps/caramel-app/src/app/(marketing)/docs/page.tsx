@@ -5,7 +5,7 @@ import {
     isExternalDocsLink,
     type DocsLink,
 } from '@/lib/marketing/docsContent'
-import { ogCardImages } from '@/lib/og/ogCards'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
@@ -18,7 +18,7 @@ import Link from 'next/link'
 // src/lib/marketing/docsContent.ts, which the Markdown twin renders too.
 
 const canonicalUrl = `https://grabcaramel.com${DOCS_PATH}`
-const card = ogCardImages('docs')
+const card = ogCardMeta('docs')
 
 export const metadata: Metadata = {
     title: DOCS_PAGE_COPY.title,
@@ -40,6 +40,7 @@ export const metadata: Metadata = {
         description: DOCS_PAGE_COPY.description,
         images: card.twitter,
     },
+    other: card.other,
 }
 
 const linkClassName = 'font-semibold text-caramel underline hover:no-underline'

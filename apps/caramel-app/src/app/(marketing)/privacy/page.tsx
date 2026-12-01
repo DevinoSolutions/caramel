@@ -1,4 +1,4 @@
-import { ogCardImages } from '@/lib/og/ogCards'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import PrivacyPageClient from './PrivacyPageClient'
 
@@ -6,7 +6,7 @@ const title = 'Caramel | Privacy Policy'
 const description =
     'Learn how Caramel protects your privacy and handles your data. Our commitment to transparency and security.'
 const canonicalUrl = 'https://grabcaramel.com/privacy'
-const card = ogCardImages('privacy')
+const card = ogCardMeta('privacy')
 
 export const metadata: Metadata = {
     title,
@@ -29,6 +29,7 @@ export const metadata: Metadata = {
         description,
         images: card.twitter,
     },
+    other: card.other,
 }
 
 export default function Privacy() {

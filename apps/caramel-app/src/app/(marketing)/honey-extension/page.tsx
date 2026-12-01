@@ -2,7 +2,7 @@ import InstallCallout from '@/components/growth/InstallCallout'
 import SourceRefList, { SourceList } from '@/components/seo/SourceRefs'
 import { BASE_URL } from '@/lib/env.client'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
-import { ogCardImages } from '@/lib/og/ogCards'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import {
     COMPARISON_CHECKED_ON,
     COMPARISON_PATH,
@@ -37,7 +37,7 @@ const year = COMPARISON_CHECKED_ON.getUTCFullYear()
 
 const title = `Honey Extension in ${year}: What Changed and the Controversy Explained | Caramel`
 const description = `What PayPal's Honey extension does, how it makes money, the affiliate-link controversy and lawsuit, and how Caramel differs. Every claim sourced.`
-const card = ogCardImages('honey-extension')
+const card = ogCardMeta('honey-extension')
 
 export const metadata: Metadata = {
     title,
@@ -60,6 +60,7 @@ export const metadata: Metadata = {
         description,
         images: card.twitter,
     },
+    other: card.other,
 }
 
 const sourceOrder = honeyGuideSourceOrder()

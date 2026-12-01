@@ -1,6 +1,6 @@
 import { listActiveSources } from '@/lib/couponsRepo'
 import { BASE_URL } from '@/lib/env.client'
-import { ogCardImages } from '@/lib/og/ogCards'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import { toSourceMetrics } from '@/lib/sourceMetrics'
 import type { Metadata } from 'next'
 import { cache } from 'react'
@@ -17,7 +17,7 @@ const description =
     "Where Caramel's coupon codes come from: the sources feeding the catalog, with the code count and success rate of each one as it is published — or request a new source."
 const base = BASE_URL
 const canonicalUrl = `${base}/sources`
-const card = ogCardImages('sources')
+const card = ogCardMeta('sources')
 
 const baseMetadata: Metadata = {
     title,
@@ -41,6 +41,7 @@ const baseMetadata: Metadata = {
         description,
         images: card.twitter,
     },
+    other: card.other,
 }
 
 // cache(): generateMetadata needs the active-source list too (for the

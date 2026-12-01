@@ -1,7 +1,7 @@
 import StoreLetterStrip from '@/components/coupons/store-letter-strip'
 import { BASE_URL } from '@/lib/env.client'
 import { jsonLdString } from '@/lib/jsonLd'
-import { directoryLetterOgCardId, ogCardImages } from '@/lib/og/ogCards'
+import { directoryLetterOgCardId, ogCardMeta } from '@/lib/og/ogCards'
 import type { DirectoryLetter, DirectoryPage } from '@/lib/seo/storeDirectory'
 import {
     bucketStoresByLetter,
@@ -87,7 +87,7 @@ export async function generateMetadata(input: {
     // and stay out of the index (still followed — their store links are the
     // whole point). Page 1 is index, follow.
     const canonical = `${baseUrl}${directoryPath(letter)}`
-    const card = ogCardImages(directoryLetterOgCardId(letter))
+    const card = ogCardMeta(directoryLetterOgCardId(letter))
 
     return {
         title,
@@ -113,6 +113,7 @@ export async function generateMetadata(input: {
             description,
             images: card.twitter,
         },
+        other: card.other,
     }
 }
 

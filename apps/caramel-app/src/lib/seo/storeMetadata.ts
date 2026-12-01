@@ -215,40 +215,23 @@ function updatedThisMonth(
     return { long: format('long'), short: format('short') }
 }
 
-/**
- * What the store page is, with no count, date or site suffix: the head of its
- * <title> and the headline of its link-preview card (src/lib/og/ogCards.ts).
- */
-export function storeHeadline(input: {
-    base: string
-    total: number
-    uk: boolean
-}): string {
-    const { base, total, uk } = input
+export function buildStoreTitle(input: StoreMetadataInput): string {
+    const { base, total, facts, uk, now } = input
     const name = storeDisplayName(base)
     if (total <= 0) {
-        // Noindexed empty state: it must not advertise codes it does not have.
-        return uk
+        // Noindexed empty state: no count, no date.
+        const empty = uk
             ? `${name} Discount Codes & Voucher Codes`
             : `${name} Coupons & Promo Codes`
+        return fitting([`${empty}${SITE_SUFFIX}`, empty], TITLE_MAX)
     }
     // T-7856 pilot (storeIntentPilot.ts): four stores lead with the term order
     // their query uses. Every other store takes the default head.
-    return (
+    const head =
         storeIntentPilotFor(base)?.titleHead ??
         (uk
             ? `${name} Discount Codes & Vouchers`
             : `${name} Promo Codes & Coupons`)
-    )
-}
-
-export function buildStoreTitle(input: StoreMetadataInput): string {
-    const { total, facts, now } = input
-    const head = storeHeadline(input)
-    if (total <= 0) {
-        // Noindexed empty state: no count, no date.
-        return fitting([`${head}${SITE_SUFFIX}`, head], TITLE_MAX)
-    }
     const count = total.toLocaleString('en-US')
     const codes = total === 1 ? 'Code' : 'Codes'
     const month = updatedThisMonth(facts.lastUpdated, now)

@@ -1,15 +1,20 @@
 // Which link-preview card each public page shares, and the URL it is served
 // from. The card itself is drawn by ONE component (OgCard.tsx).
 //
-// Every page's metadata takes its og:image / twitter:image from ogCardImages()
-// or storeOgCardImages(); tests/unit/og-cards.test.tsx fails when a page does
-// not, when a page other than the home page uses the home card, and when a
-// card's text falls under the size floors in OgCard.tsx.
+// Every page's metadata takes its og:image, twitter:image and card tag from
+// ogCardMeta() or storeOgCardMeta(); tests/unit/og-cards.test.tsx fails when a
+// page does not, when a page other than the home page uses the home card, and
+// when a card breaks the limits in OgCard.tsx.
 //
-// WHAT A CARD MAY SAY: the page's own headline, rewritten for the card (no
-// " | Caramel" suffix), and at most one support line. Any number on a card is
-// one the page itself shows.
-import { STORE_LISTINGS } from '@/app/(marketing)/apps/storeListings'
+// The same list is registered in the shared card registry
+// (github.com/DevinoSolutions/og-cards, apps/caramel/cards.json), whose
+// `check.mjs --live caramel` compares each page's tag and alt text with it.
+// Change a card's words here and there together.
+//
+// WHAT A CARD MAY SAY: the page's own subject as a headline (under 30
+// characters draws largest) and at most one support line of 40 characters:
+// one true hook or datum, never a label and never the headline again. Any
+// number on a card is one the page itself shows.
 import {
     AGENT_GUIDES,
     APP_NAME,
@@ -17,174 +22,211 @@ import {
 } from '@/lib/agentSetup/agentSetup.config'
 import type { StoreCouponFacts } from '@/lib/couponsRepo'
 import { BASE_URL } from '@/lib/env.client'
-import { faqItems } from '@/lib/faqItems'
 import {
+    COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
-    formatComparisonDate,
 } from '@/lib/seo/extensionComparison'
 import {
     DIRECTORY_LETTERS,
     directoryLetterLabel,
     type DirectoryLetter,
 } from '@/lib/seo/storeDirectory'
-import { storeHeadline } from '@/lib/seo/storeMetadata'
-import { OG_CARD, type OgCardContent } from './OgCard'
+import { storeDisplayName } from '@/lib/seo/storeMetadata'
+import {
+    OG_CARD,
+    OG_SPEC_VERSION,
+    ogCardIcon,
+    type OgCardContent,
+    type OgIcon,
+} from './OgCard'
+import type { BrandIconName } from './ogIcons'
+import { STORE_MARKS } from './storeMarks.generated'
 
 const origin = BASE_URL.replace(/\/+$/, '')
+
+/** This app's id in the card registry. */
+const OG_APP_ID = 'caramel'
 
 export const HOME_OG_CARD_ID = 'home'
 /** The coupons section card: also what a store card falls back to. */
 export const COUPONS_OG_CARD_ID = 'coupons'
 
-/** Where the cards are served: /og/<id>.png and /og/coupons/<store>.png. */
+/** Where the cards are served: /og/<slug>.png and /og/coupons/<store>.png. */
 const OG_CARD_PATH = '/og'
 
-function joinWithAmpersand(items: readonly string[]): string {
-    if (items.length < 2) return items.join('')
-    return `${items.slice(0, -1).join(', ')} & ${items[items.length - 1]}`
+// Caramel has no plans at all: it is free, with nothing to upgrade to
+// (src/lib/marketing/pricingContent.ts: "completely free and always will be",
+// "$0 Forever"; the pricing page: "no premium tier"). So the hook says that,
+// not the registry's "Free forever plan available", which implies paid plans.
+const FREE_HOOK = 'Free forever, no paid tier'
+
+const comparisonYear = COMPARISON_CHECKED_ON.getUTCFullYear()
+const NAMED_IN_COMPARISON = new Set(['Caramel', 'Honey', 'Rakuten'])
+const otherComparedExtensions = COMPARED_EXTENSIONS.filter(
+    extension => !NAMED_IN_COMPARISON.has(extension.name),
+).length
+
+const AGENT_MARKS: Record<AgentId, BrandIconName> = {
+    'claude-code': 'claude',
+    codex: 'codex',
+    cursor: 'cursor',
+    opencode: 'opencode',
+    'github-copilot': 'githubcopilot',
 }
 
-// "Microsoft Edge" is "Edge" beside the other three browser names.
-const browsers = joinWithAmpersand(
-    STORE_LISTINGS.map(listing =>
-        listing.browserLabel.replace(/^Microsoft /, ''),
-    ),
-)
-const comparisonYear = COMPARISON_CHECKED_ON.getUTCFullYear()
+const DIRECTORY_SUPPORT = "With each store's live code count"
 
 const PAGE_CARDS = {
     [HOME_OG_CARD_ID]: {
-        headline: 'Free coupon extension & trusted Honey alternative',
-        support: `For ${browsers}`,
+        type: 'home',
+        headline: 'The trusted Honey alternative',
+        support: FREE_HOOK,
     },
     pricing: {
-        headline: 'Is Caramel free? Yes, free forever',
-        support: 'Open source. No premium tier, no credit card.',
+        type: 'pricing',
+        headline: 'Is Caramel free? Yes',
+        support: FREE_HOOK,
     },
     [COUPONS_OG_CARD_ID]: {
-        headline: 'Coupon codes & promo codes for top stores',
+        type: 'data',
+        headline: 'Coupon codes for 4,000+ stores',
         support: 'Copy a code or apply it at checkout',
     },
-    'coupons-stores': {
-        headline: 'All stores with coupon codes, A to Z',
-        support: 'Pick a letter to browse the stores',
+    coupons__stores: {
+        type: 'data',
+        headline: 'Coupon stores, A to Z',
+        support: 'Every store with live codes',
     },
     'supported-stores': {
+        type: 'data',
         headline: '4,000+ supported stores',
-        support: 'Where Caramel applies codes at checkout',
+        support: 'Codes applied for you at checkout',
     },
+    // The page is the four browser listings; Chrome's is the first a shopper
+    // looks for, so its mark stands for them.
     apps: {
-        headline: 'Download the Caramel extension',
-        support: `For ${browsers}`,
+        type: 'integration',
+        headline: 'Get the Caramel extension',
+        support: 'Chrome, Firefox, Edge and Safari',
+        icon: 'brand:googlechrome',
     },
     faq: {
-        headline: 'Caramel FAQ: your questions answered',
-        support: `${faqItems.length} answers about the free coupon extension`,
+        type: 'help',
+        headline: 'Caramel FAQ',
+        support: 'How codes are found and applied',
     },
     docs: {
-        headline: 'Caramel docs: install, privacy, support and agent setup',
+        type: 'docs',
+        headline: 'Caramel docs',
+        support: 'Install, privacy and agent setup',
     },
-    'compare-coupon-extensions': {
-        headline: `Best coupon extensions ${comparisonYear}: Honey vs SimplyCodes`,
-        support: `Checked ${formatComparisonDate(COMPARISON_CHECKED_ON)}`,
+    'compare__coupon-extensions': {
+        type: 'compare',
+        headline: `Best coupon extensions ${comparisonYear}`,
+        support: `Honey, Rakuten and ${otherComparedExtensions} more, compared`,
+        icon: 'brand:honey',
     },
     'honey-extension': {
-        headline: `Honey extension in ${comparisonYear}: what changed and the controversy`,
-        support: 'Every claim sourced',
+        type: 'compare',
+        headline: `Honey extension in ${comparisonYear}`,
+        support: 'What changed, every claim sourced',
+        icon: 'brand:honey',
     },
+    // The index of the agent guides names no single agent: general icon.
     'agent-setup': {
-        headline: `Set up ${APP_NAME} for your AI coding agent`,
-        support: 'Paste one sentence. No API key needed.',
+        type: 'agent-setup',
+        headline: `${APP_NAME} for your AI agent`,
+        support: 'Paste one sentence, no API key',
     },
     sources: {
-        headline: 'Where Caramel coupon codes come from',
-        support: 'Code count and success rate of each source',
+        type: 'data',
+        headline: "Where Caramel's codes come from",
+        support: 'Code count and success rate by source',
     },
     support: {
+        type: 'help',
         headline: 'Get help with Caramel',
-        support: 'Report a problem or request a feature',
+        support: 'Our team reads every message',
     },
-    privacy: {
-        headline: 'Caramel privacy policy',
-        support: 'How Caramel handles your data',
-    },
-    terms: {
-        headline: 'Caramel terms of service',
-        support: 'The coupon extension, the site and the apps',
-    },
+    privacy: { type: 'legal', headline: 'Privacy Policy' },
+    terms: { type: 'legal', headline: 'Terms of Service' },
     login: {
+        type: 'about',
         headline: 'Sign in to Caramel',
         support: 'Sync saved coupons across browsers',
+        icon: 'general:badge-check',
     },
     signup: {
+        type: 'about',
         headline: 'Create a free Caramel account',
         support: 'Open source, no ads',
+        icon: 'general:badge-check',
     },
     verify: {
-        headline: 'Verify your email for Caramel',
+        type: 'about',
+        headline: 'Verify your email',
+        support: 'Activates your Caramel account',
+        icon: 'general:mail',
     },
-} satisfies Record<string, OgCardContent>
+} satisfies Record<string, Omit<OgCardContent, 'slug'>>
 
 export type PageOgCardId = keyof typeof PAGE_CARDS
 export type OgCardId =
     | PageOgCardId
-    | `agent-setup-${AgentId}`
-    | `coupons-stores-${DirectoryLetter}`
+    | `agent-setup__${AgentId}`
+    | `coupons__stores__${DirectoryLetter}`
 
 export function agentGuideOgCardId(agent: AgentId): OgCardId {
-    return `agent-setup-${agent}`
+    return `agent-setup__${agent}`
 }
 
 export function directoryLetterOgCardId(letter: DirectoryLetter): OgCardId {
-    return `coupons-stores-${letter}`
+    return `coupons__stores__${letter}`
 }
 
-/** Every card whose content is fixed at build time, by id. */
-export const OG_CARDS: ReadonlyMap<string, OgCardContent> = new Map<
-    string,
-    OgCardContent
->([
-    ...Object.entries(PAGE_CARDS),
-    ...AGENT_GUIDES.map(
-        guide =>
-            [
-                agentGuideOgCardId(guide.id),
-                {
-                    headline: `Set up ${APP_NAME} in ${guide.name}`,
-                    support: 'Look up coupon codes before you buy',
-                },
-            ] as const,
-    ),
-    ...DIRECTORY_LETTERS.map(
-        letter =>
-            [
-                directoryLetterOgCardId(letter),
-                {
-                    headline: `Stores starting with ${directoryLetterLabel(letter)}`,
-                    support: 'Live coupon codes at each store',
-                },
-            ] as const,
-    ),
-])
+/** Every card whose content is fixed at build time, by slug. */
+export const OG_CARDS: ReadonlyMap<string, OgCardContent> = new Map(
+    [
+        ...Object.entries(PAGE_CARDS).map(([slug, card]): OgCardContent => ({
+            slug,
+            ...card,
+        })),
+        ...AGENT_GUIDES.map((guide): OgCardContent => ({
+            slug: agentGuideOgCardId(guide.id),
+            type: 'agent-setup',
+            headline: `Set up ${APP_NAME} in ${guide.name}`,
+            support: 'Looks up codes before you buy',
+            icon: `brand:${AGENT_MARKS[guide.id]}`,
+        })),
+        ...DIRECTORY_LETTERS.map((letter): OgCardContent => ({
+            slug: directoryLetterOgCardId(letter),
+            type: 'data',
+            headline: `Stores starting with ${directoryLetterLabel(letter)}`,
+            support: DIRECTORY_SUPPORT,
+        })),
+    ].map(card => [card.slug, card]),
+)
 
-// FNV-1a. Not a secret: it only changes a card's URL when its words change, so
+// FNV-1a. Not a secret: it only changes a card's URL when the card changes, so
 // a platform that cached the old picture fetches the new one.
 function contentVersion(content: OgCardContent): string {
     let hash = 0x811c9dc5
-    for (const character of `2|${content.headline}|${content.support ?? ''}`) {
+    const drawn = `${OG_SPEC_VERSION}|${content.headline}|${content.support ?? ''}|${ogCardIcon(content) ?? ''}`
+    for (const character of drawn) {
         hash ^= character.codePointAt(0) ?? 0
         hash = Math.imul(hash, 0x01000193)
     }
     return (hash >>> 0).toString(36)
 }
 
+/** og:image:alt: "<headline>. <support>", the form the registry compares. */
 function cardAlt(content: OgCardContent): string {
     return content.support
         ? `${content.headline}. ${content.support}`
         : content.headline
 }
 
-export type OgCardImages = {
+export type OgCardMeta = {
     /** For `openGraph.images`. */
     openGraph: Array<{
         url: string
@@ -194,12 +236,24 @@ export type OgCardImages = {
     }>
     /** For `twitter.images`. */
     twitter: Array<{ url: string; alt: string }>
+    /** For `other`: the tag that says which registered card the page carries. */
+    other: { 'devino:og-card': string }
 }
 
-function imagesFor(url: string, alt: string): OgCardImages {
+function metaFor(url: string, content: OgCardContent): OgCardMeta {
+    const alt = cardAlt(content)
     return {
         openGraph: [{ url, width: OG_CARD.width, height: OG_CARD.height, alt }],
         twitter: [{ url, alt }],
+        other: {
+            'devino:og-card': [
+                OG_SPEC_VERSION,
+                OG_APP_ID,
+                content.slug,
+                content.type,
+                ogCardIcon(content) ?? 'none',
+            ].join(';'),
+        },
     }
 }
 
@@ -215,9 +269,9 @@ export function ogCardUrl(id: OgCardId): string {
     return `${origin}${OG_CARD_PATH}/${id}.png?v=${version}`
 }
 
-/** The og:image / twitter:image of a page whose card is fixed at build time. */
-export function ogCardImages(id: OgCardId): OgCardImages {
-    return imagesFor(ogCardUrl(id), cardAlt(requireCard(id)))
+/** The card metadata of a page whose card is fixed at build time. */
+export function ogCardMeta(id: OgCardId): OgCardMeta {
+    return metaFor(ogCardUrl(id), requireCard(id))
 }
 
 export type StoreOgCardInput = {
@@ -235,18 +289,34 @@ function bestPercentOffLabel(input: StoreOgCardInput): string | null {
     return best === null ? null : String(Number(best.toFixed(1)))
 }
 
+/** The store's official mark, when one is shipped; else the type's icon. */
+function storeIcon(base: string): { icon?: OgIcon } {
+    const mark = STORE_MARKS[base]
+    return mark ? { icon: `brand:${mark.slug}` } : {}
+}
+
 /**
  * A /coupons/<store> card: the store's name and what the page lists, from the
- * same catalog read as the page. A store with no codes gets no number at all.
+ * same catalog read as the page. A store with no codes gets no number, and no
+ * claim that it has codes.
  */
 export function storeOgCardContent(input: StoreOgCardInput): OgCardContent {
-    const headline = storeHeadline(input)
-    if (input.total <= 0) return { headline }
-    const count = input.total.toLocaleString('en-US')
-    const codes = input.total === 1 ? 'code' : 'codes'
+    const { base, total, uk } = input
+    const name = storeDisplayName(base)
+    const card = {
+        slug: `coupons__${base}`,
+        type: 'data',
+        ...storeIcon(base),
+    } as const
+    if (total <= 0) {
+        return { ...card, headline: `${name} ${uk ? 'vouchers' : 'coupons'}` }
+    }
+    const count = total.toLocaleString('en-US')
+    const codes = total === 1 ? 'code' : 'codes'
     const best = bestPercentOffLabel(input)
     return {
-        headline,
+        ...card,
+        headline: `${name} ${uk ? 'discount' : 'promo'} codes`,
         support: best
             ? `${count} ${codes}, up to ${best}% off`
             : `${count} ${codes} listed`,
@@ -258,14 +328,14 @@ export function storeOgCardContent(input: StoreOgCardInput): OgCardContent {
  * it with the catalog: a match is a picture that can be cached for good.
  */
 export function storeOgCardVersion(input: StoreOgCardInput): string {
-    return `${input.total}-${bestPercentOffLabel(input) ?? 'none'}`
+    return `${OG_SPEC_VERSION}-${input.total}-${bestPercentOffLabel(input) ?? 'none'}`
 }
 
-/** The og:image / twitter:image of a /coupons/<store> page. */
-export function storeOgCardImages(input: StoreOgCardInput): OgCardImages {
+/** The card metadata of a /coupons/<store> page. */
+export function storeOgCardMeta(input: StoreOgCardInput): OgCardMeta {
     const path = `${OG_CARD_PATH}/coupons/${encodeURIComponent(input.base)}.png`
-    return imagesFor(
+    return metaFor(
         `${origin}${path}?v=${storeOgCardVersion(input)}`,
-        cardAlt(storeOgCardContent(input)),
+        storeOgCardContent(input),
     )
 }

@@ -10,7 +10,7 @@ import {
     RESOURCES,
 } from '@/lib/agentSetup/agentSetup.config'
 import { BASE_URL } from '@/lib/env.client'
-import { ogCardImages } from '@/lib/og/ogCards'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import InlineCode from './InlineCode'
@@ -25,7 +25,7 @@ const origin = BASE_URL.replace(/\/+$/, '')
 const title = `Set up ${APP_NAME} for your AI coding agent`
 const description = `Paste one sentence into Claude Code, Codex, Cursor, OpenCode or GitHub Copilot and it installs the ${APP_NAME} coupon skill and verifies the public coupon API — no API key needed.`
 
-const card = ogCardImages('agent-setup')
+const card = ogCardMeta('agent-setup')
 
 export const metadata: Metadata = {
     title,
@@ -46,6 +46,7 @@ export const metadata: Metadata = {
         description,
         images: card.twitter,
     },
+    other: card.other,
 }
 
 export default function AgentSetupPage() {
