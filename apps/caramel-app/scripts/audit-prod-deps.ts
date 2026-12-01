@@ -156,13 +156,7 @@ interface AllowedAdvisory {
     reason: string
 }
 
-const ALLOWED_ADVISORIES: readonly AllowedAdvisory[] = [
-    {
-        id: 'GHSA-fc5q-39xc-vjpf',
-        expires: '2026-12-01',
-        reason: 'build/dev tooling only, repo-authored patterns; checked no tracked source imports picomatch, micromatch, minimatch, fast-glob, globby, tinyglobby, glob or anymatch, and pnpm why --prod shows picomatch only under @sentry/nextjs build plugins (@rollup/plugin-commonjs), vite/tinyglobby/fdir peers and sass @parcel/watcher; drop when picomatch ships a fix (micromatch/picomatch#194)',
-    },
-]
+const ALLOWED_ADVISORIES: readonly AllowedAdvisory[] = []
 
 function activeAllowance(
     id: string,
