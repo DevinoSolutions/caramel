@@ -156,8 +156,7 @@ interface AllowedAdvisory {
     reason: string
 }
 
-const ALLOWED_ADVISORIES: readonly AllowedAdvisory[] = [
-]
+const ALLOWED_ADVISORIES: readonly AllowedAdvisory[] = []
 
 function activeAllowance(
     id: string,
