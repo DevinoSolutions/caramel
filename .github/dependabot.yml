@@ -45,6 +45,11 @@ updates:
       - dependency-name: '@sentry/nextjs'
         update-types:
           ['version-update:semver-minor', 'version-update:semver-major']
+      # 2026-12-02 (#773 CI): posthog-node 6 posts server events to /i/v1/analytics/events and
+      # gets a 302 it won't follow, so support_request_submitted never reached PostHog. Stay on 5.x;
+      # drop this entry when the task tracking the endpoint lands.
+      - dependency-name: 'posthog-node'
+        update-types: ['version-update:semver-major']
     groups:
       npm-security:
         applies-to: security-updates
