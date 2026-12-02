@@ -30,6 +30,14 @@ updates:
       # prettier-plugin-tailwindcss 0.7+ mis-sorts Tailwind 3 variants; it goes with Tailwind 4 (T-6598).
       - dependency-name: 'prettier-plugin-tailwindcss'
         versions: ['>=0.7.0']
+      # 2026-12-02 (PR #753): quickjs-emscripten stays on the line @mastra/quickjs depends on.
+      # @mastra/quickjs 0.1.6 pins quickjs-emscripten 0.31.0, and src/lib/mcp/cpuBudget.ts hands
+      # our getQuickJS() module to its QuickJsCodeModeTransport, so the two must share ONE
+      # quickjs-emscripten-core or tsc (and the Docker build) fails on QuickJSWASMModule.
+      # Drop this entry when @mastra/quickjs moves to the next quickjs-emscripten line.
+      - dependency-name: 'quickjs-emscripten'
+        update-types:
+          ['version-update:semver-minor', 'version-update:semver-major']
     groups:
       npm-security:
         applies-to: security-updates
