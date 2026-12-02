@@ -4,6 +4,7 @@ import PopularStores from '@/components/coupons/popular-stores'
 import StoreFavoriteStar from '@/components/coupons/store-favorite-star'
 import StoreIntentPilotNote from '@/components/coupons/store-intent-pilot-note'
 import StoreNeighbours from '@/components/coupons/store-neighbours'
+import SuggestionForm from '@/components/supported-site/suggestion-form'
 import { attachSignals } from '@/lib/couponSignals'
 import {
     type StoreCouponFacts,
@@ -236,6 +237,7 @@ export default async function StoreCouponsPage({
     // The form is a nicety on a page that is otherwise fine: a failed probe
     // degrades LOUDLY (Sentry) to "no form", it must never 500 the store page
     // (same stance as attachSignals).
+    let knownStoreProbeFailed = false
     const knownStore =
         hasSupplierRow ||
         (resolvedBase
@@ -243,9 +245,17 @@ export default async function StoreCouponsPage({
                   Sentry.captureException(error, {
                       tags: { area: 'storePage.isKnownStore' },
                   })
+                  knownStoreProbeFailed = true
                   return false
               })
             : false)
+    // A real domain Caramel does not cover (no supplier coupon, no store
+    // config): the page used to end at "No coupons found" with no way forward
+    // (support ticket 81148a07, 2026-11-24, tryquinn.com). Offer the same
+    // "request support" form /supported-stores shows. Not on a failed probe:
+    // a DB hiccup must not invite shoppers to request a store we already cover.
+    const unknownStore =
+        Boolean(resolvedBase) && !knownStore && !knownStoreProbeFailed
     // The body speaks the same vocabulary as the title (see generateMetadata):
     // Google rewrites titles from the h1, and "discount code" must appear in
     // the visible page for a UK store to be relevant to the search.
@@ -382,6 +392,14 @@ export default async function StoreCouponsPage({
             {/* Client-only (renders nothing until the session is known), so the
                 server HTML crawlers and the AEO prose below see is unchanged. */}
             {knownStore && <AddCodeForm store={base} />}
+            {unknownStore && (
+                <section
+                    aria-label={`Request support for ${base}`}
+                    className="mx-auto max-w-4xl pb-8"
+                >
+                    <SuggestionForm initialValue={`https://${base}`} />
+                </section>
+            )}
             {/* AEO citable prose — server-rendered visible copy (AI engines
                 extract visible HTML, not JSON-LD). The count is the same
                 server-side `total` the list uses; the mechanics paragraph is
