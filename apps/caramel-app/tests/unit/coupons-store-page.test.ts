@@ -500,6 +500,76 @@ describe('StoreCouponsPage — "Add a code" form is offered for known stores onl
     })
 })
 
+describe('StoreCouponsPage — an unknown store offers "request support" instead of a dead end', () => {
+    // Support ticket 81148a07 (2026-11-24): a shopper on /coupons/tryquinn.com
+    // saw "No coupons found" and no way forward, because the "Add a code" form
+    // is (rightly) hidden on a store Caramel does not cover.
+    function pageHasSuggestForm(
+        mainEl: ReactElement<{ children: ReactElement[] }>,
+    ) {
+        return mainEl.props.children.some(
+            c =>
+                (
+                    c as ReactElement<{
+                        children?: ReactElement<{ initialValue?: string }>
+                    }>
+                )?.props?.children?.props?.initialValue ===
+                'https://example.com',
+        )
+    }
+
+    function listOneShopperRow() {
+        mockRows(
+            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
+            [shopperRow],
+        )
+        mockRows(
+            sql => sql.includes('COUNT(*)::int AS total'),
+            [storeAggregateRow(1)],
+        )
+    }
+
+    it('an unknown store gets the request-support form, prefilled with its URL', async () => {
+        rules.unshift({ match: KNOWN_STORE_SQL, rows: [{ known: false }] })
+        listOneShopperRow()
+
+        const mainEl = (await StoreCouponsPage({
+            params: { store: 'example.com' },
+        })) as ReactElement<{ children: ReactElement[] }>
+
+        expect(pageHasSuggestForm(mainEl)).toBe(true)
+    })
+
+    it('a known store gets the Add-a-code form and NOT the request form', async () => {
+        listOneShopperRow()
+
+        const mainEl = (await StoreCouponsPage({
+            params: { store: 'example.com' },
+        })) as ReactElement<{ children: ReactElement[] }>
+
+        expect(pageHasSuggestForm(mainEl)).toBe(false)
+    })
+
+    it('a failed known-store probe shows neither form: a DB hiccup must not ask shoppers to request a covered store', async () => {
+        rules.unshift({ match: KNOWN_STORE_SQL, rows: new Error('probe down') })
+        listOneShopperRow()
+
+        const mainEl = (await StoreCouponsPage({
+            params: { store: 'example.com' },
+        })) as ReactElement<{ children: ReactElement[] }>
+
+        expect(pageHasSuggestForm(mainEl)).toBe(false)
+    })
+
+    it('a slug that names no store gets no request form', async () => {
+        const mainEl = (await StoreCouponsPage({
+            params: { store: '!!!not-a-domain!!!' },
+        })) as ReactElement<{ children: ReactElement[] }>
+
+        expect(pageHasSuggestForm(mainEl)).toBe(false)
+    })
+})
+
 describe('StoreCouponsPage generateMetadata — canonical normalization + thin-page noindex', () => {
     // The title's month and "Active" depend on render time against the
     // fixture's last_updated (2026-09-24): pin the clock so they never drift.
