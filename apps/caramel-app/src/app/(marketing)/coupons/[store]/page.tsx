@@ -14,6 +14,11 @@ import {
 } from '@/lib/couponsRepo'
 import { BASE_URL } from '@/lib/env.client'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
+import {
+    COUPONS_OG_CARD_ID,
+    ogCardMeta,
+    storeOgCardMeta,
+} from '@/lib/og/ogCards'
 import { buildStoreFaq } from '@/lib/seo/storeFaq'
 import { evaluateStorePageIndexability } from '@/lib/seo/storeIndexability'
 import {
@@ -146,16 +151,28 @@ export async function generateMetadata({
          * Caught by e2e/seo-a11y.spec.ts, which asks for /coupons/…-zz.example —
          * a slug the PSL correctly refuses, since `.example` is reserved and
          * cannot be registered. */
+        // No store to name on a card: it takes the coupons section's, not the
+        // home card it would inherit from the root layout.
+        const sectionCard = ogCardMeta(COUPONS_OG_CARD_ID)
         return {
             title: 'Coupons | Caramel',
             description: 'Find coupons and promo codes on Caramel.',
             robots,
+            openGraph: {
+                type: 'website',
+                title: 'Coupons | Caramel',
+                description: 'Find coupons and promo codes on Caramel.',
+                siteName: 'Caramel',
+                images: sectionCard.openGraph,
+            },
+            twitter: {
+                card: 'summary_large_image',
+                site: '@CaramelOfficial',
+                images: sectionCard.twitter,
+            },
+            other: sectionCard.other,
         }
     }
-    // Declaring `openGraph` below REPLACES the root layout's object wholesale
-    // rather than merging into it, so the inherited og:image has to be restated
-    // here or these pages share links with no preview image at all.
-    const banner = `${baseUrl}/caramel_banner.png`
     // Canonical always points at the NORMALIZED base-domain URL: this route
     // serves the same content for /coupons/www.nike.com, /coupons/shop.nike.com
     // and /coupons/nike.com, so every variant must canonicalize to ONE URL or
@@ -178,7 +195,10 @@ export async function generateMetadata({
     const metadataInput = { base, total, facts, uk, now: new Date() }
     const title = buildStoreTitle(metadataInput)
     const description = buildStoreDescription(metadataInput)
-    const name = storeDisplayName(base)
+    // The link-preview card says what this page lists (store, live count,
+    // best percent off), from the same catalog read. Declaring `openGraph`
+    // REPLACES the root layout's object wholesale, so the image is stated here.
+    const card = storeOgCardMeta({ base, total, facts, uk })
 
     return {
         title,
@@ -192,22 +212,16 @@ export async function generateMetadata({
             description,
             locale: uk ? 'en_GB' : 'en_US',
             siteName: 'Caramel',
-            images: [
-                {
-                    url: banner,
-                    width: 1200,
-                    height: 630,
-                    alt: `${name} ${uk ? 'discount' : 'coupon'} codes on Caramel`,
-                },
-            ],
+            images: card.openGraph,
         },
         twitter: {
             card: 'summary_large_image',
             site: '@CaramelOfficial',
             title,
             description,
-            images: [banner],
+            images: card.twitter,
         },
+        other: card.other,
     }
 }
 

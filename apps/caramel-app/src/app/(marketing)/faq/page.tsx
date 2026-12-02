@@ -1,6 +1,7 @@
 import FaqSection from '@/components/FaqSection'
 import { BASE_URL } from '@/lib/env.client'
 import { faqItems } from '@/lib/faqItems'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 
 // /faq — the landing FAQ at its own URL (fleet agent-onboarding spec §4:
@@ -14,6 +15,8 @@ const origin = BASE_URL.replace(/\/+$/, '')
 const title = 'Caramel FAQ — free coupon extension questions answered'
 const description = `${faqItems.length} answers about the free, open-source Caramel coupon extension: browsers, privacy, affiliate links, how codes are found and applied.`
 
+const card = ogCardMeta('faq')
+
 export const metadata: Metadata = {
     title,
     description,
@@ -24,8 +27,16 @@ export const metadata: Metadata = {
         title,
         description,
         siteName: 'Caramel',
-        images: ['/caramel_banner.png'],
+        images: card.openGraph,
     },
+    twitter: {
+        card: 'summary_large_image',
+        site: '@CaramelOfficial',
+        title,
+        description,
+        images: card.twitter,
+    },
+    other: card.other,
 }
 
 export default function FaqPage() {
