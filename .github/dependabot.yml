@@ -5,8 +5,12 @@
 # stale-dependency drift that turned the 2026-10-22 next/sharp/dompurify advisories
 # into a fleet-wide scramble.
 #
-# One npm entry per directory that has a package.json (root + the three workspace
-# members), plus github-actions, docker and pip for the manifests this repo carries.
+# ONE npm entry on the workspace root, plus github-actions, docker and pip for the
+# manifests this repo carries. The root entry already bumps every workspace member's
+# package.json AND the single pnpm-lock.yaml (2026-12-02: #762 bumped posthog-node in
+# apps/caramel-app from '/'). Listing the members as their own directories made every
+# bump arrive twice, and the member copy edited package.json without the lockfile, so
+# `pnpm install --frozen-lockfile` failed every CI job (#723/#725/#761/#766-#769).
 # `target-branch` is deliberately absent: with it set, security updates stop following
 # the ecosystem options and always target the default branch anyway.
 #
@@ -14,11 +18,7 @@
 version: 2
 updates:
   - package-ecosystem: 'npm' # covers the pnpm lockfile
-    directories:
-      - '/'
-      - '/apps/caramel-app'
-      - '/apps/caramel-extension'
-      - '/packages/caramel-ui'
+    directory: '/'
     schedule:
       interval: 'weekly'
       day: 'monday'
@@ -45,6 +45,11 @@ updates:
       - dependency-name: '@sentry/nextjs'
         update-types:
           ['version-update:semver-minor', 'version-update:semver-major']
+      # 2026-12-02 (#773 CI): posthog-node 6 posts server events to /i/v1/analytics/events and
+      # gets a 302 it won't follow, so support_request_submitted never reached PostHog. Stay on 5.x;
+      # drop this entry when T-23677 lands.
+      - dependency-name: 'posthog-node'
+        update-types: ['version-update:semver-major']
     groups:
       npm-security:
         applies-to: security-updates
