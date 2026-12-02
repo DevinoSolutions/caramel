@@ -86,13 +86,15 @@ type SupportBody = z.infer<typeof SupportBodySchema>
 function buildEmailText(input: {
     body: SupportBody
     userId: string | undefined
+    contactEmail: string | undefined
     environment: string
 }): string {
-    const { body, userId, environment } = input
+    const { body, userId, contactEmail, environment } = input
     const lines: string[] = [
         `Feedback ID: ${body.feedback_id}`,
         `Type: ${body.feedback_type}`,
         `Wants reply: ${body.wants_reply ? 'yes' : 'no'}`,
+        `Email: ${contactEmail ?? '(none given)'}`,
         '',
         'Message:',
         body.message,
@@ -137,9 +139,10 @@ function buildEmailText(input: {
 async function buildEmailHtml(input: {
     body: SupportBody
     userId: string | undefined
+    contactEmail: string | undefined
     environment: string
 }): Promise<string> {
-    const { body, userId, environment } = input
+    const { body, userId, contactEmail, environment } = input
     return render(
         SupportNotificationTemplate({
             feedbackId: body.feedback_id,
@@ -152,6 +155,7 @@ async function buildEmailHtml(input: {
             platform: 'web',
             route: body.route ?? '(unknown)',
             userLabel: userId ?? 'anonymous',
+            contactEmail,
             posthogSessionId: body.posthog_session_id,
             posthogDistinctId: body.posthog_distinct_id,
             posthogUrl: posthogSupportEventUrl(
@@ -200,6 +204,12 @@ export const POST = withRoute(
                 (await auth.api.getSession({ headers: req.headers }))
             const userId = session?.user?.id
             const replyEmail = session?.user?.email ?? body.email
+            // T-22939 support-route fix (2026-12-02): the ticket ALWAYS carries
+            // the user's email when we know it (their account email, or the one
+            // they typed), even with "no reply requested". Without it a ticket
+            // that later needs an answer had no way back to the user. It stays
+            // internal: it goes only to the support inbox (never PostHog), and
+            // the customer is still only made the reply target when they asked.
 
             const hasExpectedOutcome = Boolean(
                 body.expected_outcome && body.expected_outcome.length > 0,
@@ -249,8 +259,18 @@ export const POST = withRoute(
                     // Both parts, from the same submission: the designed HTML
                     // the operator reads, and the plain text as the real text
                     // alternative (it used to be BOTH, which is the bug).
-                    html: await buildEmailHtml({ body, userId, environment }),
-                    text: buildEmailText({ body, userId, environment }),
+                    html: await buildEmailHtml({
+                        body,
+                        userId,
+                        contactEmail: replyEmail,
+                        environment,
+                    }),
+                    text: buildEmailText({
+                        body,
+                        userId,
+                        contactEmail: replyEmail,
+                        environment,
+                    }),
                     // replyTo = the customer, ONLY when they want a reply; never
                     // the from/sender.
                     ...(body.wants_reply && replyEmail

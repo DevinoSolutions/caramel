@@ -355,6 +355,41 @@ describe('POST /api/support — support/feedback flow', () => {
         expect(noReply.replyTo).toBeUndefined()
     })
 
+    it('keeps the signed-in user email on the ticket even with no reply requested, without making them the reply target', async () => {
+        // 2026-12-02: tickets filed with "no reply requested" carried only a
+        // user id, so a ticket that later needed an answer could not reach anyone.
+        getSessionMock.mockResolvedValue({
+            user: { id: 'user-1', email: 'real@user.com' },
+            session: {},
+        })
+
+        const res = await POST(
+            supportRequest(validBody({ wants_reply: false })),
+        )
+
+        expect(res.status).toBe(200)
+        const emailArg = sendEmailMock.mock.calls[0]![0] as {
+            replyTo?: string
+            text: string
+            html: string
+        }
+        expect(emailArg.text).toContain('Email: real@user.com')
+        expect(emailArg.html).toContain('real@user.com')
+        // Still no auto-reply route to the customer: they did not ask for one.
+        expect(emailArg.replyTo).toBeUndefined()
+        // The address stays internal: it never reaches PostHog.
+        const phArgs = captureServerEventMock.mock.calls[0]![0] as {
+            properties: Record<string, unknown>
+        }
+        expect(JSON.stringify(phArgs.properties)).not.toContain('real@user.com')
+    })
+
+    it('an anonymous ticket with no email says so instead of leaving the field out', async () => {
+        await POST(supportRequest(validBody({ wants_reply: false })))
+        const emailArg = sendEmailMock.mock.calls[0]![0] as { text: string }
+        expect(emailArg.text).toContain('Email: (none given)')
+    })
+
     it('never leaks request-header secrets (Cookie/Authorization) into either destination', async () => {
         await POST(
             supportRequest(validBody(), {

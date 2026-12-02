@@ -26,6 +26,8 @@ export interface SupportNotificationProps {
     platform: string
     route: string
     userLabel: string
+    /** The user's email (account or typed), shown even when no reply was asked. */
+    contactEmail?: string
     posthogSessionId?: string
     posthogDistinctId?: string
     /** Deep link to THIS submission's support_request_submitted event. */
@@ -110,6 +112,7 @@ export default function SupportNotificationTemplate(
         platform,
         route,
         userLabel,
+        contactEmail,
         posthogSessionId,
         posthogDistinctId,
         posthogUrl,
@@ -231,6 +234,10 @@ export default function SupportNotificationTemplate(
                     <ContextRow label="Platform" value={platform} />
                     <ContextRow label="Route" value={route} />
                     <ContextRow label="User" value={userLabel} />
+                    <ContextRow
+                        label="Email"
+                        value={contactEmail ?? '(none given)'}
+                    />
                     {posthogSessionId ? (
                         <ContextRow
                             label="PostHog session"
