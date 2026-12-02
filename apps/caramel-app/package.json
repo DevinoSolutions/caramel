@@ -56,7 +56,7 @@
         "lodash.debounce": "4.0.8",
         "next": "16.4.6",
         "postgres": "4.2.0",
-        "posthog-js": "1.455.4",
+        "posthog-js": "1.456.0",
         "posthog-node": "6.2.0",
         "prisma": "7.10.1",
         "quickjs-emscripten": "0.31.0",
