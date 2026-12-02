@@ -57,7 +57,7 @@
         "next": "16.4.6",
         "postgres": "3.4.9",
         "posthog-js": "1.455.4",
-        "posthog-node": "5.63.1",
+        "posthog-node": "6.2.0",
         "prisma": "7.10.1",
         "quickjs-emscripten": "0.31.0",
         "rate-limiter-flexible": "11.6.1",
