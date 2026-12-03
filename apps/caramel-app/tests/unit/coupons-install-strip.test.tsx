@@ -44,6 +44,15 @@ describe('CouponsInstallStrip', () => {
         }
     })
 
+    it('gives every pill a 44px minimum height on mobile', async () => {
+        renderStrip()
+        await waitFor(() => screen.getByText('Firefox'))
+        for (const browser of COUPONS_BODY.browsers) {
+            const link = screen.getByText(browser.name).closest('a')
+            expect(link?.className).toContain('min-h-11')
+        }
+    })
+
     it('fires install_cta_click with the store and the coupons_inline placement', async () => {
         renderStrip()
         fireEvent.click(await waitFor(() => screen.getByText('Firefox')))
