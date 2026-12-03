@@ -1,7 +1,7 @@
 'use client'
 
 import { socialButtonClasses } from '@/components/auth/authStyles'
-import { trackGrowthEvent } from '@/lib/analytics/growthEvents'
+import { markSignupIntent } from '@/lib/analytics/signupIntent'
 import { signIn } from '@/lib/auth/client'
 import { useEffect, useRef, useState } from 'react'
 import { FaApple } from 'react-icons/fa'
@@ -60,11 +60,15 @@ export default function SocialSignIn({
 
     const handle = async (provider: Provider) => {
         setPending(provider)
-        // Only the signup page is a signup funnel step; on /login the same
-        // buttons sign existing users in (a first-time user there still gets
-        // a server-side signup_completed).
+        // Only the signup page is an explicit signup start; on /login the same
+        // buttons sign existing users in. `signup_started` itself is recorded
+        // SERVER-side (a content blocker cannot eat it): this cookie names this
+        // click (a fresh id), so the server records the start now and, at
+        // account creation, the SAME start (never a second one). A first-time
+        // user on /login gets one at creation instead (signupCapture.ts,
+        // `start_kind: 'implicit'`).
         if (verb === 'Sign up') {
-            trackGrowthEvent('signup_started', { method: provider })
+            markSignupIntent(provider)
         }
         try {
             const result = await signIn.social({ provider, callbackURL })

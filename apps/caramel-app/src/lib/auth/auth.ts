@@ -1,7 +1,7 @@
 import ResetPasswordTemplate from '@/emails/ResetPasswordTemplate'
 import VerificationRequestTemplate from '@/emails/VerificationRequestTemplate'
 import { createAppleSocialProviderConfig } from '@/lib/auth/appleClientSecret'
-import { handleUserCreated } from '@/lib/auth/signupHook'
+import { signupAuthHooks, signupDatabaseHooks } from '@/lib/auth/signupHook'
 import { authSecret } from '@/lib/authSecret'
 import { CLIENT_IP_HEADERS } from '@/lib/clientIp'
 import { sendEmail } from '@/lib/email'
@@ -226,14 +226,12 @@ export const auth = betterAuth({
     // The extension's own OAuth mint creates users with raw Prisma (this hook
     // never fires for it) and calls the same recorder itself, see
     // extensionOAuthSession.ts. The handler never throws (signupHook.ts).
-    databaseHooks: {
-        user: {
-            create: {
-                after: async (user, context) => {
-                    await handleUserCreated(user, context)
-                },
-            },
-        },
-    },
+    //
+    // `signup_started` for the flows the visitor begins on /signup is recorded
+    // at the START of the request (server-side, so a blocker cannot eat it);
+    // every other account creation gets its start from recordSignup. Never
+    // throws, never alters the request (signupHook.ts handleSignupFlowStarting).
+    hooks: signupAuthHooks,
+    databaseHooks: signupDatabaseHooks,
     plugins: [bearer()],
 })
