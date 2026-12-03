@@ -106,6 +106,8 @@ describe('captureServerPaidFunnelEvent', () => {
                 plan: 'x',
                 environment: 'spoofed',
                 app_id: 'spoofed',
+                $set: { email: 'x@y.z' },
+                $process_person_profile: false,
             },
         })
         expect(
@@ -119,6 +121,8 @@ describe('captureServerPaidFunnelEvent', () => {
             posthogServerMock.captureServerEvent.mock.calls[0]![0].properties
         expect(sent).not.toHaveProperty('environment')
         expect(sent).not.toHaveProperty('app_id')
+        expect(sent).not.toHaveProperty('$set')
+        expect(sent).not.toHaveProperty('$process_person_profile')
     })
 
     it.each([

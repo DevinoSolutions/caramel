@@ -11,7 +11,8 @@
 // better-auth instance (in-memory database) so the context shape assumed below
 // is checked against the pinned version, not just read from its source.
 //
-// HOW THE HOOK GETS THE REQUEST (read in better-auth 1.6.23,
+// HOW THE HOOK GETS THE REQUEST (read in better-auth 1.6.23, re-checked on the
+// pinned 1.7.18 by signup-started-auth-router.test.ts,
 // dist/db/with-hooks.mjs): `createWithHooks` calls
 // `getCurrentAuthContext()` and passes it as the hook's second argument, a
 // GenericEndpointContext (`EndpointContext & { context }`). While an auth
@@ -28,7 +29,10 @@
 // GET form of the same callback (routes/callback.mjs), and a top-level GET
 // navigation does carry Lax cookies, so the user is created on a request that
 // has the cookie.
-import { parseSignupIntent } from '@/lib/analytics/signupIntent'
+import {
+    parseSignupIntent,
+    SIGNUP_INTENT_COOKIE_NAME,
+} from '@/lib/analytics/signupIntent'
 import {
     isSignupMethod,
     type SignupSurface,
@@ -206,6 +210,9 @@ export function handleSignupFlowStarting(
             surface: classifySignupSurface(context),
             kind: 'explicit',
             uuid: start.uuid,
+            // The moment of the click / request, strictly before any
+            // `signup_completed` the same flow later produces.
+            timestamp: new Date(),
         }).catch(error => {
             // recordSignupStarted never rejects; this only guards that promise.
             console.error('[signup] before-hook signup_started failed', error)
@@ -258,6 +265,52 @@ export async function handleUserCreated(
     }
 }
 
+/** The slice of better-auth's after-hook context handleSignupFlowFinished uses. */
+export interface SignupFinishedContext extends SignupHookContext {
+    setCookie?: (
+        name: string,
+        value: string,
+        options?: {
+            path?: string
+            maxAge?: number
+            sameSite?: 'lax' | 'Lax'
+            secure?: boolean
+        },
+    ) => void
+    context?: { baseURL?: string } | null
+}
+
+/**
+ * better-auth `hooks.after` handler: once an account has CONSUMED the sign-up
+ * intent in this request (recordSignup does that before the response), expire
+ * the `cm_signup_intent` cookie on that very response. The cookie then cannot
+ * be replayed by the browser, so a process restart (which empties the
+ * in-memory ledger) cannot make a spent intent valid again and hand a later
+ * account the first one's start. A request that did not create an account
+ * with this intent (Apple's cross-site POST that only redirects to the GET
+ * callback, a sign-in, a failed callback) leaves the cookie alone.
+ * Never throws.
+ */
+export function handleSignupFlowFinished(
+    context: SignupFinishedContext | null,
+): void {
+    try {
+        const intent = parseSignupIntent(context?.headers?.get('cookie'))
+        if (!intent || !signupIntentConsumed(intent.id)) return
+        context?.setCookie?.(SIGNUP_INTENT_COOKIE_NAME, '', {
+            path: '/',
+            maxAge: 0,
+            sameSite: 'lax',
+            secure: context.context?.baseURL?.startsWith('https:') ?? false,
+        })
+    } catch (error) {
+        console.error('[signup] expiring the intent cookie failed', error)
+        Sentry.captureException(error, {
+            tags: { operation: 'signup_capture', step: 'after_hook' },
+        })
+    }
+}
+
 /**
  * The better-auth wiring, defined once here so auth.ts and the router-level
  * test (tests/unit/signup-started-auth-router.test.ts) use the very same
@@ -267,6 +320,9 @@ export async function handleUserCreated(
 export const signupAuthHooks = {
     before: createAuthMiddleware(async ctx => {
         handleSignupFlowStarting(ctx)
+    }),
+    after: createAuthMiddleware(async ctx => {
+        handleSignupFlowFinished(ctx)
     }),
 }
 

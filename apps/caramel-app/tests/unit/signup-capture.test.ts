@@ -152,12 +152,13 @@ describe('recordSignup', () => {
             surface: 'web',
         })
 
-        expect(outcome).toEqual({
+        expect(outcome).toMatchObject({
             acquisitionSaved: true,
             eventCaptured: true,
-            startCaptured: true,
             aliased: true,
         })
+        // The start is sent in the background: the request never waits on it.
+        await expect(outcome.startSettled).resolves.toBe(true)
         expect(prismaMock.user.updateMany).toHaveBeenCalledWith({
             // Write-once guard: only a row whose acquisition is still SQL NULL.
             where: { id: 'user_1', acquisition: { equals: Prisma.DbNull } },
@@ -261,12 +262,13 @@ describe('recordSignup', () => {
             surface: 'web',
         })
 
-        expect(outcome).toEqual({
+        expect(outcome).toMatchObject({
             acquisitionSaved: true,
             eventCaptured: false,
-            startCaptured: false,
             aliased: false,
         })
+        // The start is sent in the background: the request never waits on it.
+        await expect(outcome.startSettled).resolves.toBe(false)
         expect(posthogServerMock.aliasServerDistinctId).not.toHaveBeenCalled()
         // The disabled/failed capture leaves a breadcrumb instead of vanishing.
         expect(sentryMock.addBreadcrumb).toHaveBeenCalledWith(
@@ -703,12 +705,13 @@ describe('handleUserCreated (the hook better-auth calls)', () => {
             headers: cookieHeaders({ firstTouch }),
         })
 
-        expect(outcome).toEqual({
+        expect(outcome).toMatchObject({
             acquisitionSaved: true,
             eventCaptured: true,
-            startCaptured: true,
             aliased: false,
         })
+        // The start is sent in the background: the request never waits on it.
+        await expect(outcome!.startSettled).resolves.toBe(true)
         expect(
             prismaMock.user.updateMany.mock.calls[0]![0].data.acquisition,
         ).toMatchObject({

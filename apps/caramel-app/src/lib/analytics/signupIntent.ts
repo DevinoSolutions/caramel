@@ -10,7 +10,7 @@
 // says "this click is a sign-up". The sign-up page therefore writes this cookie
 // just before it starts the redirect. Its value is `<method>.<intent id>`:
 // the intent id is a fresh UUID per click and IS the identity of that
-// sign-up start (signupStartIdentity.ts turns it into the `signup_started`
+// sign-up start (signupStartLedger.ts turns it into the `signup_started`
 // event uuid). So the cookie never decides "was a start already sent?" (it
 // cannot know); it only names WHICH start this is, and PostHog's uuid dedupe
 // plus the server's ledger make sending it from both ends harmless:
@@ -21,8 +21,10 @@
 //      again under the SAME uuid unless the ledger shows step 1 succeeded, so
 //      a start that timed out or failed in step 1 is still counted, and one
 //      that succeeded is not counted twice;
-//   3. the intent is CONSUMED by that creation (signupStartLedger.ts), so a
-//      lingering cookie cannot name the start of a later, different account.
+//   3. the intent is CONSUMED by that creation (signupStartLedger.ts, per
+//      process) and the creating response EXPIRES the cookie in the browser
+//      (signupHook.ts handleSignupFlowFinished), so a lingering cookie cannot
+//      name the start of a later, different account, even across a restart.
 //
 // A sign-in click on /login or the extension carries no cookie, so a first-time
 // user there gets exactly one IMPLICIT start at creation instead.

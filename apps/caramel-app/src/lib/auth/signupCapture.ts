@@ -25,11 +25,15 @@
 //              and the native apps (one "Continue with Google" button signs in
 //              OR creates). Sent by `recordSignup` itself.
 //
-// `recordSignup` ALWAYS asks recordSignupStarted for the account's start: when
-// this process already sent it (the ledger) nothing more is sent; when the
-// explicit send failed or timed out it is sent now, so an account never ends
-// with zero; and a copy that still reaches PostHog twice (another replica) has
-// the same uuid and distinct id, which PostHog collapses. Implicit starts
+// `recordSignup` ALWAYS asks recordSignupStarted for the account's start, in
+// the BACKGROUND: the sign-up request waits on `signup_completed` exactly as it
+// did before the start existed, and never on the start. When this process
+// already sent the start (the ledger) and it succeeded, nothing more is sent;
+// when that send failed, timed out or is still hung, it is sent again with the
+// same uuid, so an account never ends with zero; and a copy that still reaches
+// PostHog twice (another replica) has the same uuid and distinct id, which
+// PostHog collapses. Each start carries an explicit timestamp strictly before
+// its `signup_completed`, so an ordered funnel counts the pair. Implicit starts
 // always convert (started == completed): filter on `start_kind` to tell the
 // populations apart.
 //
@@ -113,11 +117,18 @@ export interface SignupOutcome {
     /** PostHog accepted `signup_completed`. */
     eventCaptured: boolean
     /**
-     * The account's `signup_started` is in PostHog: sent by this call, or
-     * already sent at the start of the flow (explicit). false = it could not be
-     * sent (capture disabled / failed, in Sentry).
+     * The account's `signup_started` is in PostHog (sent by this call, or at
+     * the start of the flow). Set once `startSettled` settles; `undefined`
+     * while it is still in flight. false = it could not be sent (capture
+     * disabled / failed, in Sentry).
      */
     startCaptured?: boolean
+    /**
+     * Settles when the account's start is finished (never rejects). The request
+     * must NOT await it: it exists for tests and for callers that want to
+     * observe the outcome off the request path.
+     */
+    startSettled: Promise<boolean>
     /** Pre-signup visits were linked to the account (false = nothing to link or it failed). */
     aliased: boolean
 }
@@ -301,11 +312,30 @@ export async function recordSignupStarted(args: {
     userId?: string
     firstTouch?: FirstTouchRecord | null
     installId?: string | null
+    /**
+     * When the start happened (the request's time for an explicit start; just
+     * before the creation for an implicit one). An earlier timestamp from a
+     * previous attempt at the same uuid wins, so a retry keeps the original
+     * time.
+     */
+    timestamp?: Date
 }): Promise<boolean> {
     const { headers, method, surface, kind, uuid, userId, installId } = args
     try {
+        let timestamp = args.timestamp
         const prior = priorSignupStart(uuid)
-        if (prior && (await prior.catch(() => false))) return true
+        if (prior) {
+            // A send already in flight is waited for (bounded): a hung one is
+            // treated as failed and sent again under the same uuid.
+            const settled = await withTimeout(
+                prior.result.catch(() => false),
+                SIGNUP_ANALYTICS_OBSERVE_CAP_MS,
+            )
+            if (!settled.timedOut && settled.value) return true
+            if (!timestamp || prior.timestamp < timestamp) {
+                timestamp = prior.timestamp
+            }
+        }
 
         // `null` is a caller's resolved "no record": do not read the cookie again.
         const firstTouch =
@@ -339,8 +369,9 @@ export async function recordSignupStarted(args: {
             distinctId,
             uuid,
             properties,
+            ...(timestamp ? { timestamp } : {}),
         })
-        rememberSignupStart(uuid, attempt)
+        rememberSignupStart(uuid, attempt, timestamp ?? new Date())
         return await attempt
     } catch (error) {
         console.error('[signup] recordSignupStarted failed', error)
@@ -394,6 +425,7 @@ export async function recordSignup(args: {
         acquisitionSaved: false,
         eventCaptured: false,
         aliased: false,
+        startSettled: Promise.resolve(false),
     }
 
     try {
@@ -443,29 +475,38 @@ export async function recordSignup(args: {
             })
         }
 
-        // Two independent bounded steps, run side by side: the start (which
-        // may find it already sent and do nothing) must never delay or cost
-        // `signup_completed`, and a slow PostHog costs the signup at most
-        // SIGNUP_ANALYTICS_TIMEOUT_MS in total. The start's call goes first so
-        // its capture timestamp precedes the completion's.
-        const startStep = boundedStep('capture_started', user.id, async () => {
-            const captured = await recordSignupStarted({
-                headers,
-                method,
-                surface,
-                kind: start.kind,
-                uuid: start.uuid,
-                userId: user.id,
-                firstTouch,
-                installId,
-            })
-            outcome.startCaptured = captured
-            return captured
+        // The account's `signup_started` goes in the BACKGROUND: the signup
+        // waits on `signup_completed` only, as it did before the start existed
+        // (at most SIGNUP_ANALYTICS_TIMEOUT_MS), never on the start. It carries
+        // a timestamp strictly before the completion's. recordSignupStarted
+        // never rejects, retries a failed / hung earlier send under the same
+        // uuid, and reports its own failures to Sentry.
+        const completedAt = new Date()
+        outcome.startSettled = recordSignupStarted({
+            headers,
+            method,
+            surface,
+            kind: start.kind,
+            uuid: start.uuid,
+            userId: user.id,
+            firstTouch,
+            installId,
+            timestamp: new Date(completedAt.getTime() - 1),
         })
-        const completedStep = boundedStep('capture', user.id, () =>
+            .catch(() => false)
+            .then(captured => {
+                outcome.startCaptured = captured
+                return captured
+            })
+        // This account used the intent (if any): it can never name another
+        // account's start, however long the cookie lingers. Done before the
+        // response so the after-hook can expire the cookie (signupHook.ts).
+        if (start.intentId) consumeSignupIntent(start.intentId)
+        outcome.eventCaptured = await boundedStep('capture', user.id, () =>
             captureServerEvent({
                 event: 'signup_completed',
                 distinctId: user.id,
+                timestamp: completedAt,
                 properties: {
                     ...eventProperties,
                     ...(identity ? { $set: identity } : {}),
@@ -482,15 +523,6 @@ export async function recordSignup(args: {
                 },
             }),
         )
-        const [startCaptured, completedCaptured] = await Promise.all([
-            startStep,
-            completedStep,
-        ])
-        outcome.startCaptured = startCaptured
-        outcome.eventCaptured = completedCaptured
-        // This account used the intent (if any): it can never name another
-        // account's start, however long the cookie lingers.
-        if (start.intentId) consumeSignupIntent(start.intentId)
         if (!outcome.eventCaptured) {
             // false = disabled dataset OR a failure (already in Sentry). The
             // breadcrumb makes the disabled case visible next to any later error.

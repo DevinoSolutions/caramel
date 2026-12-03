@@ -48,6 +48,24 @@ function makeAuth() {
         emailAndPassword: { enabled: true, requireEmailVerification: false },
         hooks: signupAuthHooks,
         databaseHooks: signupDatabaseHooks,
+        // Google with a stubbed id-token check and profile: the account is
+        // created through the real router with no network, so the creation
+        // hook and the after-hook run for a social sign-up.
+        socialProviders: {
+            google: {
+                clientId: 'test-client',
+                clientSecret: 'test-secret',
+                verifyIdToken: async () => true,
+                getUserInfo: async () => ({
+                    user: {
+                        email: 'social@example.com',
+                        name: 'Social Shopper',
+                        emailVerified: true,
+                    },
+                    data: { sub: 'google-sub-1' } as never,
+                }),
+            },
+        },
         // Rate limiting is not what this test is about.
         rateLimit: { enabled: false },
     })
@@ -144,21 +162,26 @@ describe('real better-auth router: email sign-up', () => {
         expect(eventsNamed('signup_started')).toHaveLength(0)
     })
 
-    it('a slow PostHog does not hold the sign-up response (the before hook does not await it)', async () => {
+    it('R5: a PostHog that never answers the START does not hold the sign-up response (compared with a fast PostHog on the same machine)', async () => {
+        const auth = makeAuth()
+        const fastStarted = Date.now()
+        const fast = await signUp(auth, 'fast@example.com')
+        const fastMs = Date.now() - fastStarted
+        expect(fast.status).toBe(200)
+
         posthogServerMock.captureServerEvent.mockImplementation(
             ({ event }: { event: string }) =>
                 event === 'signup_started'
                     ? new Promise<boolean>(() => {})
                     : Promise.resolve(true),
         )
-        const auth = makeAuth()
-        const started = Date.now()
-        const response = await signUp(auth, 'slow@example.com')
-        expect(response.status).toBe(200)
-        // The after-hook is bounded at 3 s by its own step; the request is not
-        // held by the never-settling start in the BEFORE hook.
-        expect(Date.now() - started).toBeLessThan(2500 + 3500)
-        expect(eventsNamed('signup_completed')).toHaveLength(1)
+        const slowStarted = Date.now()
+        const slow = await signUp(auth, 'slow@example.com')
+        const slowMs = Date.now() - slowStarted
+        expect(slow.status).toBe(200)
+        expect(eventsNamed('signup_completed')).toHaveLength(2)
+        // Not the 3 s a bounded wait on the start would add: hundreds of ms at most.
+        expect(slowMs).toBeLessThan(fastMs + 500)
     }, 15_000)
 })
 
@@ -199,5 +222,59 @@ describe('real better-auth router: social sign-in start (no network: the provide
     it('without the intent cookie (the /login page) nothing is recorded at the click', async () => {
         await socialClick(makeAuth(), null)
         expect(eventsNamed('signup_started')).toHaveLength(0)
+    })
+})
+
+describe('real better-auth router: social account creation and the intent cookie', () => {
+    function idTokenSignIn(
+        auth: ReturnType<typeof makeAuth>,
+        cookie: string | null,
+    ) {
+        return auth.handler(
+            new Request('http://localhost:3000/api/auth/sign-in/social', {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                    origin: 'http://localhost:3000',
+                    ...(cookie ? { cookie } : {}),
+                },
+                body: JSON.stringify({
+                    provider: 'google',
+                    idToken: { token: 'a.b.c' },
+                }),
+            }),
+        )
+    }
+
+    it('R2: the response that CREATES the account expires cm_signup_intent, and the account has exactly one explicit start', async () => {
+        const response = await idTokenSignIn(
+            makeAuth(),
+            `${SIGNUP_INTENT_COOKIE_NAME}=google.${INTENT}; ph_${TOKEN}_posthog=${encodeURIComponent(JSON.stringify({ distinct_id: 'anon-9' }))}`,
+        )
+        expect(response.status).toBe(200)
+        const setCookies = response.headers.getSetCookie()
+        const cleared = setCookies.find(c =>
+            c.startsWith(`${SIGNUP_INTENT_COOKIE_NAME}=;`),
+        )
+        expect(cleared).toBeDefined()
+        expect(cleared).toMatch(/Max-Age=0/i)
+        expect(cleared).toMatch(/Path=\//)
+        const started = eventsNamed('signup_started')
+        expect(started).toHaveLength(1)
+        expect(started[0].properties.start_kind).toBe('explicit')
+        expect(eventsNamed('signup_completed')).toHaveLength(1)
+    })
+
+    it('without the intent cookie the response clears nothing and the new account gets one implicit start', async () => {
+        const response = await idTokenSignIn(makeAuth(), null)
+        expect(response.status).toBe(200)
+        expect(
+            response.headers
+                .getSetCookie()
+                .some(c => c.startsWith(`${SIGNUP_INTENT_COOKIE_NAME}=`)),
+        ).toBe(false)
+        const started = eventsNamed('signup_started')
+        expect(started).toHaveLength(1)
+        expect(started[0].properties.start_kind).toBe('implicit')
     })
 })

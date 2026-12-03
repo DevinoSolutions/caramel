@@ -74,7 +74,9 @@ function withoutReservedKeys(
 ): Record<string, unknown> {
     return Object.fromEntries(
         Object.entries(extra ?? {}).filter(
-            ([key]) => !RESERVED_PROPERTY_KEYS.has(key),
+            // `$`-prefixed keys are PostHog's own ($set, $set_once,
+            // $process_person_profile, ...): never from a caller's extras.
+            ([key]) => !RESERVED_PROPERTY_KEYS.has(key) && !key.startsWith('$'),
         ),
     )
 }

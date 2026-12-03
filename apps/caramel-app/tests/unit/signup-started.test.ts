@@ -1,3 +1,4 @@
+import { deterministicUuidV5 } from '@/lib/analytics/eventUuid'
 import {
     FIRST_TOUCH_COOKIE_NAME,
     serializeFirstTouchCookieValue,
@@ -7,6 +8,7 @@ import { SIGNUP_INTENT_COOKIE_NAME } from '@/lib/analytics/signupIntent'
 import { recordSignup, recordSignupStarted } from '@/lib/auth/signupCapture'
 import {
     explicitSignupStart,
+    handleSignupFlowFinished,
     handleSignupFlowStarting,
     handleUserCreated,
     signupStartForCreatedUser,
@@ -40,6 +42,11 @@ const { posthogServerMock } = vi.hoisted(() => ({
     },
 }))
 vi.mock('@/lib/analytics/posthogServer', () => posthogServerMock)
+
+const { authSecretMock } = vi.hoisted(() => ({
+    authSecretMock: vi.fn(),
+}))
+vi.mock('@/lib/authSecret', () => ({ authSecret: authSecretMock }))
 
 const { sentryMock } = vi.hoisted(() => ({
     sentryMock: {
@@ -96,6 +103,7 @@ function events(name: string) {
 }
 
 beforeEach(() => {
+    authSecretMock.mockReset().mockReturnValue('test-auth-secret-0123456789')
     resetSignupStartLedger()
     prismaMock.user.updateMany.mockReset().mockResolvedValue({ count: 1 })
     posthogServerMock.captureServerEvent.mockReset().mockResolvedValue(true)
@@ -267,6 +275,63 @@ describe('signupStartUuid', () => {
             /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
         )
     })
+
+    describe('R1: the email start id is a KEYED hash, not reversible from analytics', () => {
+        // What the pre-fix code produced: SHA-1 v5 of `email:<address>` under a
+        // namespace that is public in this repository.
+        const LEGACY_NAMESPACE = '2c9a4e71b5d84f1c8a36d0e7f19b5a42'
+        const legacy = (email: string) =>
+            deterministicUuidV5(LEGACY_NAMESPACE, `email:${email}`)
+
+        it('the same address gives the same id (so both sends and retries collapse)', () => {
+            expect(signupStartUuid({ email: 'Shopper@Example.com ' })).toBe(
+                signupStartUuid({ email: 'shopper@example.com' }),
+            )
+        })
+
+        it('the id changes with the key (a different secret cannot be tested against)', () => {
+            const a = signupStartUuid({ email: 'shopper@example.com' })
+            authSecretMock.mockReturnValue('a-completely-different-secret-9876')
+            expect(signupStartUuid({ email: 'shopper@example.com' })).not.toBe(
+                a,
+            )
+        })
+
+        it('is never the raw v5-of-email value', () => {
+            for (const email of ['shopper@example.com', 'a@b.co']) {
+                expect(signupStartUuid({ email })).not.toBe(legacy(email))
+            }
+        })
+
+        it('with NO auth secret at runtime it falls back to a random per-process key: still unkeyed-hash-free and stable within the process', () => {
+            authSecretMock.mockImplementation(() => {
+                throw new Error('No auth secret')
+            })
+            const id = signupStartUuid({ email: 'shopper@example.com' })
+            expect(id).not.toBe(legacy('shopper@example.com'))
+            expect(id).toBe(signupStartUuid({ email: 'shopper@example.com' }))
+            authSecretMock.mockReturnValue('test-auth-secret-0123456789')
+            expect(id).not.toBe(
+                signupStartUuid({ email: 'shopper@example.com' }),
+            )
+        })
+
+        it('nothing sent to PostHog for an email start contains the raw v5-of-email value', async () => {
+            const request = {
+                path: '/sign-up/email',
+                body: { email: 'shopper@example.com' },
+                headers: headersWith({}), // no PostHog cookie: throwaway id too
+            }
+            handleSignupFlowStarting(request)
+            await handleUserCreated(USER, request)
+            const sent = JSON.stringify(
+                posthogServerMock.captureServerEvent.mock.calls,
+            )
+            expect(sent).not.toContain(legacy('shopper@example.com'))
+            expect(sent).not.toContain('shopper@example.com')
+            expect(sent).toContain('signup-start:')
+        })
+    })
 })
 
 describe('recordSignup: the account always gets its start', () => {
@@ -279,10 +344,8 @@ describe('recordSignup: the account always gets its start', () => {
             firstTouch,
         })
 
-        expect(outcome).toMatchObject({
-            eventCaptured: true,
-            startCaptured: true,
-        })
+        expect(outcome).toMatchObject({ eventCaptured: true })
+        await expect(outcome.startSettled).resolves.toBe(true)
         const [started] = events('signup_started')
         const [completed] = events('signup_completed')
         expect(events('signup_started')).toHaveLength(1)
@@ -310,6 +373,7 @@ describe('recordSignup: the account always gets its start', () => {
             surface: 'web',
             start: { uuid, kind: 'explicit', intentId: INTENT_A },
         })
+        await outcome.startSettled
         expect(events('signup_started')).toHaveLength(1)
         expect(outcome.startCaptured).toBe(true)
     })
@@ -323,6 +387,7 @@ describe('recordSignup: the account always gets its start', () => {
             surface: 'web',
             kind: 'explicit',
             uuid,
+            timestamp: new Date('2026-12-03T05:00:00.000Z'),
         })
 
         const outcome = await recordSignup({
@@ -333,12 +398,15 @@ describe('recordSignup: the account always gets its start', () => {
             start: { uuid, kind: 'explicit', intentId: INTENT_A },
         })
 
+        await outcome.startSettled
         const starts = events('signup_started')
         expect(starts).toHaveLength(2) // the failed attempt and the retry
         expect(starts[1]).toMatchObject({
             uuid,
             distinctId: 'a', // same id as the first send: PostHog collapses a double
         })
+        // The retry keeps the original attempt's time, not a later one.
+        expect(starts[1].timestamp).toEqual(starts[0].timestamp)
         expect(outcome.startCaptured).toBe(true)
     })
 
@@ -352,31 +420,128 @@ describe('recordSignup: the account always gets its start', () => {
             method: 'apple',
             surface: 'extension',
         })
-        expect(outcome).toMatchObject({
-            startCaptured: false,
-            eventCaptured: true,
-        })
+        expect(outcome).toMatchObject({ eventCaptured: true })
+        await expect(outcome.startSettled).resolves.toBe(false)
+        expect(outcome.startCaptured).toBe(false)
     })
 
-    it('a start that never settles cannot delay signup_completed past the shared timeout', async () => {
-        vi.useFakeTimers()
+    it('a start that never settles costs the sign-up NOTHING: recordSignup returns with signup_completed done, no timer needed', async () => {
         posthogServerMock.captureServerEvent.mockImplementation(
             ({ event }: { event: string }) =>
                 event === 'signup_started'
                     ? new Promise<boolean>(() => {})
                     : Promise.resolve(true),
         )
-        const pending = recordSignup({
+        // No fake timers: if recordSignup waited on the start (even bounded at
+        // 3 s) this would not resolve inside the test's own timeout.
+        const outcome = await recordSignup({
             user: USER,
             headers: null,
             method: 'google',
             surface: 'web',
         })
-        await vi.advanceTimersByTimeAsync(3001)
-        await expect(pending).resolves.toMatchObject({
-            eventCaptured: true,
-            startCaptured: false,
+        expect(outcome).toMatchObject({ eventCaptured: true })
+        expect(outcome.startCaptured).toBeUndefined()
+    })
+
+    it('R4: an explicit send still hung at creation is not waited for; if it later FAILS the same start is sent again (same uuid, same id, original time)', async () => {
+        const uuid = signupStartUuid({ intentId: INTENT_A })
+        let failFirst!: (v: boolean) => void
+        posthogServerMock.captureServerEvent.mockReturnValueOnce(
+            new Promise<boolean>(r => (failFirst = r)),
+        )
+        recordSignupStarted({
+            headers: headersWith({ phDistinctId: 'a' }),
+            method: 'google',
+            surface: 'web',
+            kind: 'explicit',
+            uuid,
+            timestamp: new Date('2026-12-03T05:00:00.000Z'),
         })
+
+        const outcome = await recordSignup({
+            user: USER,
+            headers: headersWith({ phDistinctId: 'a' }),
+            method: 'google',
+            surface: 'web',
+            start: { uuid, kind: 'explicit', intentId: INTENT_A },
+        })
+        // signup_completed is done; the start is still waiting on the hung send.
+        expect(outcome.eventCaptured).toBe(true)
+        expect(outcome.startCaptured).toBeUndefined()
+        expect(events('signup_started')).toHaveLength(1)
+
+        failFirst(false) // PostHog finally answers: failure
+        await expect(outcome.startSettled).resolves.toBe(true)
+        const starts = events('signup_started')
+        expect(starts).toHaveLength(2)
+        expect(starts[1]).toMatchObject({ uuid, distinctId: 'a' })
+        expect(starts[1].timestamp).toEqual(
+            new Date('2026-12-03T05:00:00.000Z'),
+        )
+    })
+
+    it('R4: an explicit send that NEVER answers is retried once, after the observe cap, under the same uuid', async () => {
+        vi.useFakeTimers()
+        const uuid = signupStartUuid({ intentId: INTENT_A })
+        posthogServerMock.captureServerEvent.mockReturnValueOnce(
+            new Promise<boolean>(() => {}),
+        )
+        void recordSignupStarted({
+            headers: headersWith({ phDistinctId: 'a' }),
+            method: 'google',
+            surface: 'web',
+            kind: 'explicit',
+            uuid,
+        })
+        const outcome = await recordSignup({
+            user: USER,
+            headers: headersWith({ phDistinctId: 'a' }),
+            method: 'google',
+            surface: 'web',
+            start: { uuid, kind: 'explicit', intentId: INTENT_A },
+        })
+        await vi.advanceTimersByTimeAsync(30_001)
+        await expect(outcome.startSettled).resolves.toBe(true)
+        expect(events('signup_started')).toHaveLength(2)
+        expect(events('signup_started')[1].uuid).toBe(uuid)
+    })
+})
+
+describe('R6: signup_started is strictly earlier than signup_completed', () => {
+    it('implicit start: an explicit timestamp before the completion', async () => {
+        const outcome = await recordSignup({
+            user: USER,
+            headers: null,
+            method: 'google',
+            surface: 'extension',
+        })
+        await outcome.startSettled
+        const [started] = events('signup_started')
+        const [completed] = events('signup_completed')
+        expect(started.timestamp).toBeInstanceOf(Date)
+        expect(completed.timestamp).toBeInstanceOf(Date)
+        expect(started.timestamp.getTime()).toBeLessThan(
+            completed.timestamp.getTime(),
+        )
+    })
+
+    it('explicit start from the before-hook: the request time, before the account was created', async () => {
+        const request = {
+            path: '/sign-up/email',
+            body: { email: 'shopper@example.com' },
+            headers: headersWith({ phDistinctId: 'anon-9' }),
+        }
+        handleSignupFlowStarting(request)
+        await new Promise(resolve => setTimeout(resolve, 5))
+        const outcome = await handleUserCreated(USER, request)
+        await outcome?.startSettled
+        const [started] = events('signup_started')
+        const [completed] = events('signup_completed')
+        expect(events('signup_started')).toHaveLength(1)
+        expect(started.timestamp.getTime()).toBeLessThan(
+            completed.timestamp.getTime(),
+        )
     })
 })
 
@@ -781,5 +946,97 @@ describe('exactly one start per created account, through both hooks', () => {
             { path: '/callback/:id', params: { id: 'apple' }, headers },
         )
         expect(events('signup_started')).toHaveLength(1)
+    })
+})
+
+describe('R2: the creating response expires the intent cookie', () => {
+    function finishedContext(headers: Headers) {
+        const setCookie = vi.fn()
+        return {
+            setCookie,
+            context: {
+                path: '/callback/:id',
+                headers,
+                setCookie,
+            },
+        }
+    }
+    const callback = (headers: Headers) => ({
+        path: '/callback/:id',
+        params: { id: 'google' },
+        headers,
+    })
+
+    it('an account that consumed the intent: Set-Cookie with Max-Age=0 on that response', async () => {
+        const headers = headersWith({
+            intent: intentCookie('google', INTENT_A),
+            phDistinctId: 'a',
+        })
+        await handleUserCreated(USER, callback(headers))
+        const { setCookie, context } = finishedContext(headers)
+        handleSignupFlowFinished(context)
+        expect(setCookie).toHaveBeenCalledWith(
+            SIGNUP_INTENT_COOKIE_NAME,
+            '',
+            expect.objectContaining({ path: '/', maxAge: 0 }),
+        )
+    })
+
+    it('a request that did not consume it (Apple POST that only redirects, a plain sign-in, no cookie) leaves the cookie alone', () => {
+        const withCookie = finishedContext(
+            headersWith({ intent: intentCookie('google', INTENT_A) }),
+        )
+        handleSignupFlowFinished(withCookie.context)
+        const without = finishedContext(headersWith({}))
+        handleSignupFlowFinished(without.context)
+        expect(withCookie.setCookie).not.toHaveBeenCalled()
+        expect(without.setCookie).not.toHaveBeenCalled()
+    })
+
+    it('never throws, even without a setCookie or with a throwing one', async () => {
+        const headers = headersWith({
+            intent: intentCookie('google', INTENT_A),
+        })
+        await handleUserCreated(USER, callback(headers))
+        expect(() =>
+            handleSignupFlowFinished({ path: '/x', headers }),
+        ).not.toThrow()
+        expect(() =>
+            handleSignupFlowFinished({
+                path: '/x',
+                headers,
+                setCookie: () => {
+                    throw new Error('boom')
+                },
+            }),
+        ).not.toThrow()
+        expect(() => handleSignupFlowFinished(null)).not.toThrow()
+    })
+
+    it('R7: a RESTART between two accounts in one browser: the first response expired the cookie, so the browser sends none and the second account gets its OWN start (not the first one)', async () => {
+        const first = headersWith({
+            intent: intentCookie('google', INTENT_A),
+            phDistinctId: 'a',
+        })
+        const created = await handleUserCreated(USER, callback(first))
+        await created?.startSettled
+        const { setCookie, context } = finishedContext(first)
+        handleSignupFlowFinished(context)
+        expect(setCookie).toHaveBeenCalledOnce() // the browser drops the cookie
+
+        resetSignupStartLedger() // deploy: the process restarts, memory is gone
+
+        // Second account, same browser, after the restart: no intent cookie.
+        const second = await handleUserCreated(
+            { id: 'user_2', email: 'other@example.com' },
+            callback(headersWith({ phDistinctId: 'a' })),
+        )
+        await second?.startSettled
+        const starts = events('signup_started')
+        expect(starts.map(s => s.uuid)).toEqual([
+            signupStartUuid({ intentId: INTENT_A }),
+            signupStartUuid({ userId: 'user_2' }),
+        ])
+        expect(starts[1].properties.start_kind).toBe('implicit')
     })
 })
