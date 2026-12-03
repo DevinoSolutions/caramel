@@ -55,6 +55,7 @@ const facts: StoreCouponFacts = {
     percentOffCodes: 2,
     bestPercentOff: 20,
     fixedAmountCodes: 0,
+    provenCodes: 2,
     lastUpdated: new Date('2026-10-20T00:00:00Z'),
 }
 
@@ -93,7 +94,7 @@ beforeEach(() => {
                 coupon('visible', 'PUBLIC20'),
                 coupon('hidden', 'HIDDEN20'),
             ],
-            total: 2,
+            total: 3,
             facts,
             hasSupplierRow: true,
         })
@@ -300,6 +301,16 @@ describe('Markdown document responses', () => {
         expect(listStoreCoupons).toHaveBeenCalledExactlyOnceWith('nike.com', 20)
     })
 
+    it('returns 404 for a thin store: 3 visible codes but none verified', async () => {
+        vi.mocked(listStoreCoupons).mockResolvedValue({
+            coupons: [coupon('visible', 'PUBLIC20')],
+            total: 3,
+            facts: { ...facts, provenCodes: 0 },
+            hasSupplierRow: true,
+        })
+        expect((await request(['coupons', 'nike.com'])).status).toBe(404)
+    })
+
     it('uses one catalog read, normalized canonical, visible codes, shared FAQ and public worked label', async () => {
         const response = await request(['coupons', 'www.nike.com'])
         const text = await response.text()
@@ -314,7 +325,7 @@ describe('Markdown document responses', () => {
         expect(text).toContain('https://grabcaramel.com/apps')
         for (const item of buildStoreFaq({
             base: 'nike.com',
-            total: 2,
+            total: 3,
             facts,
             topCoupon: { title: 'PUBLIC20 offer', code: 'PUBLIC20' },
             uk: false,
@@ -345,7 +356,7 @@ describe('Markdown document responses', () => {
     it('does not promote a hidden top code through the FAQ', async () => {
         vi.mocked(listStoreCoupons).mockResolvedValue({
             coupons: [coupon('hidden', 'HIDDEN20')],
-            total: 1,
+            total: 3,
             facts,
             hasSupplierRow: true,
         })

@@ -65,6 +65,7 @@ const NO_FACTS: StoreCouponFacts = {
     percentOffCodes: 0,
     bestPercentOff: null,
     fixedAmountCodes: 0,
+    provenCodes: 0,
     lastUpdated: null,
 }
 
@@ -118,14 +119,16 @@ export async function generateMetadata({
     const storeParam = typeof store === 'string' ? safeDecode(store) : ''
     const base = getBaseDomain(storeParam)
     // ONE indexability policy, shared with the sitemap (app/sitemap.ts via
-    // src/lib/seo/sitemapStores.ts): a slug naming no registrable store, or a
-    // store with zero visible coupons, is `noindex, follow`, and the sitemap
-    // omits exactly those pages. fetchStoreCoupons short-circuits (no catalog
+    // src/lib/seo/sitemapStores.ts): a slug naming no registrable store, a
+    // store with zero visible coupons, or a store below the thin-page bar
+    // (storeIndexability.ts), is `noindex, follow`, and the sitemap omits
+    // exactly those pages. fetchStoreCoupons short-circuits (no catalog
     // read) when `base` is empty, and cache() shares the read with the body.
     const { total, facts } = await fetchStoreCoupons(storeParam)
     const verdict = evaluateStorePageIndexability({
         base,
         visibleCouponCount: total,
+        provenCouponCount: facts.provenCodes,
     })
     // `follow` stays on in every noindex case: the links off the page (popular
     // stores, header, footer) are still worth crawling.
@@ -164,7 +167,7 @@ export async function generateMetadata({
     const canonical = `${baseUrl}/coupons/${encodeURIComponent(base)}`
     // Stores with zero visible coupons stay reachable (the prose section
     // renders an honest empty state) but are noindexed (verdict.reason ===
-    // 'no-coupons'): thousands of thin "no codes right now" pages in the
+    // 'no-coupons' | 'thin'): thousands of thin "no codes right now" pages in the
     // index are soft-404 bloat. `total` is the same cached catalog read as the
     // indexability verdict above.
     // Title and description: see storeMetadata.ts for the Search Console

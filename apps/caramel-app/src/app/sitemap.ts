@@ -13,6 +13,7 @@ import {
     storeLastModified,
 } from '@/lib/seo/sitemapStores'
 import { bucketStoresByLetter, directoryPath } from '@/lib/seo/storeDirectory'
+import * as Sentry from '@sentry/nextjs'
 import type { MetadataRoute } from 'next'
 
 // The store half of this sitemap reads the coupon catalog from Postgres, and
@@ -78,6 +79,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         listStoreSitemapEntries(STORE_SITEMAP_ROW_LIMIT),
         listActiveSources(),
     ])
+    // The read is capped (STORE_SITEMAP_ROW_LIMIT grouped `site` rows, ordered
+    // by site). Hitting the cap means every store sorted after the last row is
+    // silently missing from the sitemap, so say so loudly instead of serving a
+    // quietly truncated file (CLAUDE.md: no silent failures).
+    if (storeRows.length >= STORE_SITEMAP_ROW_LIMIT) {
+        Sentry.captureException(
+            new Error(
+                `sitemap: ${storeRows.length} grouped store rows reached STORE_SITEMAP_ROW_LIMIT (${STORE_SITEMAP_ROW_LIMIT}); stores after "${storeRows[storeRows.length - 1]?.site}" are missing. Replace the cap with a sitemap index.`,
+            ),
+        )
+    }
     const stores = collapseStoreRows(storeRows)
 
     const staticRoutes: StaticRoute[] =

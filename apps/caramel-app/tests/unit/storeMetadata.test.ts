@@ -14,6 +14,7 @@ function facts(overrides: Partial<StoreCouponFacts> = {}): StoreCouponFacts {
         percentOffCodes: 18,
         bestPercentOff: 50,
         fixedAmountCodes: 0,
+        provenCodes: 0,
         lastUpdated: new Date('2026-08-04T09:00:00Z'),
         ...overrides,
     }

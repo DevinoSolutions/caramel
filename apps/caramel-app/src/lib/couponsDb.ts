@@ -221,6 +221,7 @@ export const StoreCouponAggregateRowSchema = z.object({
     percent_off_codes: z.number(),
     best_percent_off: z.number().nullable(),
     fixed_amount_codes: z.number(),
+    proven_codes: z.number(),
     last_updated: z.date().nullable(),
 })
 
@@ -260,6 +261,7 @@ export type SiteCountRow = z.infer<typeof SiteCountRowSchema>
 export const SiteAggregateRowSchema = z.object({
     site: z.string(),
     coupon_count: z.number(),
+    proven_count: z.number(),
     last_updated: z.coerce.date(),
 })
 export type SiteAggregateRow = z.infer<typeof SiteAggregateRowSchema>

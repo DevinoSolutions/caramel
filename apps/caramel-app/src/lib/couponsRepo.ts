@@ -231,6 +231,14 @@ const storeRankingOrderSql = () =>
 const verifiedCensusSql = () => Prisma.sql`status = 'valid'`
 
 /**
+ * `COUNT(*)::int` of the PROVEN rows (PROVEN_COUPON_STATUSES), for the
+ * thin-page bar (storeIndexability.ts). One fragment so the store page and
+ * the sitemap read the same definition of "verified".
+ */
+const provenCountSql = () =>
+    Prisma.sql`COUNT(*) FILTER (WHERE status IN (${Prisma.join([...PROVEN_COUPON_STATUSES])}))::int`
+
+/**
  * The store FAQ's coupon kinds (storeFaq.ts), close to coupon-card.tsx's
  * badge rule. Percent-off: discount_type PERCENTAGE (the read boundary
  * upper-cases the producer's open vocabulary, so the SQL does too) with an
@@ -410,6 +418,8 @@ export type StoreCouponFacts = {
     /** Largest percent-off amount, or null when there is no percent-off code. */
     bestPercentOff: number | null
     fixedAmountCodes: number
+    /** Visible codes the verifier proved working (`valid`), SQL-counted. */
+    provenCodes: number
     /** Newest `updated_at` among the store's visible codes. */
     lastUpdated: Date | null
 }
@@ -460,6 +470,7 @@ export async function listStoreCoupons(
                    COUNT(*) FILTER (WHERE ${percentOffSql()})::int AS percent_off_codes,
                    MAX(discount_amount) FILTER (WHERE ${percentOffSql()}) AS best_percent_off,
                    COUNT(*) FILTER (WHERE ${fixedAmountOffSql()})::int AS fixed_amount_codes,
+                   ${provenCountSql()} AS proven_codes,
                    MAX(updated_at) AS last_updated
             FROM coupons
             WHERE ${visible}
@@ -489,6 +500,7 @@ export async function listStoreCoupons(
             percentOffCodes: aggregate?.percent_off_codes ?? 0,
             bestPercentOff: aggregate?.best_percent_off ?? null,
             fixedAmountCodes: aggregate?.fixed_amount_codes ?? 0,
+            provenCodes: aggregate?.proven_codes ?? 0,
             lastUpdated: aggregate?.last_updated ?? null,
         },
         hasSupplierRow,
@@ -652,6 +664,7 @@ export async function listStoreSitemapEntries(
     const rawRows = await prisma.$queryRaw(Prisma.sql`
         SELECT site,
                COUNT(*)::int AS coupon_count,
+               ${provenCountSql()} AS proven_count,
                MAX(updated_at) AS last_updated
         FROM coupons
         WHERE ${visibleCouponsWhere()} AND site IS NOT NULL
@@ -698,6 +711,7 @@ export async function listNeighbourStoreRows(
         prisma.$queryRaw(Prisma.sql`
             SELECT site,
                    COUNT(*)::int AS coupon_count,
+                   ${provenCountSql()} AS proven_count,
                    MAX(updated_at) AS last_updated
             FROM coupons
             WHERE ${visibleCouponsWhere()} AND site IS NOT NULL AND site < ${base}
@@ -708,6 +722,7 @@ export async function listNeighbourStoreRows(
         prisma.$queryRaw(Prisma.sql`
             SELECT site,
                    COUNT(*)::int AS coupon_count,
+                   ${provenCountSql()} AS proven_count,
                    MAX(updated_at) AS last_updated
             FROM coupons
             WHERE ${visibleCouponsWhere()} AND site IS NOT NULL AND site > ${base}
