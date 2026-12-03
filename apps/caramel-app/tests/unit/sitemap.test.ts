@@ -26,6 +26,10 @@ const { repoMock } = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/couponsRepo', () => repoMock)
 vi.mock('@/lib/env.client', () => ({ BASE_URL: 'https://grabcaramel.com' }))
+const { sentryMock } = vi.hoisted(() => ({
+    sentryMock: { captureException: vi.fn() },
+}))
+vi.mock('@sentry/nextjs', () => sentryMock)
 
 async function renderSitemap(): Promise<MetadataRoute.Sitemap> {
     return sitemap()
@@ -46,6 +50,7 @@ const ACTIVE_SOURCE = {
 beforeEach(() => {
     repoMock.listStoreSitemapEntries.mockReset()
     repoMock.listActiveSources.mockReset()
+    sentryMock.captureException.mockReset()
     repoMock.listStoreSitemapEntries.mockResolvedValue([])
     repoMock.listActiveSources.mockResolvedValue([])
 })
@@ -276,6 +281,34 @@ describe('sitemap.ts — store entries are canonical, lowercase, deduped, policy
         expect(entries.length).toBe(13 + AGENT_GUIDES.length)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/compare/coupon-extensions`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/honey-extension`)
+    })
+})
+
+describe('sitemap.ts — the row cap is never hit silently', () => {
+    const row = (site: string) => ({
+        site,
+        coupon_count: 5,
+        proven_count: 5,
+        last_updated: d('2026-09-01T00:00:00Z'),
+    })
+
+    it('reports to Sentry when the grouped rows reach STORE_SITEMAP_ROW_LIMIT', async () => {
+        repoMock.listStoreSitemapEntries.mockResolvedValue(
+            Array.from({ length: 5000 }, (_, i) =>
+                row(`store${String(i).padStart(5, '0')}.com`),
+            ),
+        )
+        await renderSitemap()
+        expect(sentryMock.captureException).toHaveBeenCalledOnce()
+        const [error] = sentryMock.captureException.mock.calls[0]!
+        expect((error as Error).message).toContain('STORE_SITEMAP_ROW_LIMIT')
+        expect((error as Error).message).toContain('store04999.com')
+    })
+
+    it('stays quiet under the cap', async () => {
+        repoMock.listStoreSitemapEntries.mockResolvedValue([row('a.com')])
+        await renderSitemap()
+        expect(sentryMock.captureException).not.toHaveBeenCalled()
     })
 })
 
