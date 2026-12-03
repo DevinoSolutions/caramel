@@ -1,7 +1,10 @@
 import ResetPasswordTemplate from '@/emails/ResetPasswordTemplate'
 import VerificationRequestTemplate from '@/emails/VerificationRequestTemplate'
 import { createAppleSocialProviderConfig } from '@/lib/auth/appleClientSecret'
-import { handleUserCreated } from '@/lib/auth/signupHook'
+import {
+    handleSignupFlowStarting,
+    handleUserCreated,
+} from '@/lib/auth/signupHook'
 import { authSecret } from '@/lib/authSecret'
 import { CLIENT_IP_HEADERS } from '@/lib/clientIp'
 import { sendEmail } from '@/lib/email'
@@ -13,6 +16,7 @@ import * as Sentry from '@sentry/nextjs'
 import bcrypt from 'bcryptjs'
 import { betterAuth } from 'better-auth'
 import { prismaAdapter } from 'better-auth/adapters/prisma'
+import { createAuthMiddleware } from 'better-auth/api'
 import { bearer } from 'better-auth/plugins'
 
 const saltRounds = env.BCRYPT_SALT_ROUNDS
@@ -226,6 +230,16 @@ export const auth = betterAuth({
     // The extension's own OAuth mint creates users with raw Prisma (this hook
     // never fires for it) and calls the same recorder itself, see
     // extensionOAuthSession.ts. The handler never throws (signupHook.ts).
+    //
+    // `signup_started` for the flows the visitor begins on /signup is recorded
+    // at the START of the request (server-side, so a blocker cannot eat it);
+    // every other account creation gets its start from recordSignup. Never
+    // throws, never alters the request (signupHook.ts handleSignupFlowStarting).
+    hooks: {
+        before: createAuthMiddleware(async ctx => {
+            await handleSignupFlowStarting(ctx)
+        }),
+    },
     databaseHooks: {
         user: {
             create: {

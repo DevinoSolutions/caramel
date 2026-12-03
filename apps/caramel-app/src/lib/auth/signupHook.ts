@@ -20,12 +20,17 @@
 // GET form of the same callback (routes/callback.mjs), and a top-level GET
 // navigation does carry Lax cookies, so the user is created on a request that
 // has the cookie.
+import { parseSignupIntent } from '@/lib/analytics/signupIntent'
 import {
     isSignupMethod,
     type SignupSurface,
 } from '@/lib/analytics/signupVocabulary'
 import type { RecordedSignupMethod } from '@/lib/auth/signupCapture'
-import { recordSignup, type SignupOutcome } from '@/lib/auth/signupCapture'
+import {
+    recordSignup,
+    recordSignupStarted,
+    type SignupOutcome,
+} from '@/lib/auth/signupCapture'
 import * as Sentry from '@sentry/nextjs'
 import 'server-only'
 
@@ -76,6 +81,72 @@ export function classifySignupSurface(
     return origin && EXTENSION_ORIGIN.test(origin) ? 'extension' : 'web'
 }
 
+/**
+ * The method of a sign-up the visitor explicitly chose on the sign-up page, as
+ * seen at the START of a better-auth flow, or null when this request is not
+ * such a start:
+ *   - `/sign-up/email` is only ever called by the sign-up form, so every call
+ *     is a start;
+ *   - `/sign-in/social` is shared with /login, so it counts only when the
+ *     sign-up page marked the visit first (signupIntent.ts).
+ */
+export function explicitSignupStartMethod(
+    context: SignupHookContext | null,
+): RecordedSignupMethod | null {
+    const method = classifySignupMethod(context)
+    if (method === 'unknown') return null
+    if (context?.path === '/sign-up/email') return method
+    if (context?.path === '/sign-in/social') {
+        const intent = parseSignupIntent(context.headers?.get('cookie'))
+        return intent === method ? method : null
+    }
+    return null
+}
+
+/**
+ * Was `signup_started` already recorded by the START of the flow that created
+ * this account (see explicitSignupStartMethod)? Email: always (the before hook
+ * ran on this very request). OAuth: when the sign-up page's cookie names this
+ * provider; the callback request carries it (SameSite=Lax survives the
+ * top-level redirect back from the provider, like `cm_ft`).
+ */
+export function signupStartAlreadyRecorded(
+    context: SignupHookContext | null,
+    method: RecordedSignupMethod,
+): boolean {
+    if (context?.path === '/sign-up/email') return true
+    if (method === 'unknown') return false
+    return parseSignupIntent(context?.headers?.get('cookie')) === method
+}
+
+/**
+ * better-auth `hooks.before` handler (wired in auth.ts): record the EXPLICIT
+ * `signup_started` for a flow the visitor began on the sign-up page. Runs on
+ * the server, at the start of the request, so a content blocker that eats the
+ * browser's analytics cannot lose it. Never throws and never returns a
+ * response: a failure here must not block the sign-up it is measuring.
+ */
+export async function handleSignupFlowStarting(
+    context: SignupHookContext | null,
+): Promise<void> {
+    try {
+        const method = explicitSignupStartMethod(context)
+        if (!method) return
+        await recordSignupStarted({
+            headers: context?.headers ?? null,
+            method,
+            surface: classifySignupSurface(context),
+            kind: 'explicit',
+        })
+    } catch (error) {
+        console.error('[signup] before-hook signup_started failed', error)
+        Sentry.captureException(error, {
+            tags: { operation: 'signup_capture', step: 'before_hook' },
+            extra: { path: context?.path ?? null },
+        })
+    }
+}
+
 export async function handleUserCreated(
     user: { id: string },
     context: SignupHookContext | null,
@@ -97,6 +168,7 @@ export async function handleUserCreated(
             headers: context?.headers ?? null,
             method,
             surface: classifySignupSurface(context),
+            startRecorded: signupStartAlreadyRecorded(context, method),
         })
     } catch (error) {
         // recordSignup never throws; this guards the classification above.

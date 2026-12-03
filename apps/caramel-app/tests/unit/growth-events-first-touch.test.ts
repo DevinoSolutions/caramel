@@ -1,7 +1,7 @@
 import { trackGrowthEvent } from '@/lib/analytics/growthEvents'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// install_cta_click / store_badge_click / signup_started carry the visitor's
+// install_cta_click / store_badge_click carry the visitor's
 // first-touch properties on the EVENT; the other growth events do not.
 // posthogBrowser and firstTouch are TEST DOUBLES (…Mock).
 
@@ -27,33 +27,23 @@ beforeEach(() => {
 })
 
 describe('trackGrowthEvent first-touch enrichment', () => {
-    it.each([
-        'install_cta_click',
-        'store_badge_click',
-        'signup_started',
-    ] as const)('%s carries first_* properties next to its own', name => {
-        trackGrowthEvent(name, { placement: 'honey_extension' })
-        expect(posthogBrowserMock.capturePosthog).toHaveBeenCalledTimes(1)
-        const [event, props] = posthogBrowserMock.capturePosthog.mock.calls[0]!
-        expect(event).toBe(name)
-        // install_cta_click also names the page (jsdom is not loaded here, so
-        // `window` is undefined and trackGrowthEvent adds no path).
-        expect(props).toEqual({
-            first_utm_source: 'reddit',
-            first_msclkid: 'm1',
-            placement: 'honey_extension',
-        })
-    })
-
-    it('signup_started carries the chosen method', () => {
-        trackGrowthEvent('signup_started', { method: 'apple' })
-        expect(
-            posthogBrowserMock.capturePosthog.mock.calls[0]![1],
-        ).toMatchObject({
-            method: 'apple',
-            first_utm_source: 'reddit',
-        })
-    })
+    it.each(['install_cta_click', 'store_badge_click'] as const)(
+        '%s carries first_* properties next to its own',
+        name => {
+            trackGrowthEvent(name, { placement: 'honey_extension' })
+            expect(posthogBrowserMock.capturePosthog).toHaveBeenCalledTimes(1)
+            const [event, props] =
+                posthogBrowserMock.capturePosthog.mock.calls[0]!
+            expect(event).toBe(name)
+            // install_cta_click also names the page (jsdom is not loaded here, so
+            // `window` is undefined and trackGrowthEvent adds no path).
+            expect(props).toEqual({
+                first_utm_source: 'reddit',
+                first_msclkid: 'm1',
+                placement: 'honey_extension',
+            })
+        },
+    )
 
     it('a visitor with no record sends just the event properties', () => {
         firstTouchMock.captureFirstTouch.mockReturnValue(null)
