@@ -10,7 +10,6 @@ import {
 } from '@/components/auth/authStyles'
 import PasswordField from '@/components/auth/PasswordField'
 import SocialSignIn from '@/components/auth/SocialSignIn'
-import { trackGrowthEvent } from '@/lib/analytics/growthEvents'
 import { signUp } from '@/lib/auth/client'
 import { firstPasswordFailure } from '@/lib/passwordRules'
 import { useFormik } from 'formik'
@@ -75,9 +74,9 @@ export default function SignupPageClient({
         onSubmit: async ({ username, email, password }) => {
             setLoading(true)
             setError('')
-            // Validation passed and the visitor submitted: the funnel step
-            // before signup_completed (recorded server-side).
-            trackGrowthEvent('signup_started', { method: 'email' })
+            // `signup_started` is recorded server-side when this request
+            // reaches /sign-up/email (signupHook.ts), so it is not sent from
+            // here: the browser copy was lost to content blockers.
             try {
                 const result = await signUp.email({
                     name: username.trim().toLowerCase(),

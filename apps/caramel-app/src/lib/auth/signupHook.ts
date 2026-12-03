@@ -1,9 +1,18 @@
 // src/lib/auth/signupHook.ts
 //
-// The better-auth `databaseHooks.user.create.after` handler (wired in
-// auth.ts): classify HOW the account was created and hand it to recordSignup.
+// The better-auth signup hooks (wired in auth.ts through `signupAuthHooks` /
+// `signupDatabaseHooks` at the bottom of this file):
+//   - `databaseHooks.user.create.after`: classify HOW the account was created
+//     and hand it to recordSignup (which also records the account's
+//     `signup_started`, see signupCapture.ts);
+//   - `hooks.before`: send the EXPLICIT `signup_started` for a flow the visitor
+//     began on /signup, off the request path.
+// tests/unit/signup-started-auth-router.test.ts drives both through a REAL
+// better-auth instance (in-memory database) so the context shape assumed below
+// is checked against the pinned version, not just read from its source.
 //
-// HOW THE HOOK GETS THE REQUEST (verified in better-auth 1.6.23,
+// HOW THE HOOK GETS THE REQUEST (read in better-auth 1.6.23, re-checked on the
+// pinned 1.7.18 by signup-started-auth-router.test.ts,
 // dist/db/with-hooks.mjs): `createWithHooks` calls
 // `getCurrentAuthContext()` and passes it as the hook's second argument, a
 // GenericEndpointContext (`EndpointContext & { context }`). While an auth
@@ -21,12 +30,26 @@
 // navigation does carry Lax cookies, so the user is created on a request that
 // has the cookie.
 import {
+    parseSignupIntent,
+    SIGNUP_INTENT_COOKIE_NAME,
+} from '@/lib/analytics/signupIntent'
+import {
     isSignupMethod,
     type SignupSurface,
 } from '@/lib/analytics/signupVocabulary'
 import type { RecordedSignupMethod } from '@/lib/auth/signupCapture'
-import { recordSignup, type SignupOutcome } from '@/lib/auth/signupCapture'
+import {
+    recordSignup,
+    recordSignupStarted,
+    type SignupOutcome,
+    type SignupStartKind,
+} from '@/lib/auth/signupCapture'
+import {
+    signupIntentConsumed,
+    signupStartUuid,
+} from '@/lib/auth/signupStartLedger'
 import * as Sentry from '@sentry/nextjs'
+import { createAuthMiddleware } from 'better-auth/api'
 import 'server-only'
 
 /** The slice of better-auth's GenericEndpointContext this handler reads. */
@@ -76,8 +99,138 @@ export function classifySignupSurface(
     return origin && EXTENSION_ORIGIN.test(origin) ? 'extension' : 'web'
 }
 
+/** What the START of a better-auth request says about a sign-up the visitor chose. */
+export interface ExplicitSignupStart {
+    method: RecordedSignupMethod
+    uuid: string
+    /** Social only: the sign-up page's per-click id (consumed by the account it creates). */
+    intentId?: string
+}
+
+function bodyEmail(context: SignupHookContext | null): string | null {
+    const body = context?.body
+    return typeof body === 'object' &&
+        body !== null &&
+        'email' in body &&
+        typeof body.email === 'string' &&
+        body.email.includes('@')
+        ? body.email
+        : null
+}
+
+/**
+ * The sign-up the visitor explicitly chose, as seen at the START of a
+ * better-auth flow, or null when this request is not such a start:
+ *   - `/sign-up/email` is only ever called by the sign-up form, so every call
+ *     is a start (identified by the address, which the account-creation hook
+ *     of the same request also knows);
+ *   - `/sign-in/social` is shared with /login, so it counts only when the
+ *     sign-up page's intent cookie names this provider AND that intent was not
+ *     already consumed by an account (signupIntent.ts, signupStartLedger.ts).
+ */
+export function explicitSignupStart(
+    context: SignupHookContext | null,
+): ExplicitSignupStart | null {
+    const method = classifySignupMethod(context)
+    if (method === 'unknown') return null
+    if (context?.path === '/sign-up/email') {
+        const email = bodyEmail(context)
+        return email ? { method, uuid: signupStartUuid({ email }) } : null
+    }
+    if (context?.path === '/sign-in/social') {
+        const intent = parseSignupIntent(context.headers?.get('cookie'))
+        if (intent?.method !== method || signupIntentConsumed(intent.id)) {
+            return null
+        }
+        return {
+            method,
+            uuid: signupStartUuid({ intentId: intent.id }),
+            intentId: intent.id,
+        }
+    }
+    return null
+}
+
+/**
+ * Which `signup_started` belongs to the account being created on this request.
+ * The identity is derived from the request, never from "was one already sent?":
+ *   - `/sign-up/email`: the address (same uuid as the before-hook's start);
+ *   - the OAuth callback with an unconsumed sign-up-page intent for this
+ *     provider: that intent's start;
+ *   - anything else: an implicit start identified by the new account.
+ */
+export function signupStartForCreatedUser(
+    context: SignupHookContext | null,
+    method: RecordedSignupMethod,
+    user: { id: string; email?: string | null },
+): { uuid: string; kind: SignupStartKind; intentId?: string } {
+    if (context?.path === '/sign-up/email' && user.email) {
+        return {
+            uuid: signupStartUuid({ email: user.email }),
+            kind: 'explicit',
+        }
+    }
+    const intent = parseSignupIntent(context?.headers?.get('cookie'))
+    if (
+        method !== 'unknown' &&
+        method !== 'email' &&
+        intent?.method === method &&
+        !signupIntentConsumed(intent.id)
+    ) {
+        return {
+            uuid: signupStartUuid({ intentId: intent.id }),
+            kind: 'explicit',
+            intentId: intent.id,
+        }
+    }
+    return { uuid: signupStartUuid({ userId: user.id }), kind: 'implicit' }
+}
+
+/**
+ * better-auth `hooks.before` handler (wired in auth.ts): send the EXPLICIT
+ * `signup_started` for a flow the visitor began on the sign-up page. Runs on
+ * the server, at the start of the request, so a content blocker that eats the
+ * browser's analytics cannot lose it.
+ *
+ * It does NOT make the request wait for PostHog: the capture is started and
+ * observed (its failure goes to Sentry from recordSignupStarted), never
+ * awaited, so a slow or down PostHog costs the sign-in nothing. If that send
+ * fails, account creation sends the same start (same uuid): see
+ * signupCapture.ts. Never throws and never returns a response.
+ */
+export function handleSignupFlowStarting(
+    context: SignupHookContext | null,
+): void {
+    try {
+        const start = explicitSignupStart(context)
+        if (!start) return
+        void recordSignupStarted({
+            headers: context?.headers ?? null,
+            method: start.method,
+            surface: classifySignupSurface(context),
+            kind: 'explicit',
+            uuid: start.uuid,
+            // The moment of the click / request, strictly before any
+            // `signup_completed` the same flow later produces.
+            timestamp: new Date(),
+        }).catch(error => {
+            // recordSignupStarted never rejects; this only guards that promise.
+            console.error('[signup] before-hook signup_started failed', error)
+            Sentry.captureException(error, {
+                tags: { operation: 'signup_capture', step: 'before_hook' },
+            })
+        })
+    } catch (error) {
+        console.error('[signup] before-hook signup_started failed', error)
+        Sentry.captureException(error, {
+            tags: { operation: 'signup_capture', step: 'before_hook' },
+            extra: { path: context?.path ?? null },
+        })
+    }
+}
+
 export async function handleUserCreated(
-    user: { id: string },
+    user: { id: string; email?: string | null },
     context: SignupHookContext | null,
 ): Promise<SignupOutcome | null> {
     try {
@@ -97,6 +250,7 @@ export async function handleUserCreated(
             headers: context?.headers ?? null,
             method,
             surface: classifySignupSurface(context),
+            start: signupStartForCreatedUser(context, method, user),
         })
     } catch (error) {
         // recordSignup never throws; this guards the classification above.
@@ -109,4 +263,78 @@ export async function handleUserCreated(
         })
         return null
     }
+}
+
+/** The slice of better-auth's after-hook context handleSignupFlowFinished uses. */
+export interface SignupFinishedContext extends SignupHookContext {
+    setCookie?: (
+        name: string,
+        value: string,
+        options?: {
+            path?: string
+            maxAge?: number
+            sameSite?: 'lax' | 'Lax'
+            secure?: boolean
+        },
+    ) => void
+    context?: { baseURL?: string } | null
+}
+
+/**
+ * better-auth `hooks.after` handler: once an account has CONSUMED the sign-up
+ * intent in this request (recordSignup does that before the response), expire
+ * the `cm_signup_intent` cookie on that very response. The cookie then cannot
+ * be replayed by the browser, so a process restart (which empties the
+ * in-memory ledger) cannot make a spent intent valid again and hand a later
+ * account the first one's start. A request that did not create an account
+ * with this intent (Apple's cross-site POST that only redirects to the GET
+ * callback, a sign-in, a failed callback) leaves the cookie alone.
+ * Never throws.
+ */
+export function handleSignupFlowFinished(
+    context: SignupFinishedContext | null,
+): void {
+    try {
+        const intent = parseSignupIntent(context?.headers?.get('cookie'))
+        if (!intent || !signupIntentConsumed(intent.id)) return
+        context?.setCookie?.(SIGNUP_INTENT_COOKIE_NAME, '', {
+            path: '/',
+            maxAge: 0,
+            sameSite: 'lax',
+            secure: context.context?.baseURL?.startsWith('https:') ?? false,
+        })
+    } catch (error) {
+        console.error('[signup] expiring the intent cookie failed', error)
+        Sentry.captureException(error, {
+            tags: { operation: 'signup_capture', step: 'after_hook' },
+        })
+    }
+}
+
+/**
+ * The better-auth wiring, defined once here so auth.ts and the router-level
+ * test (tests/unit/signup-started-auth-router.test.ts) use the very same
+ * objects: `hooks.before` sends the explicit start, `databaseHooks.user.create
+ * .after` records the signup (and the start that was not yet sent).
+ */
+export const signupAuthHooks = {
+    before: createAuthMiddleware(async ctx => {
+        handleSignupFlowStarting(ctx)
+    }),
+    after: createAuthMiddleware(async ctx => {
+        handleSignupFlowFinished(ctx)
+    }),
+}
+
+export const signupDatabaseHooks = {
+    user: {
+        create: {
+            after: async (
+                user: { id: string; email?: string | null },
+                context: SignupHookContext | null,
+            ) => {
+                await handleUserCreated(user, context)
+            },
+        },
+    },
 }

@@ -1,8 +1,9 @@
 // src/lib/analytics/signupVocabulary.ts
 //
-// The signup vocabulary shared by the browser (`signup_started`) and the
-// server (`signup_completed`, `users.acquisition`). One definition, so the
-// funnel's two ends cannot name the same method differently.
+// The signup vocabulary shared by `signup_started` and `signup_completed` (both
+// recorded server-side, signupCapture.ts), the `cm_signup_intent` cookie the
+// sign-up page writes (signupIntent.ts) and `users.acquisition`. One
+// definition, so the funnel's two ends cannot name the same method differently.
 
 /** The ways to create an account. */
 export const SIGNUP_METHODS = ['email', 'google', 'apple'] as const

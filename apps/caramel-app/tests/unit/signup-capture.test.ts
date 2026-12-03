@@ -15,6 +15,7 @@ import {
     classifySignupSurface,
     handleUserCreated,
 } from '@/lib/auth/signupHook'
+import { resetSignupStartLedger } from '@/lib/auth/signupStartLedger'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The better-auth `databaseHooks.user.create.after` path. Every collaborator
@@ -77,7 +78,15 @@ function cookieHeaders(
     return headers
 }
 
+/** The first captured event of this name (an implicit signup_started precedes signup_completed). */
+function capturedEvent(name: string) {
+    return posthogServerMock.captureServerEvent.mock.calls
+        .map(call => call[0])
+        .find(event => event.event === name)
+}
+
 beforeEach(() => {
+    resetSignupStartLedger()
     prismaMock.user.updateMany.mockReset().mockResolvedValue({ count: 1 })
     posthogServerMock.captureServerEvent.mockReset().mockResolvedValue(true)
     posthogServerMock.aliasServerDistinctId.mockReset().mockResolvedValue(true)
@@ -143,11 +152,13 @@ describe('recordSignup', () => {
             surface: 'web',
         })
 
-        expect(outcome).toEqual({
+        expect(outcome).toMatchObject({
             acquisitionSaved: true,
             eventCaptured: true,
             aliased: true,
         })
+        // The start is sent in the background: the request never waits on it.
+        await expect(outcome.startSettled).resolves.toBe(true)
         expect(prismaMock.user.updateMany).toHaveBeenCalledWith({
             // Write-once guard: only a row whose acquisition is still SQL NULL.
             where: { id: 'user_1', acquisition: { equals: Prisma.DbNull } },
@@ -160,7 +171,7 @@ describe('recordSignup', () => {
                 },
             },
         })
-        const capture = posthogServerMock.captureServerEvent.mock.calls[0]![0]
+        const capture = capturedEvent('signup_completed')!
         expect(capture).toMatchObject({
             event: 'signup_completed',
             distinctId: 'user_1',
@@ -201,9 +212,7 @@ describe('recordSignup', () => {
                 signup_method: 'google',
             },
         })
-        expect(
-            posthogServerMock.captureServerEvent.mock.calls[0]![0],
-        ).toMatchObject({
+        expect(capturedEvent('signup_completed')!).toMatchObject({
             properties: { source: 'unknown', signup_surface: 'extension' },
         })
         expect(posthogServerMock.aliasServerDistinctId).not.toHaveBeenCalled()
@@ -253,11 +262,13 @@ describe('recordSignup', () => {
             surface: 'web',
         })
 
-        expect(outcome).toEqual({
+        expect(outcome).toMatchObject({
             acquisitionSaved: true,
             eventCaptured: false,
             aliased: false,
         })
+        // The start is sent in the background: the request never waits on it.
+        await expect(outcome.startSettled).resolves.toBe(false)
         expect(posthogServerMock.aliasServerDistinctId).not.toHaveBeenCalled()
         // The disabled/failed capture leaves a breadcrumb instead of vanishing.
         expect(sentryMock.addBreadcrumb).toHaveBeenCalledWith(
@@ -339,11 +350,18 @@ describe('recordSignup', () => {
             vi.useFakeTimers()
             let resolveCapture!: (captured: boolean) => void
             let rejectCapture!: (error: Error) => void
-            posthogServerMock.captureServerEvent.mockReturnValue(
-                new Promise<boolean>((resolve, reject) => {
-                    resolveCapture = resolve
-                    rejectCapture = reject
-                }),
+            const controlled = new Promise<boolean>((resolve, reject) => {
+                resolveCapture = resolve
+                rejectCapture = reject
+            })
+            // Only the signup_completed capture is controlled: the start (its own
+            // step) is accepted at once, so these tests see just the completion's
+            // late outcome.
+            posthogServerMock.captureServerEvent.mockImplementation(
+                ({ event }: { event: string }) =>
+                    event === 'signup_started'
+                        ? Promise.resolve(true)
+                        : controlled,
             )
             const pending = recordSignup({
                 user: USER,
@@ -546,7 +564,7 @@ describe('recordSignup: extension signups (explicit first touch, install id, ide
                 signup_method: 'google',
             },
         })
-        const capture = posthogServerMock.captureServerEvent.mock.calls[0]![0]
+        const capture = capturedEvent('signup_completed')!
         expect(capture.properties).toMatchObject({
             method: 'google',
             signup_surface: 'extension',
@@ -575,10 +593,9 @@ describe('recordSignup: extension signups (explicit first touch, install id, ide
             surface: 'extension',
             firstTouch,
         })
-        expect(
-            posthogServerMock.captureServerEvent.mock.calls[0]![0].properties
-                .source,
-        ).toBe('reddit')
+        expect(capturedEvent('signup_completed')!.properties.source).toBe(
+            'reddit',
+        )
     })
 
     it('identifies the extension person with the browser identify builder: email, $email, name, user id, account age', async () => {
@@ -591,10 +608,7 @@ describe('recordSignup: extension signups (explicit first touch, install id, ide
             installId: INSTALL_ID,
         })
 
-        expect(
-            posthogServerMock.captureServerEvent.mock.calls[0]![0].properties
-                .$set,
-        ).toEqual({
+        expect(capturedEvent('signup_completed')!.properties.$set).toEqual({
             email: 'shopper@example.com',
             $email: 'shopper@example.com',
             name: 'Sam Shopper',
@@ -613,7 +627,7 @@ describe('recordSignup: extension signups (explicit first touch, install id, ide
             installId: null,
         })
 
-        const capture = posthogServerMock.captureServerEvent.mock.calls[0]![0]
+        const capture = capturedEvent('signup_completed')!
         expect(capture.properties.source).toBe('unknown')
         expect(capture.properties).not.toHaveProperty('install_id')
         expect(capture.properties.$set_once).not.toHaveProperty('install_id')
@@ -630,7 +644,7 @@ describe('recordSignup: extension signups (explicit first touch, install id, ide
             surface: 'web',
         })
         expect(
-            posthogServerMock.captureServerEvent.mock.calls[0]![0].properties,
+            capturedEvent('signup_completed')!.properties,
         ).not.toHaveProperty('$set')
     })
 })
@@ -691,11 +705,13 @@ describe('handleUserCreated (the hook better-auth calls)', () => {
             headers: cookieHeaders({ firstTouch }),
         })
 
-        expect(outcome).toEqual({
+        expect(outcome).toMatchObject({
             acquisitionSaved: true,
             eventCaptured: true,
             aliased: false,
         })
+        // The start is sent in the background: the request never waits on it.
+        await expect(outcome!.startSettled).resolves.toBe(true)
         expect(
             prismaMock.user.updateMany.mock.calls[0]![0].data.acquisition,
         ).toMatchObject({
