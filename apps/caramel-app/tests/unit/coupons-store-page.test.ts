@@ -66,12 +66,13 @@ beforeEach(() => {
 
 /** The store page's count row: the total plus the FAQ facts folded into the
  *  same aggregate (couponsDb.ts StoreCouponAggregateRowSchema). */
-function storeAggregateRow(total: number) {
+function storeAggregateRow(total: number, proven: number = total) {
     return {
         total,
         percent_off_codes: total,
         best_percent_off: total > 0 ? 10 : null,
         fixed_amount_codes: 0,
+        proven_codes: proven,
         last_updated: total > 0 ? new Date('2026-09-24T12:00:00Z') : null,
     }
 }
@@ -599,8 +600,10 @@ describe('StoreCouponsPage generateMetadata — canonical normalization + thin-p
             `${BASE_URL}/coupons/example.com`,
         )
         expect(metadata.openGraph?.url).toBe(`${BASE_URL}/coupons/example.com`)
-        // A store WITH coupons is indexable — no robots override.
-        expect(metadata.robots).toBeUndefined()
+        // ONE coupon is below the thin-page bar (storeIndexability.ts: 3
+        // visible, 1 verified): noindex, follow. The canonical still points at
+        // the base domain so the signals consolidate.
+        expect(metadata.robots).toEqual({ index: false, follow: true })
         // Title/description lead with the brand name and carry the live code
         // count and best percent-off — singular for exactly one code. The
         // fixture's list was updated in September 2026, not this month, so
@@ -638,6 +641,41 @@ describe('StoreCouponsPage generateMetadata — canonical normalization + thin-p
         )
         expect(metadata.openGraph?.title).toBe(metadata.title)
     })
+
+    // The page half of the sitemap parity pinned in sitemap.test.ts: the same
+    // (visible, verified) matrix must produce the same verdict in both places,
+    // because both call evaluateStorePageIndexability.
+    it.each([
+        [0, 0, false],
+        [1, 1, false],
+        [2, 2, false],
+        [3, 0, false],
+        [3, 1, true],
+        [50, 0, false],
+        [50, 5, true],
+    ])(
+        '%s visible, %s verified: indexable is %s',
+        async (total, proven, indexable) => {
+            mockRows(
+                sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
+                total > 0 ? [supplierRow] : [],
+            )
+            mockRows(
+                sql => sql.includes('COUNT(*)::int AS total'),
+                [storeAggregateRow(total, proven)],
+            )
+
+            const metadata = await generateMetadata({
+                params: { store: 'example.com' },
+            })
+
+            if (indexable) {
+                expect(metadata.robots).toBeUndefined()
+            } else {
+                expect(metadata.robots).toEqual({ index: false, follow: true })
+            }
+        },
+    )
 
     it('noindexes (but still follows) a store page with zero visible coupons', async () => {
         mockRows(

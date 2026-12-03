@@ -45,6 +45,7 @@ const isDirectoryRead = (sql: string) =>
 const aggregateRow = (site: string, coupon_count = 3) => ({
     site,
     coupon_count,
+    proven_count: coupon_count,
     last_updated: '2026-09-01T00:00:00.000Z',
 })
 
@@ -279,11 +280,11 @@ describe('StoreNeighbours — "More stores" on a store page', () => {
         expect(html).toContain('More stores')
         expect(html).toContain('"href":"/coupons/gamestop.com"')
         expect(html).toContain('"href":"/coupons/gaomon.com"')
-        expect(html).toContain('"href":"/coupons/gapfactory.com"')
+        // gapfactory.com lists ONE code: below the thin-page bar, so the page never links it
+        expect(html).not.toContain('gapfactory.com')
         expect(html).toContain('"href":"/coupons/garmin.com"')
         expect(html).not.toContain('"href":"/coupons/gap.com"')
         expect(html).not.toContain('athleta.gap.com')
-        expect(html).toContain('"1"," ","code"')
         expect(html).toContain('"href":"/coupons/stores/g"')
         expect(html).toContain('"children":["All stores starting with ","G"]')
         expect(html).toContain('"href":"/coupons/stores"')

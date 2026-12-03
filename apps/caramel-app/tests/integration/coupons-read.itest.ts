@@ -286,11 +286,18 @@ describe('listStoreCoupons — the store page count and its FAQ facts in one agg
         // Seed-pinned: LEARN40 is the best, PROMO7 the one fixed-amount code.
         expect(facts.bestPercentOff).toBe(40)
         expect(facts.fixedAmountCodes).toBe(1)
+        // The thin-page bar's verified count, SQL-counted over ALL the store's
+        // visible rows (not the 5 the page lists), and the same number the
+        // sitemap's per-site aggregate carries.
+        expect(facts.provenCodes).toBe(
+            coupons.filter(c => c.status === 'valid').length,
+        )
 
         // The "last updated" date is the sitemap's lastModified for the store.
         const sitemapRow = (await listStoreSitemapEntries(5000)).find(
             r => r.site === 'codecademy.com',
         )
+        expect(sitemapRow!.proven_count).toBe(facts.provenCodes)
         expect(facts.lastUpdated).toBeInstanceOf(Date)
         expect(facts.lastUpdated!.getTime()).toBe(
             sitemapRow!.last_updated.getTime(),
@@ -307,6 +314,7 @@ describe('listStoreCoupons — the store page count and its FAQ facts in one agg
             percentOffCodes: 0,
             bestPercentOff: null,
             fixedAmountCodes: 0,
+            provenCodes: 0,
             lastUpdated: null,
         })
     })
