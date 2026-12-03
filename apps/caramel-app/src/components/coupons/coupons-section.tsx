@@ -17,6 +17,7 @@ import InfiniteScroll from 'react-infinite-scroll-component'
 import { toast } from 'sonner'
 import CouponCard from './coupon-card'
 import CouponFiltersComponent from './coupon-filters'
+import CouponsInstallStrip from './CouponsInstallStrip'
 import FailingCodesDisclosure from './FailingCodesDisclosure'
 // Tabs temporarily hidden until backed by data
 // import CouponTabs from './coupon-tabs'
@@ -363,6 +364,8 @@ export default function CouponsSection({
                 {/* Main Content */}
                 <div className="flex-1">
                     {/* Tabs removed until we have distinct categories backed by data */}
+
+                    <CouponsInstallStrip />
 
                     <CouponFiltersComponent
                         filters={filters}
