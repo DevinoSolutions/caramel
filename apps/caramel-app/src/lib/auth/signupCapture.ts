@@ -11,21 +11,27 @@
 //      own OAuth code exchange writes the User row with raw Prisma, which
 //      bypasses better-auth's hooks entirely, so it calls this directly.
 //
-// `signup_started` is SERVER-side, so a content blocker cannot eat it, and it
-// has two triggers that never both fire for one signup:
+// `signup_started` is SERVER-side, so a content blocker cannot eat it, and every
+// created account ends with exactly ONE, by construction rather than by
+// convention: the start has a DETERMINISTIC identity (signupStartLedger.ts) and
+// the two server points that may send it send the same event.
 //
 //   explicit — the visitor chose "Sign up" on /signup (email submit, or the
-//              Google / Apple button there). Recorded at the START of the flow
-//              by recordSignupStarted, called from better-auth's `hooks.before`
-//              (signupHook.ts). `recordSignup` is told (`startRecorded`) and
-//              adds nothing.
+//              Google / Apple button there). Sent at the START of the flow by
+//              recordSignupStarted, called from better-auth's `hooks.before`
+//              (signupHook.ts), WITHOUT making the sign-up wait for PostHog.
 //   implicit — the account was created by a path whose start cannot be told
 //              from a plain sign-in: Google / Apple on /login, the extension
 //              and the native apps (one "Continue with Google" button signs in
-//              OR creates). Recorded by `recordSignup` itself, right before
-//              `signup_completed`, so every created account has exactly one
-//              start. These always convert (started == completed): filter on
-//              `start_kind` to tell the two populations apart.
+//              OR creates). Sent by `recordSignup` itself.
+//
+// `recordSignup` ALWAYS asks recordSignupStarted for the account's start: when
+// this process already sent it (the ledger) nothing more is sent; when the
+// explicit send failed or timed out it is sent now, so an account never ends
+// with zero; and a copy that still reaches PostHog twice (another replica) has
+// the same uuid and distinct id, which PostHog collapses. Implicit starts
+// always convert (started == completed): filter on `start_kind` to tell the
+// populations apart.
 //
 // CONTRACT: this never throws and never blocks an account from being
 // created. Every sub-step reports its own failure to Sentry (with the user id,
@@ -63,9 +69,14 @@ import type {
     SignupMethod,
     SignupSurface,
 } from '@/lib/analytics/signupVocabulary'
+import {
+    consumeSignupIntent,
+    priorSignupStart,
+    rememberSignupStart,
+    signupStartUuid,
+} from '@/lib/auth/signupStartLedger'
 import prisma from '@/lib/prisma'
 import * as Sentry from '@sentry/nextjs'
-import { randomUUID } from 'node:crypto'
 import 'server-only'
 
 /**
@@ -102,9 +113,9 @@ export interface SignupOutcome {
     /** PostHog accepted `signup_completed`. */
     eventCaptured: boolean
     /**
-     * PostHog accepted the IMPLICIT `signup_started` this call recorded. Absent
-     * when the start was already recorded at the start of the flow (explicit),
-     * so there was nothing to send here.
+     * The account's `signup_started` is in PostHog: sent by this call, or
+     * already sent at the start of the flow (explicit). false = it could not be
+     * sent (capture disabled / failed, in Sentry).
      */
     startCaptured?: boolean
     /** Pre-signup visits were linked to the account (false = nothing to link or it failed). */
@@ -261,37 +272,47 @@ export function buildSignupEventProperties(args: {
 
 /**
  * Record `signup_started`. Never throws; resolves `true` when PostHog accepted
- * it (false = capture disabled, failed (already in Sentry) or timed out).
+ * it, or accepted it earlier from this process (false = capture disabled or
+ * failed (already in Sentry)).
  *
- * `explicit` (called from better-auth's `hooks.before`, no account yet): the
- * event goes under the browser's own PostHog id from the persistence cookie,
- * so the visit and the later account join the same person once
- * `signup_completed` aliases them. A visitor whose browser never loaded
- * PostHog has no id to join: the event is still sent (it is a funnel COUNT),
- * under a throwaway id with `$process_person_profile: false` so it does not
- * mint a person per click.
+ * `uuid` is the start's identity (signupStartLedger.ts): the same uuid is the
+ * same event, so asking twice never sends twice from this process, and a
+ * replica's copy is collapsed by PostHog.
  *
- * `implicit` (called by recordSignup, the account exists): captured under the
- * account's own id, exactly like `signup_completed`.
+ * `explicit` (the visitor chose "Sign up"; sent from `hooks.before`, and again
+ * at creation when that send did not succeed): the event goes under the
+ * browser's own PostHog id from the persistence cookie, so the visit and the
+ * later account join the same person once `signup_completed` aliases them. A
+ * visitor whose browser never loaded PostHog has no id: the event is still
+ * sent (it is a funnel COUNT) under a throwaway id derived from the uuid (so
+ * both sends use the same one) with `$process_person_profile: false`, so it
+ * does not mint a person per click.
+ *
+ * `implicit` (the account exists and nothing said it was a sign-up start):
+ * captured under the account's own id, exactly like `signup_completed`.
  */
 export async function recordSignupStarted(args: {
     headers: HeaderReader | null
     method: RecordedSignupMethod
     surface: SignupSurface
     kind: SignupStartKind
+    uuid: string
     /** Required for `implicit`: the new account's id. */
     userId?: string
     firstTouch?: FirstTouchRecord | null
     installId?: string | null
 }): Promise<boolean> {
-    const { headers, method, surface, kind, userId, installId } = args
+    const { headers, method, surface, kind, uuid, userId, installId } = args
     try {
+        const prior = priorSignupStart(uuid)
+        if (prior && (await prior.catch(() => false))) return true
+
         // `null` is a caller's resolved "no record": do not read the cookie again.
         const firstTouch =
             args.firstTouch !== undefined
                 ? args.firstTouch
                 : readFirstTouchFromHeaders(headers)
-        const properties = {
+        const properties: Record<string, unknown> = {
             ...buildSignupEventProperties({
                 method,
                 surface,
@@ -300,26 +321,27 @@ export async function recordSignupStarted(args: {
             }),
             start_kind: kind,
         }
-        if (userId) {
-            return await captureServerEvent({
-                event: 'signup_started',
-                distinctId: userId,
-                properties,
-            })
+        let distinctId: string
+        if (kind === 'implicit') {
+            if (!userId)
+                throw new Error('an implicit signup_started needs userId')
+            distinctId = userId
+        } else {
+            const token = getServerPosthogProjectToken()
+            const browserDistinctId = token
+                ? readPosthogDistinctId(headers, token)
+                : null
+            distinctId = browserDistinctId ?? `signup-start:${uuid}`
+            if (!browserDistinctId) properties.$process_person_profile = false
         }
-        const token = getServerPosthogProjectToken()
-        const browserDistinctId = token
-            ? readPosthogDistinctId(headers, token)
-            : null
-        return await boundedStep('capture_started', 'pre-signup', () =>
-            captureServerEvent({
-                event: 'signup_started',
-                distinctId: browserDistinctId ?? `signup-start:${randomUUID()}`,
-                properties: browserDistinctId
-                    ? properties
-                    : { ...properties, $process_person_profile: false },
-            }),
-        )
+        const attempt = captureServerEvent({
+            event: 'signup_started',
+            distinctId,
+            uuid,
+            properties,
+        })
+        rememberSignupStart(uuid, attempt)
+        return await attempt
     } catch (error) {
         console.error('[signup] recordSignupStarted failed', error)
         Sentry.captureException(error, {
@@ -352,14 +374,22 @@ export async function recordSignup(args: {
     /** The extension install id (joins to `extension_installed`'s event uuid). */
     installId?: string | null
     /**
-     * `signup_started` was already recorded at the START of this flow (the
-     * visitor chose "Sign up" on /signup, signupHook.ts). Absent/false = this
-     * call records the implicit one, so no created account is ever without a
-     * start and none has two.
+     * Which `signup_started` belongs to this account (signupHook.ts works it
+     * out from the request): its uuid, whether the visitor explicitly chose
+     * "Sign up", and the intent id to consume. Absent (the extension / native
+     * mint) = an implicit start identified by the new account's id.
      */
-    startRecorded?: boolean
+    start?: {
+        uuid: string
+        kind: SignupStartKind
+        intentId?: string
+    }
 }): Promise<SignupOutcome> {
-    const { user, headers, method, surface, installId, startRecorded } = args
+    const { user, headers, method, surface, installId } = args
+    const start = args.start ?? {
+        uuid: signupStartUuid({ userId: user.id }),
+        kind: 'implicit' as const,
+    }
     const outcome: SignupOutcome = {
         acquisitionSaved: false,
         eventCaptured: false,
@@ -413,44 +443,54 @@ export async function recordSignup(args: {
             })
         }
 
-        // ONE bounded step for the pair: the implicit start goes first (so the
-        // funnel order holds on the timestamps), and a slow PostHog costs the
-        // signup at most SIGNUP_ANALYTICS_TIMEOUT_MS in total, not twice.
-        outcome.eventCaptured = await boundedStep(
-            'capture',
-            user.id,
-            async () => {
-                if (!startRecorded) {
-                    outcome.startCaptured = await recordSignupStarted({
-                        headers,
-                        method,
-                        surface,
-                        kind: 'implicit',
-                        userId: user.id,
-                        firstTouch,
-                        installId,
-                    })
-                }
-                return captureServerEvent({
-                    event: 'signup_completed',
-                    distinctId: user.id,
-                    properties: {
-                        ...eventProperties,
-                        ...(identity ? { $set: identity } : {}),
-                        // Person-level, write-once: the acquisition story the
-                        // browser also sets at identify, so a user whose browser
-                        // analytics never arrived still has it.
-                        $set_once: {
-                            ...firstTouchProperties,
-                            acquisition_source: acquisition.source,
-                            signup_surface: surface,
-                            signup_method: method,
-                            ...(installId ? { install_id: installId } : {}),
-                        },
+        // Two independent bounded steps, run side by side: the start (which
+        // may find it already sent and do nothing) must never delay or cost
+        // `signup_completed`, and a slow PostHog costs the signup at most
+        // SIGNUP_ANALYTICS_TIMEOUT_MS in total. The start's call goes first so
+        // its capture timestamp precedes the completion's.
+        const startStep = boundedStep('capture_started', user.id, async () => {
+            const captured = await recordSignupStarted({
+                headers,
+                method,
+                surface,
+                kind: start.kind,
+                uuid: start.uuid,
+                userId: user.id,
+                firstTouch,
+                installId,
+            })
+            outcome.startCaptured = captured
+            return captured
+        })
+        const completedStep = boundedStep('capture', user.id, () =>
+            captureServerEvent({
+                event: 'signup_completed',
+                distinctId: user.id,
+                properties: {
+                    ...eventProperties,
+                    ...(identity ? { $set: identity } : {}),
+                    // Person-level, write-once: the acquisition story the
+                    // browser also sets at identify, so a user whose browser
+                    // analytics never arrived still has it.
+                    $set_once: {
+                        ...firstTouchProperties,
+                        acquisition_source: acquisition.source,
+                        signup_surface: surface,
+                        signup_method: method,
+                        ...(installId ? { install_id: installId } : {}),
                     },
-                })
-            },
+                },
+            }),
         )
+        const [startCaptured, completedCaptured] = await Promise.all([
+            startStep,
+            completedStep,
+        ])
+        outcome.startCaptured = startCaptured
+        outcome.eventCaptured = completedCaptured
+        // This account used the intent (if any): it can never name another
+        // account's start, however long the cookie lingers.
+        if (start.intentId) consumeSignupIntent(start.intentId)
         if (!outcome.eventCaptured) {
             // false = disabled dataset OR a failure (already in Sentry). The
             // breadcrumb makes the disabled case visible next to any later error.

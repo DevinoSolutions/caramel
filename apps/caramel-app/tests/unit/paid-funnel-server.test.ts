@@ -100,7 +100,13 @@ describe('captureServerPaidFunnelEvent', () => {
         await captureServerPaidFunnelEvent({
             ...base,
             event: 'subscription_payment_failed',
-            extra: { failure_code: 'card_declined', price: 1, plan: 'x' },
+            extra: {
+                failure_code: 'card_declined',
+                price: 1,
+                plan: 'x',
+                environment: 'spoofed',
+                app_id: 'spoofed',
+            },
         })
         expect(
             posthogServerMock.captureServerEvent.mock.calls[0]![0].properties,
@@ -109,6 +115,10 @@ describe('captureServerPaidFunnelEvent', () => {
             price: 9.99,
             plan: 'pro_monthly',
         })
+        const sent =
+            posthogServerMock.captureServerEvent.mock.calls[0]![0].properties
+        expect(sent).not.toHaveProperty('environment')
+        expect(sent).not.toHaveProperty('app_id')
     })
 
     it.each([

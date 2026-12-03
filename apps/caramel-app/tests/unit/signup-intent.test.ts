@@ -12,32 +12,48 @@ afterEach(() => {
     document.cookie = `${SIGNUP_INTENT_COOKIE_NAME}=; Path=/; Max-Age=0`
 })
 
+const ID = '3f2b8c1e-5a47-4d6b-9e10-7c2d4a8b9f01'
+
 describe('signup intent cookie', () => {
-    it('serialises name, method, path, a 30 minute life and SameSite=Lax', () => {
-        expect(serializeSignupIntentCookie('google')).toBe(
-            `cm_signup_intent=google; Path=/; Max-Age=${SIGNUP_INTENT_MAX_AGE_SECONDS}; SameSite=Lax`,
+    it('serialises name, method.id, path, a 2 hour life and SameSite=Lax', () => {
+        expect(serializeSignupIntentCookie({ method: 'google', id: ID })).toBe(
+            `cm_signup_intent=google.${ID}; Path=/; Max-Age=7200; SameSite=Lax`,
         )
-        expect(SIGNUP_INTENT_MAX_AGE_SECONDS).toBe(1800)
+        expect(SIGNUP_INTENT_MAX_AGE_SECONDS).toBe(7200)
     })
 
-    it('parses a known method out of a cookie string, among other cookies', () => {
+    it('parses method and id out of a cookie string, among other cookies', () => {
         expect(
-            parseSignupIntent('a=1; cm_signup_intent=apple; cm_ft=%7B%7D'),
-        ).toBe('apple')
+            parseSignupIntent(
+                `a=1; cm_signup_intent=apple.${ID}; cm_ft=%7B%7D`,
+            ),
+        ).toEqual({ method: 'apple', id: ID })
+    })
+
+    it('lower-cases the id so the same click is always the same identity', () => {
+        expect(
+            parseSignupIntent(`cm_signup_intent=google.${ID.toUpperCase()}`),
+        ).toEqual({ method: 'google', id: ID })
     })
 
     it.each([
         ['absent', 'a=1'],
         ['empty', 'cm_signup_intent='],
-        ['unknown method', 'cm_signup_intent=github'],
+        ['the old method-only value', 'cm_signup_intent=google'],
+        ['unknown method', `cm_signup_intent=github.${ID}`],
+        ['an id that is not a UUID', 'cm_signup_intent=google.not-a-uuid'],
         ['null header', null],
         ['undefined header', undefined],
     ])('%s -> null', (_label, header) => {
         expect(parseSignupIntent(header)).toBeNull()
     })
 
-    it('markSignupIntent writes a cookie the parser (and so the server) reads back', () => {
+    it('markSignupIntent writes a fresh id per click that the parser (and so the server) reads back', () => {
         markSignupIntent('google')
-        expect(parseSignupIntent(document.cookie)).toBe('google')
+        const first = parseSignupIntent(document.cookie)
+        expect(first?.method).toBe('google')
+        markSignupIntent('google')
+        const second = parseSignupIntent(document.cookie)
+        expect(second?.id).not.toBe(first?.id)
     })
 })

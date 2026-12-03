@@ -20,6 +20,7 @@
 import * as Sentry from '@sentry/nextjs'
 import {
     buildPaidFunnelProperties,
+    CLIENT_PAID_FUNNEL_EVENT_NAMES,
     type ClientPaidFunnelEventName,
     type PaidFunnelPropertiesInput,
 } from './paidFunnelEvents'
@@ -34,6 +35,21 @@ export function trackPaidFunnelEvent(
     event: ClientPaidFunnelEventName,
     properties: PaidFunnelPropertiesInput,
 ): boolean {
+    // The type already refuses the server-only names; this is the runtime half
+    // (a cast, plain JS or a dynamic name): a browser can neither prove nor
+    // retry a payment, so those three are never sent from here.
+    if (
+        !(CLIENT_PAID_FUNNEL_EVENT_NAMES as readonly string[]).includes(event)
+    ) {
+        const error = new Error(
+            `paid funnel event "${event}" is server-only; the browser may send ${CLIENT_PAID_FUNNEL_EVENT_NAMES.join(', ')}`,
+        )
+        console.error('[analytics] paid funnel event refused', error)
+        Sentry.captureException(error, {
+            tags: { analytics_operation: 'paid_funnel_event', event },
+        })
+        return false
+    }
     let validated
     try {
         validated = buildPaidFunnelProperties(event, properties)

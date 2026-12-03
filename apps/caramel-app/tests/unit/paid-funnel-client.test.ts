@@ -71,13 +71,23 @@ describe('trackPaidFunnelEvent', () => {
         expect(sentryMock.captureException).toHaveBeenCalledTimes(1)
     })
 
-    it('the server-only events are not accepted by type', () => {
-        // @ts-expect-error checkout_completed is server-only (paidFunnelServer.ts)
-        trackPaidFunnelEvent('checkout_completed', input)
-        // @ts-expect-error subscription_started is server-only
-        trackPaidFunnelEvent('subscription_started', input)
-        // @ts-expect-error subscription_payment_failed is server-only
-        trackPaidFunnelEvent('subscription_payment_failed', input)
-        expect(true).toBe(true)
-    })
+    it.each([
+        'checkout_completed',
+        'subscription_started',
+        'subscription_payment_failed',
+    ] as const)(
+        '%s is server-only: refused by type AND, if a cast gets past the type, at runtime (nothing sent, reported, false)',
+        event => {
+            // @ts-expect-error server-only names are not accepted by the type
+            const viaType = trackPaidFunnelEvent(event, input)
+            const viaCast = trackPaidFunnelEvent(
+                event as unknown as 'paywall_viewed',
+                input,
+            )
+            expect(viaType).toBe(false)
+            expect(viaCast).toBe(false)
+            expect(posthogBrowserMock.capturePosthog).not.toHaveBeenCalled()
+            expect(sentryMock.captureException).toHaveBeenCalledTimes(2)
+        },
+    )
 })

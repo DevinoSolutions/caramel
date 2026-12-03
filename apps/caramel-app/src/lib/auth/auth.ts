@@ -1,10 +1,7 @@
 import ResetPasswordTemplate from '@/emails/ResetPasswordTemplate'
 import VerificationRequestTemplate from '@/emails/VerificationRequestTemplate'
 import { createAppleSocialProviderConfig } from '@/lib/auth/appleClientSecret'
-import {
-    handleSignupFlowStarting,
-    handleUserCreated,
-} from '@/lib/auth/signupHook'
+import { signupAuthHooks, signupDatabaseHooks } from '@/lib/auth/signupHook'
 import { authSecret } from '@/lib/authSecret'
 import { CLIENT_IP_HEADERS } from '@/lib/clientIp'
 import { sendEmail } from '@/lib/email'
@@ -16,7 +13,6 @@ import * as Sentry from '@sentry/nextjs'
 import bcrypt from 'bcryptjs'
 import { betterAuth } from 'better-auth'
 import { prismaAdapter } from 'better-auth/adapters/prisma'
-import { createAuthMiddleware } from 'better-auth/api'
 import { bearer } from 'better-auth/plugins'
 
 const saltRounds = env.BCRYPT_SALT_ROUNDS
@@ -235,19 +231,7 @@ export const auth = betterAuth({
     // at the START of the request (server-side, so a blocker cannot eat it);
     // every other account creation gets its start from recordSignup. Never
     // throws, never alters the request (signupHook.ts handleSignupFlowStarting).
-    hooks: {
-        before: createAuthMiddleware(async ctx => {
-            await handleSignupFlowStarting(ctx)
-        }),
-    },
-    databaseHooks: {
-        user: {
-            create: {
-                after: async (user, context) => {
-                    await handleUserCreated(user, context)
-                },
-            },
-        },
-    },
+    hooks: signupAuthHooks,
+    databaseHooks: signupDatabaseHooks,
     plugins: [bearer()],
 })

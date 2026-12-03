@@ -26,8 +26,8 @@
 // ⚠️ No caller exists on purpose: Caramel has no payment provider (see the
 // header of paidFunnelEvents.ts).
 import * as Sentry from '@sentry/nextjs'
-import { createHash } from 'node:crypto'
 import 'server-only'
+import { deterministicUuidV5 } from './eventUuid'
 import {
     buildPaidFunnelProperties,
     PAID_FUNNEL_WEBHOOK_SOURCE,
@@ -38,10 +38,7 @@ import { captureServerEvent } from './posthogServer'
 
 // Fixed namespace for the name-based (v5) UUIDs below. Never change it: it
 // would turn every redelivered event into a new one.
-const PAID_FUNNEL_UUID_NAMESPACE = Buffer.from(
-    '6f1d6c0e8d3a4b57a2c19e4f5b7a8c30',
-    'hex',
-)
+const PAID_FUNNEL_UUID_NAMESPACE_HEX = '6f1d6c0e8d3a4b57a2c19e4f5b7a8c30'
 
 /**
  * Deterministic RFC 4122 v5 UUID for (event, idempotencyKey): the same pair
@@ -51,15 +48,35 @@ export function paidFunnelEventUuid(
     event: PaidFunnelEventName,
     idempotencyKey: string,
 ): string {
-    const bytes = createHash('sha1')
-        .update(PAID_FUNNEL_UUID_NAMESPACE)
-        .update(`${event}:${idempotencyKey}`)
-        .digest()
-        .subarray(0, 16)
-    bytes[6] = (bytes[6]! & 0x0f) | 0x50
-    bytes[8] = (bytes[8]! & 0x3f) | 0x80
-    const hex = bytes.toString('hex')
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+    return deterministicUuidV5(
+        PAID_FUNNEL_UUID_NAMESPACE_HEX,
+        `${event}:${idempotencyKey}`,
+    )
+}
+
+// Keys captureServerEvent stamps and the shared four: a caller's `extra` never
+// overrides them (the stamped ones would otherwise be replaced, since the
+// capture layer spreads caller properties last).
+const RESERVED_PROPERTY_KEYS: ReadonlySet<string> = new Set([
+    'app_id',
+    'app_version',
+    'environment',
+    'platform',
+    'plan',
+    'price',
+    'currency',
+    'source',
+    '$insert_id',
+])
+
+function withoutReservedKeys(
+    extra: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+    return Object.fromEntries(
+        Object.entries(extra ?? {}).filter(
+            ([key]) => !RESERVED_PROPERTY_KEYS.has(key),
+        ),
+    )
 }
 
 export async function captureServerPaidFunnelEvent(args: {
@@ -74,7 +91,7 @@ export async function captureServerPaidFunnelEvent(args: {
     source?: PaidFunnelPropertiesInput['source']
     /** The provider's event / invoice id: what makes a retry the same event. */
     idempotencyKey: string
-    /** Event-specific extras (e.g. `failure_code`); the shared four always win. */
+    /** Event-specific extras (e.g. `failure_code`); the shared four and the stamped keys (`environment`, `app_id`, ...) always win. */
     extra?: Record<string, unknown>
 }): Promise<boolean> {
     const { event, userId, idempotencyKey } = args
@@ -93,7 +110,12 @@ export async function captureServerPaidFunnelEvent(args: {
             event,
             distinctId: userId,
             uuid: paidFunnelEventUuid(event, idempotencyKey),
-            properties: { ...args.extra, ...properties },
+            // The stamped keys (app_id, environment, ...) and the shared four
+            // always win over caller extras.
+            properties: {
+                ...withoutReservedKeys(args.extra),
+                ...properties,
+            },
         })
     } catch (error) {
         console.error(`[analytics] paid funnel event "${event}" refused`, error)

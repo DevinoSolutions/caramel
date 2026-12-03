@@ -62,11 +62,11 @@ export default function SocialSignIn({
         setPending(provider)
         // Only the signup page is an explicit signup start; on /login the same
         // buttons sign existing users in. `signup_started` itself is recorded
-        // SERVER-side (a content blocker cannot eat it): this cookie is how
-        // the server knows the visitor chose "Sign up" here, so it records the
-        // start now and does not add a second one when the account is created.
-        // A first-time user on /login gets one at creation instead
-        // (signupCapture.ts, `start_kind: 'implicit'`).
+        // SERVER-side (a content blocker cannot eat it): this cookie names this
+        // click (a fresh id), so the server records the start now and, at
+        // account creation, the SAME start (never a second one). A first-time
+        // user on /login gets one at creation instead (signupCapture.ts,
+        // `start_kind: 'implicit'`).
         if (verb === 'Sign up') {
             markSignupIntent(provider)
         }

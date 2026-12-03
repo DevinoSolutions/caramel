@@ -15,6 +15,7 @@ import {
     classifySignupSurface,
     handleUserCreated,
 } from '@/lib/auth/signupHook'
+import { resetSignupStartLedger } from '@/lib/auth/signupStartLedger'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The better-auth `databaseHooks.user.create.after` path. Every collaborator
@@ -85,6 +86,7 @@ function capturedEvent(name: string) {
 }
 
 beforeEach(() => {
+    resetSignupStartLedger()
     prismaMock.user.updateMany.mockReset().mockResolvedValue({ count: 1 })
     posthogServerMock.captureServerEvent.mockReset().mockResolvedValue(true)
     posthogServerMock.aliasServerDistinctId.mockReset().mockResolvedValue(true)
@@ -346,20 +348,24 @@ describe('recordSignup', () => {
             vi.useFakeTimers()
             let resolveCapture!: (captured: boolean) => void
             let rejectCapture!: (error: Error) => void
-            posthogServerMock.captureServerEvent.mockReturnValue(
-                new Promise<boolean>((resolve, reject) => {
-                    resolveCapture = resolve
-                    rejectCapture = reject
-                }),
+            const controlled = new Promise<boolean>((resolve, reject) => {
+                resolveCapture = resolve
+                rejectCapture = reject
+            })
+            // Only the signup_completed capture is controlled: the start (its own
+            // step) is accepted at once, so these tests see just the completion's
+            // late outcome.
+            posthogServerMock.captureServerEvent.mockImplementation(
+                ({ event }: { event: string }) =>
+                    event === 'signup_started'
+                        ? Promise.resolve(true)
+                        : controlled,
             )
             const pending = recordSignup({
                 user: USER,
                 headers: cookieHeaders({ firstTouch }),
                 method: 'email',
                 surface: 'web',
-                // These tests are about the signup_completed capture; the start
-                // (explicit, already recorded) is covered by signup-started.test.ts.
-                startRecorded: true,
             })
             await vi.advanceTimersByTimeAsync(SIGNUP_ANALYTICS_TIMEOUT_MS + 1)
             const outcome = await pending
