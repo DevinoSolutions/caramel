@@ -14,7 +14,6 @@ import * as Sentry from '@sentry/nextjs'
 import { captureFirstTouch } from './firstTouch'
 import { buildFirstTouchProperties } from './identityProperties'
 import { capturePosthog } from './posthogBrowser'
-import type { SignupMethod } from './signupVocabulary'
 
 export type GrowthEventName =
     | 'prompt_shown'
@@ -24,7 +23,6 @@ export type GrowthEventName =
     | 'store_badge_click'
     | 'install_cta_click'
     | 'crossapp_click'
-    | 'signup_started'
 
 /** Which page an in-content install CTA sat on (`install_cta_click`). */
 export type InstallCtaPlacement =
@@ -46,20 +44,15 @@ export type GrowthEventProperties = {
     placement?: InstallCtaPlacement
     /** `install_cta_click`: the page the CTA sat on (filled by trackGrowthEvent). */
     path?: string
-    /** `signup_started`: how the visitor chose to sign up. */
-    method?: SignupMethod
 }
 
 // The conversion-path events. Each carries the visitor's first-touch source
 // (`first_utm_source`, `first_gclid`, ...) on the event itself, not only on the
 // person profile: the profile is written once at identify, but "which campaign
-// produced the install click / signup start" is a question about the event.
+// produced the install click" is a question about the event. (`signup_started`
+// used to be one of these; it is server-side now, see signupCapture.ts.)
 const FIRST_TOUCH_EVENTS: ReadonlySet<GrowthEventName> =
-    new Set<GrowthEventName>([
-        'install_cta_click',
-        'store_badge_click',
-        'signup_started',
-    ])
+    new Set<GrowthEventName>(['install_cta_click', 'store_badge_click'])
 
 export function trackGrowthEvent(
     name: GrowthEventName,

@@ -70,6 +70,11 @@ export async function captureServerEvent(args: {
      * a valid UUID — posthog-node rejects anything else.
      */
     uuid?: string
+    /**
+     * When the event happened, if not "now": lets a caller order two events it
+     * sends at the same instant (a funnel step must be strictly earlier).
+     */
+    timestamp?: Date
 }): Promise<boolean> {
     try {
         const active = getActiveClient()
@@ -78,6 +83,7 @@ export async function captureServerEvent(args: {
             distinctId: args.distinctId,
             event: args.event,
             ...(args.uuid ? { uuid: args.uuid } : {}),
+            ...(args.timestamp ? { timestamp: args.timestamp } : {}),
             properties: {
                 app_id: APP_ID,
                 app_version: APP_VERSION,
