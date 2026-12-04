@@ -49,6 +49,8 @@ import {
 } from './coupon-cart-discount.js'
 import {
     _caramelCleanCodes,
+    caramelCapKeepsFailing,
+    caramelIsCodesOnlyStore,
     caramelRankByValue,
     fetchCoupons,
     getCoupons,
@@ -426,6 +428,25 @@ export async function startApplyingCoupons(rec, options) {
         return
     }
 
+    // A store whose codes we show but never try (caramelIsCodesOnlyStore:
+    // Amazon's seller/product codes, which never won a shopper try). The shopper
+    // gets the list to copy straight away instead of a minute of failed tries.
+    if (caramelIsCodesOnlyStore(rec.domain || location.hostname)) {
+        log('AUTO_INSERT_STOP', {
+            result: 'codes-only-store',
+            heldCodes: coupons.length,
+            t: performance.now(),
+        })
+        showFinalModal(
+            0,
+            null,
+            "Codes on this store only work for specific products, so we don't try them automatically. Copy one below if it matches your item.",
+            false,
+            coupons,
+        )
+        return
+    }
+
     // Skip codes this tab already tried recently (navigation-type applies
     // reload the page mid-loop; without this a re-run restarts from code #1).
     const _tried = _getTriedCodes()
@@ -499,7 +520,9 @@ export async function startApplyingCoupons(rec, options) {
              */
             const linkCodes = carry
                 ? carry.planned
-                : caramelRankByValue(coupons, _cart0.total_price).slice(0, 8)
+                : caramelCapKeepsFailing(
+                      caramelRankByValue(coupons, _cart0.total_price),
+                  ).slice(0, 8)
             const arrivedWith = carry
                 ? carry.arrivedWith
                 : _existingCartDiscount(_cart0)
@@ -1108,9 +1131,14 @@ export async function startApplyingCoupons(rec, options) {
     // costs 8-10 s, so the order decides the saving: franklinplanner kept
     // SAVE10 (-$1.95) and never tried FPBDAY (-$3.90) served after it
     // (T-13318). The figure the shopper sees is still measured off their cart.
-    coupons = caramelRankByValue(
-        coupons,
-        Number.isFinite(original) ? Math.round(original * 100) : NaN,
+    // Then at most MAX_KEEPS_FAILING_TRIES of the codes shoppers keep reporting
+    // as failing (never a proven one); the rest stay in allCoupons for the
+    // copy list (caramelCapKeepsFailing).
+    coupons = caramelCapKeepsFailing(
+        caramelRankByValue(
+            coupons,
+            Number.isFinite(original) ? Math.round(original * 100) : NaN,
+        ),
     )
     if (coupons.length > MAX_ATTEMPTS) coupons = coupons.slice(0, MAX_ATTEMPTS)
 
