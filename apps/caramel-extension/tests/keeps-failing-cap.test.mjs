@@ -165,6 +165,9 @@ describe('caramelIsCodesOnlyStore', () => {
         'amazon.de',
         'amazon.in',
         'amazon.ae',
+        'amazon.com.au',
+        'amazon.co.jp',
+        'amazon.fr',
         'smile.amazon.com',
         'amazon.com.',
     ])('%s is codes-only', host =>

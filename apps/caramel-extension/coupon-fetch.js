@@ -311,8 +311,8 @@ export function caramelCapKeepsFailing(list, max = MAX_KEEPS_FAILING_TRIES) {
  * win at all. Trying them cost each shopper up to a minute at checkout for
  * nothing. The codes stay in the list to
  * copy, for the shopper whose item a seller code does match. */
-const CODES_ONLY_STORE =
-    /(^|\.)amazon\.(com|ca|de|co\.uk|in|ae|fr|it|es|nl|se|pl|sg|sa|eg|com\.au|com\.mx|com\.br|com\.tr|com\.be|co\.jp)$/i
+// amazon.<tld>, amazon.co.<cc> and amazon.com.<cc>: every Amazon storefront.
+const CODES_ONLY_STORE = /(^|\.)amazon\.(com?\.)?[a-z]{2,3}$/i
 
 export function caramelIsCodesOnlyStore(host) {
     return CODES_ONLY_STORE.test(String(host || '').replace(/\.$/, ''))
