@@ -49,7 +49,7 @@ describe('CouponsInstallStrip', () => {
         await waitFor(() => screen.getByText('Firefox'))
         for (const browser of COUPONS_BODY.browsers) {
             const link = screen.getByText(browser.name).closest('a')
-            expect(link?.className).toContain('min-h-11')
+            expect(link?.className).toContain('md:min-h-11')
         }
     })
 
