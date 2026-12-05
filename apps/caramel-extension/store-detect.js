@@ -1315,6 +1315,13 @@ export async function startCheckoutDetection() {
     // On a Shop Pay checkout the store is named by the page's header, which can
     // render after we start: resolve it before anything keys on the store.
     await caramelAwaitStoreHost()
+    // A platform-hosted checkout (Shop Pay, Stripe) resolved to its merchant:
+    // say which, since every code lookup below keys on it.
+    if (caramelStoreHost() !== location.hostname)
+        log('STORE_FROM_HOSTED_CHECKOUT', {
+            page: location.hostname,
+            store: caramelStoreHost(),
+        })
     // Our own apply loop is running on this document (its overlay is up): a
     // re-detection now (the address bar moved, coupon-runner.js) must not take
     // the attempt it is in the middle of as if a reload had ended it. What the

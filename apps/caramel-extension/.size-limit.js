@@ -300,7 +300,11 @@ module.exports = [
         // is keyed on the merchant its header names, not on shop.app, so its
         // shoppers get that store's codes (dom-utils.js caramelStoreHost).
         // Measured 117.76 kB (+0.44 kB).
-        limit: '118 KB',
+        // 2026-12-05, raised 118 -> 118.6 kB: Stripe-hosted checkouts
+        // (buy./checkout.stripe.com) are keyed on the store the shopper came
+        // from (dom-utils.js caramelStripeMerchantHost, with its list of
+        // referrers that are not stores). Measured 118.46 kB (+0.70 kB).
+        limit: '118.6 KB',
         brotli: false,
     },
     {

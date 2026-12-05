@@ -413,15 +413,48 @@ export function caramelShopPayMerchantHost(doc = document, loc = location) {
     }
     return null
 }
+
+/* Stripe-hosted checkouts are the same case on Stripe's hosts (2026-12-05): a
+ * Payment Link (buy.stripe.com/...) or a Checkout Session
+ * (checkout.stripe.com/c/pay/...) is ONE merchant's checkout, but keyed on the
+ * hostname it matched our "stripe.com" store and offered codes scraped for
+ * Stripe instead of the merchant's.
+ *
+ * A Payment Link page shows only the business name, with no link to its site,
+ * so the page cannot name the merchant. The page the shopper came from can:
+ * clicking "Buy" on mykitsch.com lands on buy.stripe.com with
+ * document.referrer "https://www.mykitsch.com/" (read live). Referrers that
+ * are not a store (search, social, mail, code hosts, Stripe and Link
+ * themselves, us) are refused, and so is an empty one: then the page keeps
+ * its hostname, as before. */
+const STRIPE_CHECKOUT_HOST = /^(checkout|buy)\.stripe\.com$/i
+const NOT_A_MERCHANT_REFERRER =
+    /(^|\.)(stripe\.com|stripe\.network|link\.com|grabcaramel\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com|yahoo\.com|facebook\.com|instagram\.com|t\.co|x\.com|twitter\.com|linkedin\.com|reddit\.com|youtube\.com|tiktok\.com|pinterest\.com|github\.com|live\.com|outlook\.com|gmail\.com|discord\.com|slack\.com)$/i
+// Exported for tests/shop-pay-merchant.test.mjs.
+export function caramelStripeMerchantHost(doc = document, loc = location) {
+    if (!STRIPE_CHECKOUT_HOST.test(String(loc?.hostname || ''))) return null
+    let host = ''
+    try {
+        host = new URL(doc.referrer).hostname.toLowerCase()
+    } catch {
+        return null // no referrer (typed, bookmarked, opened from mail)
+    }
+    if (!host || NOT_A_MERCHANT_REFERRER.test(host)) return null
+    return host
+}
 // Called from other split content-script files (cross-file content-script
 // call — oxlint's per-file analysis can't see it).
 //
-// The store this page belongs to: the merchant on a Shop Pay checkout, the
-// hostname everywhere else. Use it wherever the host names the STORE (codes,
-// store config, savings, shared codes); keep location.hostname where it names
-// the PAGE (per-site pause, permissions, URL shapes).
+// The store this page belongs to: the merchant on a Shop Pay or Stripe-hosted
+// checkout, the hostname everywhere else. Use it wherever the host names the
+// STORE (codes, store config, savings, shared codes); keep location.hostname
+// where it names the PAGE (per-site pause, permissions, URL shapes).
 export function caramelStoreHost() {
-    return caramelShopPayMerchantHost() || location.hostname
+    return (
+        caramelShopPayMerchantHost() ||
+        caramelStripeMerchantHost() ||
+        location.hostname
+    )
 }
 // Called from other split content-script files (cross-file content-script
 // call — oxlint's per-file analysis can't see it).

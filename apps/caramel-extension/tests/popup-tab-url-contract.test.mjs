@@ -247,3 +247,28 @@ describe('Shop Pay checkout tab resolves to the merchant in the popup', () => {
         expect(payload.storeHost).toBeUndefined()
     })
 })
+
+// The same hand-off for a Stripe-hosted checkout tab (buy./checkout.stripe.com).
+describe('Stripe-hosted checkout tab resolves to the merchant in the popup', () => {
+    it('the worker asks a buy.stripe.com tab and the popup fetches its store', async () => {
+        vi.resetModules()
+        realmStub.onMessageListeners.length = 0
+        const { initBackground } = await import('../background.js')
+        initBackground()
+        const [handler] = realmStub.onMessageListeners
+        const tabUrl = 'https://buy.stripe.com/3cI5kF50PcDv6PDehc83C0k'
+        realmStub.tabs.query = (_query, cb) => cb([{ id: 9, url: tabUrl }])
+        const asked = []
+        realmStub.tabs.sendMessage = (tabId, message, cb) => {
+            asked.push(tabId)
+            cb({ host: 'www.mykitsch.com' })
+        }
+        const payload = await new Promise(resolve =>
+            handler({ action: 'getActiveTabDomainRecord' }, {}, resolve),
+        )
+        expect(asked).toEqual([9])
+        expect(payload.url).toBe(tabUrl)
+        const { observed } = await runPopupAgainst(payload)
+        expect(observed.fetchedSite).toBe('mykitsch.com')
+    })
+})
