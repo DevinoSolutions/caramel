@@ -376,6 +376,68 @@ export function pickBestMatch(sel, anchorEl) {
     }
     return all.find(_isVisible) || all[0]
 }
+
+/* Shop Pay checkouts run on shop.app, not on the store's own domain
+ * (2026-12-05). A shopper who picks Shop Pay on mykitsch.com lands on
+ * shop.app/checkout/<shop id>/cn/<token>/..., which renders that store's own
+ * Shopify checkout (its logo, its cart, its discount box). Keyed on the
+ * hostname, every one of those pages looked like ONE store called "shop.app",
+ * so shoppers were offered a pile of codes scraped for the Shop app itself
+ * instead of the merchant's.
+ *
+ * The page names the merchant in its header: the "Cart" link (#cart-link) and
+ * the logo link both point at the storefront (https://mykitsch.com/cart). That
+ * link is what we read. Returns null anywhere else, and null when the header
+ * has not rendered yet or names no merchant, so callers keep the hostname. */
+const SHOP_PAY_HOST = 'shop.app'
+const SHOP_PAY_CHECKOUT_PATH = /^\/checkout\//
+const NOT_A_MERCHANT_HOST = /(^|\.)(shop\.app|shopify\.com|shopifycdn\.com)$/i
+// Exported for tests/shop-pay-merchant.test.mjs.
+export function caramelShopPayMerchantHost(doc = document, loc = location) {
+    if (String(loc?.hostname || '').toLowerCase() !== SHOP_PAY_HOST) return null
+    if (!SHOP_PAY_CHECKOUT_PATH.test(String(loc?.pathname || ''))) return null
+    const links = [
+        doc.querySelector('a#cart-link[href]'),
+        ...doc.querySelectorAll('header a[href], [role="banner"] a[href]'),
+    ]
+    for (const a of links) {
+        if (!a) continue
+        let host = ''
+        try {
+            host = new URL(a.getAttribute('href'), loc.href).hostname
+        } catch {
+            continue // a malformed href names no merchant; try the next link
+        }
+        host = host.toLowerCase()
+        if (host && !NOT_A_MERCHANT_HOST.test(host)) return host
+    }
+    return null
+}
+// Called from other split content-script files (cross-file content-script
+// call — oxlint's per-file analysis can't see it).
+//
+// The store this page belongs to: the merchant on a Shop Pay checkout, the
+// hostname everywhere else. Use it wherever the host names the STORE (codes,
+// store config, savings, shared codes); keep location.hostname where it names
+// the PAGE (per-site pause, permissions, URL shapes).
+export function caramelStoreHost() {
+    return caramelShopPayMerchantHost() || location.hostname
+}
+// Called from other split content-script files (cross-file content-script
+// call — oxlint's per-file analysis can't see it).
+//
+// The Shop Pay checkout is a single-page app: its header can render after the
+// content script starts. On that page only, wait briefly for the merchant link
+// before anything keys on the store. Resolves either way; a page that never
+// names a merchant keeps the hostname, as before.
+export async function caramelAwaitStoreHost(timeout = 5000) {
+    if (location.hostname.toLowerCase() !== SHOP_PAY_HOST) return
+    if (!SHOP_PAY_CHECKOUT_PATH.test(location.pathname)) return
+    if (caramelShopPayMerchantHost()) return
+    await waitForElement('a#cart-link[href]', timeout).catch(() => {
+        log('SHOP_PAY_MERCHANT_UNRESOLVED', { path: location.pathname })
+    })
+}
 // Called from other split content-script files (cross-file content-script
 // call — oxlint's per-file analysis can't see it).
 export function waitForElement(sel, timeout = 4000) {

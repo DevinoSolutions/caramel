@@ -69,6 +69,7 @@ import {
     caramelHoldLinkRun,
     caramelIsForbiddenControl,
     caramelMarkPendingSubmit,
+    caramelStoreHost,
     caramelWatchPageLeaving,
     getPrice,
     pickBestMatch,
@@ -375,7 +376,7 @@ export async function startApplyingCoupons(rec, options) {
         let held = []
         try {
             held = _caramelCleanCodes(
-                await fetchCoupons(location.hostname, '', ''),
+                await fetchCoupons(caramelStoreHost(), '', ''),
             )
         } catch {
             // Offline or the API is down. Nothing to hand over, and no reason
@@ -431,7 +432,7 @@ export async function startApplyingCoupons(rec, options) {
     // A store whose codes we show but never try (caramelIsCodesOnlyStore:
     // Amazon's seller/product codes, which never won a shopper try). The shopper
     // gets the list to copy straight away instead of a minute of failed tries.
-    if (caramelIsCodesOnlyStore(rec.domain || location.hostname)) {
+    if (caramelIsCodesOnlyStore(rec.domain || caramelStoreHost())) {
         log('AUTO_INSERT_STOP', {
             result: 'codes-only-store',
             heldCodes: coupons.length,
@@ -1843,7 +1844,7 @@ export async function startApplyingCoupons(rec, options) {
             // as dollars made the popup's lifetime total disagree with the
             // figure the same user had just been shown.
             caramelRecordSaving({
-                domain: location.hostname,
+                domain: caramelStoreHost(),
                 code: bestCode,
                 amount: bestSave,
                 currency: caramelCurrencyCode(),
@@ -2085,7 +2086,7 @@ export function initCouponRunner() {
                 // `true`), so Chrome would close the channel before a
                 // post-await send(). Reply immediately and run the long apply
                 // flow detached.
-                getDomainRecord(location.hostname)
+                getDomainRecord(caramelStoreHost())
                     .then(rec => startApplyingCoupons(rec))
                     .catch(err => {
                         logError('apply flow error', err)

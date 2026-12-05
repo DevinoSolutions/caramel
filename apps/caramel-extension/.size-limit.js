@@ -296,7 +296,11 @@ module.exports = [
         // and Amazon's seller codes are shown to copy instead of tried, with
         // the card that says why (coupon-fetch.js caramelCapKeepsFailing /
         // caramelIsCodesOnlyStore). Measured 117.32 kB (+0.56 kB).
-        limit: '117.5 KB',
+        // 2026-12-05, raised 117.5 -> 118 kB: a Shop Pay checkout on shop.app
+        // is keyed on the merchant its header names, not on shop.app, so its
+        // shoppers get that store's codes (dom-utils.js caramelStoreHost).
+        // Measured 117.76 kB (+0.44 kB).
+        limit: '118 KB',
         brotli: false,
     },
     {
