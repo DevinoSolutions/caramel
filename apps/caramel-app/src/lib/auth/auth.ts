@@ -24,6 +24,7 @@ import * as Sentry from '@sentry/nextjs'
 import bcrypt from 'bcryptjs'
 import { betterAuth } from 'better-auth'
 import { prismaAdapter } from 'better-auth/adapters/prisma'
+import { nextCookies } from 'better-auth/next-js'
 import { bearer, jwt } from 'better-auth/plugins'
 
 const saltRounds = env.BCRYPT_SALT_ROUNDS
@@ -193,7 +194,9 @@ export const auth = betterAuth({
         },
     },
     session: {
-        expiresIn: 60 * 60 * 24 * 7,
+        // Saved logins (Demofy renders, returning users) must not expire under the user:
+        // 30 days, renewed daily on use.
+        expiresIn: 60 * 60 * 24 * 30,
         updateAge: 60 * 60 * 24,
         cookieCache: {
             enabled: true,
@@ -304,5 +307,8 @@ export const auth = betterAuth({
         // A registration that omits token_endpoint_auth_method stays a public
         // PKCE client instead of being minted an unrequested secret.
         dynamicRegistrationDefaultsToPublicClient(),
+        // Must stay last: it copies Better Auth's Set-Cookie onto Next's cookie store, so a
+        // session refreshed inside a server action or route reaches the browser.
+        nextCookies(),
     ],
 })
