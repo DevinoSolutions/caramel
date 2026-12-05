@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { caramelShopPayMerchantHost, caramelStoreHost } from '../dom-utils.js'
+import {
+    caramelShopPayMerchantHost,
+    caramelStoreHost,
+    caramelStripeMerchantHost,
+} from '../dom-utils.js'
 
 // A Shop Pay checkout runs on shop.app but renders the merchant's own Shopify
 // checkout. Its header carries the merchant's storefront links; this is the
@@ -71,6 +75,72 @@ describe('Shop Pay checkout resolves to the merchant', () => {
 
     it('keeps the hostname off shop.app', () => {
         expect(caramelStoreHost()).toBe(location.hostname)
+    })
+})
+
+// A Stripe-hosted checkout (Payment Link or Checkout Session) is one
+// merchant's checkout on Stripe's host. The page names no merchant site, so the
+// page the shopper came from does: a click on mykitsch.com lands on
+// buy.stripe.com with document.referrer "https://www.mykitsch.com/" (read live
+// 2026-12-05).
+describe('Stripe-hosted checkout resolves to the store the shopper came from', () => {
+    const page = referrer => ({ referrer })
+    const LINK = 'https://buy.stripe.com/3cI5kF50PcDv6PDehc83C0k'
+    const SESSION = 'https://checkout.stripe.com/c/pay/cs_live_a1b2c3'
+
+    it('a Payment Link reached from the store', () => {
+        expect(
+            caramelStripeMerchantHost(
+                page('https://www.mykitsch.com/'),
+                at(LINK),
+            ),
+        ).toBe('www.mykitsch.com')
+    })
+
+    it('a Checkout Session reached from the store', () => {
+        expect(
+            caramelStripeMerchantHost(
+                page('https://app.example-saas.io/billing'),
+                at(SESSION),
+            ),
+        ).toBe('app.example-saas.io')
+    })
+
+    it('no referrer keeps the hostname', () => {
+        expect(caramelStripeMerchantHost(page(''), at(LINK))).toBeNull()
+    })
+
+    it('refuses referrers that are not a store', () => {
+        for (const ref of [
+            'https://www.google.com/',
+            'https://www.google.co.uk/',
+            'https://github.com/someone/readme',
+            'https://t.co/abc',
+            'https://mail.google.com/',
+            'https://checkout.stripe.com/c/pay/x',
+            'https://link.com/',
+            'https://grabcaramel.com/coupons/mykitsch.com',
+        ]) {
+            expect(
+                caramelStripeMerchantHost(page(ref), at(LINK)),
+                ref,
+            ).toBeNull()
+        }
+    })
+
+    it('ignores every other host, stripe.com itself included', () => {
+        for (const url of [
+            'https://stripe.com/pricing',
+            'https://dashboard.stripe.com/',
+            'https://mykitsch.com/cart',
+        ]) {
+            expect(
+                caramelStripeMerchantHost(
+                    page('https://www.mykitsch.com/'),
+                    at(url),
+                ),
+            ).toBeNull()
+        }
     })
 })
 
