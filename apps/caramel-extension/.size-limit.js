@@ -446,7 +446,11 @@ module.exports = [
         // outlineScrub.ts, imported from the app, never copied) run here on
         // the cart rows, the box-pick outline and a store's refusal before
         // they leave the browser. Measured 25.34 kB.
-        limit: '25.6 KB',
+        // 2026-12-05, raised 25.6 -> 25.9 kB: on a Shop Pay checkout tab
+        // (shop.app/checkout/...) the popup's store comes from the page, which
+        // the worker asks (getActiveTabDomainRecord storeHost). Measured
+        // 25.61 kB (+0.27 kB).
+        limit: '25.9 KB',
         brotli: false,
     },
     {

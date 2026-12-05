@@ -2095,6 +2095,12 @@ export function initCouponRunner() {
                 send({ success: true })
                 return false
             }
+            // The popup asks which store a Shop Pay checkout belongs to
+            // (background.js getActiveTabDomainRecord).
+            if (req.action === 'caramelStoreHost') {
+                send({ host: caramelStoreHost() })
+                return false
+            }
             if (req.action === 'caramelUrlChanged') {
                 caramelHandleUrlChanged(req.url)
                 send({ success: true })
