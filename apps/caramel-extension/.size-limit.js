@@ -291,7 +291,12 @@ module.exports = [
         // says the choice syncs across the browser profile, and the sentence
         // is one shared constant the popup reads too (code-sharing-consent.js).
         // Measured 116.76 kB (+0.31 kB).
-        limit: '116.9 KB',
+        // 2026-12-05, raised 116.9 -> 117.5 kB: at most two codes shoppers
+        // keep reporting as failing are tried per run (never a proven one),
+        // and Amazon's seller codes are shown to copy instead of tried, with
+        // the card that says why (coupon-fetch.js caramelCapKeepsFailing /
+        // caramelIsCodesOnlyStore). Measured 117.32 kB (+0.56 kB).
+        limit: '117.5 KB',
         brotli: false,
     },
     {
