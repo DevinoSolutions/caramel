@@ -221,9 +221,14 @@ export async function resolvePopupState(onSessionInvalid) {
     // The service worker can reply undefined on a cold start / error; never let
     // destructuring throw and leave the user staring at a blank popup.
     let url = null
+    // The store a Shop Pay checkout belongs to, when the service worker could
+    // ask the page (background.js getActiveTabDomainRecord). Null everywhere
+    // else: the tab's own host names the store.
+    let storeHost = null
     try {
         const resp = await getActiveTabDomainRecord()
         url = resp?.url ?? null
+        storeHost = typeof resp?.storeHost === 'string' ? resp.storeHost : null
     } catch {
         url = null
     }
@@ -252,7 +257,10 @@ export async function resolvePopupState(onSessionInvalid) {
             // getActiveTabDomainRecord contract) — parse it rather than
             // regex-stripping, or the path/query would ride along into
             // the coupons API's site parameter.
-            const domain = new URL(url).hostname.replace(/^www\./, '')
+            const domain = (storeHost || new URL(url).hostname).replace(
+                /^www\./,
+                '',
+            )
             // The ENVELOPE, not just the codes: a store can hold far
             // more coupons than one request returns (eBay: 96 against a
             // page of 20), and `total`/`hasMore` are what let the list
