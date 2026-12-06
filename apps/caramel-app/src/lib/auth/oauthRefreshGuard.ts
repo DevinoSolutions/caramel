@@ -35,8 +35,8 @@ import type { BetterAuthPlugin } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { createHash } from 'node:crypto'
 
-export const REFRESH_TOKEN_PATH = '/oauth2/token'
-export const REVOKE_PATH = '/oauth2/revoke'
+const REFRESH_TOKEN_PATH = '/oauth2/token'
+const REVOKE_PATH = '/oauth2/revoke'
 
 /** Seconds a rotated refresh token may be replayed (native stored-response replay). */
 export const REFRESH_TOKEN_REUSE_INTERVAL_SECONDS = 120
@@ -129,7 +129,7 @@ export async function refuseStaleRefreshReplay(input: {
 }
 
 /** What the token endpoint answered: the new refresh token, or null. */
-export function issuedRefreshToken(
+function issuedRefreshToken(
     path: string,
     returned: unknown,
 ): string | null {
