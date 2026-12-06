@@ -5,8 +5,12 @@
 # stale-dependency drift that turned the 2026-10-22 next/sharp/dompurify advisories
 # into a fleet-wide scramble.
 #
-# One npm entry per directory that has a package.json (root + the three workspace
-# members), plus github-actions, docker and pip for the manifests this repo carries.
+# ONE npm entry on the workspace root, plus github-actions, docker and pip for the
+# manifests this repo carries. The root entry already bumps every workspace member's
+# package.json AND the single pnpm-lock.yaml (2026-12-02: #762 bumped posthog-node in
+# apps/caramel-app from '/'). Listing the members as their own directories made every
+# bump arrive twice, and the member copy edited package.json without the lockfile, so
+# `pnpm install --frozen-lockfile` failed every CI job (#723/#725/#761/#766-#769).
 # `target-branch` is deliberately absent: with it set, security updates stop following
 # the ecosystem options and always target the default branch anyway.
 #
@@ -14,11 +18,7 @@
 version: 2
 updates:
   - package-ecosystem: 'npm' # covers the pnpm lockfile
-    directories:
-      - '/'
-      - '/apps/caramel-app'
-      - '/apps/caramel-extension'
-      - '/packages/caramel-ui'
+    directory: '/'
     schedule:
       interval: 'weekly'
       day: 'monday'
@@ -30,6 +30,26 @@ updates:
       # prettier-plugin-tailwindcss 0.7+ mis-sorts Tailwind 3 variants; it goes with Tailwind 4 (T-6598).
       - dependency-name: 'prettier-plugin-tailwindcss'
         versions: ['>=0.7.0']
+      # 2026-12-02 (PR #753): quickjs-emscripten stays on the line @mastra/quickjs depends on.
+      # @mastra/quickjs 0.1.6 pins quickjs-emscripten 0.31.0, and src/lib/mcp/cpuBudget.ts hands
+      # our getQuickJS() module to its QuickJsCodeModeTransport, so the two must share ONE
+      # quickjs-emscripten-core or tsc (and the Docker build) fails on QuickJSWASMModule.
+      # Drop this entry when @mastra/quickjs moves to the next quickjs-emscripten line.
+      - dependency-name: 'quickjs-emscripten'
+        update-types:
+          ['version-update:semver-minor', 'version-update:semver-major']
+      # 2026-12-02 (T-23675): @sentry/nextjs 11.20 sends every browser envelope through the
+      # /monitoring tunnel and forwards it server-side; on prod that hop gets Cloudflare Error 1000
+      # for sentry.devino.ca, so client errors stopped reaching Sentry. 11.11 sends a self-hosted
+      # DSN's envelopes straight from the browser. Drop this entry when T-23675 lands.
+      - dependency-name: '@sentry/nextjs'
+        update-types:
+          ['version-update:semver-minor', 'version-update:semver-major']
+      # 2026-12-02 (#773 CI): posthog-node 6 posts server events to /i/v1/analytics/events and
+      # gets a 302 it won't follow, so support_request_submitted never reached PostHog. Stay on 5.x;
+      # drop this entry when T-23677 lands.
+      - dependency-name: 'posthog-node'
+        update-types: ['version-update:semver-major']
     groups:
       npm-security:
         applies-to: security-updates

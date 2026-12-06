@@ -281,6 +281,43 @@ export function caramelRankByValue(list, totalMinor) {
         .map(x => x.c)
 }
 
+/* At most this many codes shoppers keep reporting as failing are TRIED in one
+ * run (2026-12-04). The app flags `keepsFailing` once enough distinct shoppers
+ * report a code failed (coupons.ts KEEPS_FAILING_MIN_FAIL_WEIGHT), and sinks
+ * those codes to the end of the list, but the runner used to try them anyway:
+ * they were a large share of all failed tries and a small share of wins. Two
+ * tries keep most of those rare wins and give the shopper back the seconds the
+ * rest cost (each try is 8-10 s).
+ *
+ * A code our verifier PROVED (green tier) is never capped: a stack of reports,
+ * honest or forged, can trim unproven codes from the tries, never stop a proven
+ * code being tried. Every capped code stays in the shopper's copy list. */
+export const MAX_KEEPS_FAILING_TRIES = 2
+
+export function caramelCapKeepsFailing(list, max = MAX_KEEPS_FAILING_TRIES) {
+    let tried = 0
+    return (Array.isArray(list) ? list : []).filter(c => {
+        if (c?.keepsFailing !== true) return true
+        if (CaramelCoupons.STATUS_META?.[c?.status]?.tier === 'green')
+            return true
+        tried += 1
+        return tried <= max
+    })
+}
+
+/* Stores whose codes we show but never try automatically (2026-12-04).
+ * Amazon's codes are seller- and product-specific, so they cannot apply to an
+ * ordinary cart: shopper tries across every Amazon domain we serve produced no
+ * win at all. Trying them cost each shopper up to a minute at checkout for
+ * nothing. The codes stay in the list to
+ * copy, for the shopper whose item a seller code does match. */
+// amazon.<tld>, amazon.co.<cc> and amazon.com.<cc>: every Amazon storefront.
+const CODES_ONLY_STORE = /(^|\.)amazon\.(com?\.)?[a-z]{2,3}$/i
+
+export function caramelIsCodesOnlyStore(host) {
+    return CODES_ONLY_STORE.test(String(host || '').replace(/\.$/, ''))
+}
+
 async function classifyCartCategory() {
     try {
         const cs = window.CaramelCartSignals
