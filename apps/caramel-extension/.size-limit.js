@@ -304,7 +304,11 @@ module.exports = [
         // (buy./checkout.stripe.com) are keyed on the store the shopper came
         // from (dom-utils.js caramelStripeMerchantHost, with its list of
         // referrers that are not stores). Measured 118.46 kB (+0.70 kB).
-        limit: '118.6 KB',
+        // 2026-12-06, raised 118.6 -> 118.9 kB: when a store's list holds a
+        // proven code, at most two unproven codes are tried behind it; the
+        // rest stay in the copy list (coupon-fetch.js
+        // caramelCapUnprovenBehindProof). Measured 118.74 kB (+0.15 kB).
+        limit: '118.9 KB',
         brotli: false,
     },
     {
