@@ -2,6 +2,10 @@ import ResetPasswordTemplate from '@/emails/ResetPasswordTemplate'
 import VerificationRequestTemplate from '@/emails/VerificationRequestTemplate'
 import { createAppleSocialProviderConfig } from '@/lib/auth/appleClientSecret'
 import { dynamicRegistrationDefaultsToPublicClient } from '@/lib/auth/dcrPublicClient'
+import {
+    REFRESH_TOKEN_REUSE_INTERVAL_SECONDS,
+    oauthRefreshGuard,
+} from '@/lib/auth/oauthRefreshGuard'
 import { signupAuthHooks, signupDatabaseHooks } from '@/lib/auth/signupHook'
 import { authSecret } from '@/lib/authSecret'
 import { CLIENT_IP_HEADERS } from '@/lib/clientIp'
@@ -297,6 +301,10 @@ export const auth = betterAuth({
             // the grant behind it (src/lib/mcp/principal.ts).
             accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS,
             refreshTokenExpiresIn: REFRESH_TOKEN_TTL_SECONDS,
+            // Many sessions share one token file: a refresh token rotated
+            // <=120 s ago and presented again gets the stored response back
+            // instead of a family wipe (see oauthRefreshGuard.ts).
+            refreshTokenReuseInterval: REFRESH_TOKEN_REUSE_INTERVAL_SECONDS,
             codeExpiresIn: AUTHORIZATION_CODE_TTL_SECONDS,
             // Millisecond issue time for the Disconnect watermark: `iat`
             // alone cannot order a token against a Disconnect in the same
@@ -308,6 +316,9 @@ export const auth = betterAuth({
         // A registration that omits token_endpoint_auth_method stays a public
         // PKCE client instead of being minted an unrequested secret.
         dynamicRegistrationDefaultsToPublicClient(),
+        // A stale refresh token is refused alone (no family wipe) and agent
+        // refresh tokens are unbound from the web session.
+        oauthRefreshGuard(),
         // `mcp_connector_approved`: one event per approved consent, captured
         // after the response is sent (src/lib/mcp/connectorApproved.ts).
         connectorApprovedAnalytics(),
