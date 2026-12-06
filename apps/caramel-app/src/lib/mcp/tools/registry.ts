@@ -127,6 +127,8 @@ export const NOT_EXPOSED: Readonly<Record<string, string>> = {
     'POST /api/ingest/site-suggestions/notify':
         'Pipeline notification (server key).',
     'GET /api/ingest/store-demand': 'Pipeline demand read (server key).',
+    'GET /api/ingest/shopper-outcomes':
+        'Pipeline daily-email read (server key).',
     'GET /api/auth/[...all]': BETTER_AUTH_REASON,
     'POST /api/auth/[...all]': BETTER_AUTH_REASON,
     'POST /api/mcp': 'The MCP endpoint itself.',
