@@ -7,6 +7,7 @@ import {
     detachRefreshTokenFromSession,
     hashOauthToken,
     isInsideReuseInterval,
+    oauthRefreshGuard,
     presentedRefreshToken,
     refuseStaleRefreshReplay,
     type RefreshTokenRow,
@@ -78,10 +79,17 @@ describe('refresh token reuse guard', () => {
         ).resolves.toBeUndefined()
         expect(
             isInsideReuseInterval(
-                rotatedRow(119) as NonNullable<RefreshTokenRow>,
+                rotatedRow(114) as NonNullable<RefreshTokenRow>,
                 NOW,
             ),
         ).toBe(true)
+        // inside the provider's window but within the clock margin: refused alone
+        expect(
+            isInsideReuseInterval(
+                rotatedRow(117) as NonNullable<RefreshTokenRow>,
+                NOW,
+            ),
+        ).toBe(false)
         expect(
             isInsideReuseInterval(
                 rotatedRow(121) as NonNullable<RefreshTokenRow>,
@@ -195,5 +203,17 @@ describe('refresh token reuse guard', () => {
                 throw new Error('nothing was issued')
             },
         })
+    })
+
+    it('is mounted on the token and revoke endpoints, and detaches after the token endpoint only', () => {
+        const { hooks } = oauthRefreshGuard()
+        const ctx = (path: string) => ({ path }) as never
+        const [before] = hooks.before
+        const [after] = hooks.after
+        expect(before.matcher(ctx('/oauth2/token'))).toBe(true)
+        expect(before.matcher(ctx('/oauth2/revoke'))).toBe(true)
+        expect(before.matcher(ctx('/oauth2/authorize'))).toBe(false)
+        expect(after.matcher(ctx('/oauth2/token'))).toBe(true)
+        expect(after.matcher(ctx('/oauth2/revoke'))).toBe(false)
     })
 })
