@@ -291,7 +291,20 @@ module.exports = [
         // says the choice syncs across the browser profile, and the sentence
         // is one shared constant the popup reads too (code-sharing-consent.js).
         // Measured 116.76 kB (+0.31 kB).
-        limit: '116.9 KB',
+        // 2026-12-05, raised 116.9 -> 117.5 kB: at most two codes shoppers
+        // keep reporting as failing are tried per run (never a proven one),
+        // and Amazon's seller codes are shown to copy instead of tried, with
+        // the card that says why (coupon-fetch.js caramelCapKeepsFailing /
+        // caramelIsCodesOnlyStore). Measured 117.32 kB (+0.56 kB).
+        // 2026-12-05, raised 117.5 -> 118 kB: a Shop Pay checkout on shop.app
+        // is keyed on the merchant its header names, not on shop.app, so its
+        // shoppers get that store's codes (dom-utils.js caramelStoreHost).
+        // Measured 117.76 kB (+0.44 kB).
+        // 2026-12-05, raised 118 -> 118.6 kB: Stripe-hosted checkouts
+        // (buy./checkout.stripe.com) are keyed on the store the shopper came
+        // from (dom-utils.js caramelStripeMerchantHost, with its list of
+        // referrers that are not stores). Measured 118.46 kB (+0.70 kB).
+        limit: '118.6 KB',
         brotli: false,
     },
     {
@@ -437,7 +450,11 @@ module.exports = [
         // outlineScrub.ts, imported from the app, never copied) run here on
         // the cart rows, the box-pick outline and a store's refusal before
         // they leave the browser. Measured 25.34 kB.
-        limit: '25.6 KB',
+        // 2026-12-05, raised 25.6 -> 25.9 kB: on a Shop Pay checkout tab
+        // (shop.app/checkout/...) the popup's store comes from the page, which
+        // the worker asks (getActiveTabDomainRecord storeHost). Measured
+        // 25.61 kB (+0.27 kB).
+        limit: '25.9 KB',
         brotli: false,
     },
     {

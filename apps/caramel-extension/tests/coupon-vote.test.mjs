@@ -23,8 +23,11 @@ import {
 
 // Issue #288, extension side. The pure rules behind the popup's "Did it work?"
 // prompt, the per-shopper hide list and the keepsFailing split. DISPLAY ONLY:
-// the last describe pins that the apply path never reads any of it, because a
-// forged report or `keepsFailing` must not be able to stop a code being tried.
+// the last describe pins that the apply path never reads the hide/vote storage,
+// and reads `keepsFailing` in exactly ONE place: caramelCapKeepsFailing
+// (2026-12-04), which trims unproven keeps-failing codes from the tries
+// and never a proven one, so a forged report still cannot stop a verified code
+// being tried (tests/keeps-failing-cap.test.mjs).
 
 const NOW = Date.parse('2026-10-11T12:00:00Z')
 const pending = (over = {}) => ({
@@ -332,10 +335,22 @@ describe('display-only: the apply path never sees any of it', () => {
     ]
 
     it.each(applyFiles)(
-        '%s does not read keepsFailing or the hide/vote storage keys',
+        '%s does not read the hide/vote storage keys, and keepsFailing only through the cap',
         file => {
             const source = readFileSync(join(root, file), 'utf8')
-            expect(source).not.toMatch(/keepsFailing/)
+            const reads = source.match(/\.keepsFailing\b/g) ?? []
+            if (file === 'coupon-fetch.js') {
+                // The one sanctioned read, inside caramelCapKeepsFailing.
+                expect(reads).toHaveLength(1)
+                const fn = source.slice(
+                    source.indexOf('export function caramelCapKeepsFailing'),
+                )
+                expect(fn.slice(0, fn.indexOf('\n}\n'))).toMatch(
+                    /\.keepsFailing\b/,
+                )
+            } else {
+                expect(reads).toEqual([])
+            }
             expect(source).not.toMatch(/caramel_hidden_coupons/)
             expect(source).not.toMatch(/caramel_voted_coupons/)
             expect(source).not.toMatch(/caramel_pending_vote/)

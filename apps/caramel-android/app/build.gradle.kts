@@ -12,6 +12,9 @@ val releaseKeystorePath: String? = System.getenv("CARAMEL_KEYSTORE_PATH")
 android {
     namespace = "com.devino.caramel"
     compileSdk = 37
+    // 37.1: compose-bom 2026.11.01 (foundation 1.13) refuses to compile against less
+    // (checkDebugAarMetadata, 2026-12-02). targetSdk stays 36; this changes no runtime behaviour.
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.devino.caramel"

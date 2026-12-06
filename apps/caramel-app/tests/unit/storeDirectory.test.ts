@@ -165,6 +165,7 @@ describe('paginateDirectoryBucket', () => {
 describe('pickNeighbourStores', () => {
     const row = (site: string, coupon_count = 3) => ({
         site,
+        proven_count: coupon_count,
         coupon_count,
         last_updated: d('2026-09-01T00:00:00Z'),
     })

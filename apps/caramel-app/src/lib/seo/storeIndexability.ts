@@ -19,7 +19,8 @@
 // resolveStoreDomain() and counts visible coupons; this function only decides.
 
 /** Why a store page is NOT indexable. `null` means it is. */
-export type StoreIndexabilityReason = 'not-a-store' | 'no-coupons' | null
+export type StoreIndexabilityReason =
+    'not-a-store' | 'no-coupons' | 'thin' | null
 
 export type StoreIndexabilityInput = {
     /**
@@ -34,7 +35,29 @@ export type StoreIndexabilityInput = {
      * the page's prose renders. Zero-coupon pages are soft-404 bloat.
      */
     visibleCouponCount: number
+    /**
+     * How many of those visible coupons the verification service PROVED on the
+     * store (PROVEN_COUPON_STATUSES, status 'valid'). Counted in SQL by the same
+     * query that counts `visibleCouponCount`, never derived from a page of rows.
+     */
+    provenCouponCount: number
 }
+
+/**
+ * THIN-PAGE BAR (2026-12-03 SEO plan, task C3). A store page is indexable only
+ * when it lists at least this many visible coupons AND at least
+ * MIN_INDEXABLE_PROVEN_COUPONS of them are verified. Below the bar the page
+ * still renders, is `noindex, follow`, and is absent from the sitemap.
+ *
+ * Why: ~3,400 store pages share one template, and a page whose codes are all
+ * unverified or whose whole content is one or two codes adds nothing a
+ * shopper cannot get elsewhere. Measured on 2026-12-03 (see the plan's C3
+ * table), 3 codes with 1 verified keeps the pages that have something to
+ * verify and removes the rest. Both numbers are SQL-counted facts, so the
+ * sitemap and the page's robots meta cannot disagree.
+ */
+export const MIN_INDEXABLE_COUPONS = 3
+export const MIN_INDEXABLE_PROVEN_COUPONS = 1
 
 export type StoreIndexability = {
     indexable: boolean
@@ -42,14 +65,17 @@ export type StoreIndexability = {
 }
 
 /**
- * A store page is indexable exactly when it names a real store AND currently
- * lists at least one visible coupon. Everything else is `noindex, follow` on
- * the page and absent from the sitemap.
+ * A store page is indexable exactly when it names a real store AND lists at
+ * least MIN_INDEXABLE_COUPONS visible coupons, MIN_INDEXABLE_PROVEN_COUPONS of
+ * them verified. Everything else is `noindex, follow` on the page and absent
+ * from the sitemap.
  *
- * ONE coupon is enough: a page with a single live code is still a real answer
- * to "<store> coupon code", and the catalog's counts move daily — raising the
- * bar would churn thousands of URLs in and out of the sitemap as codes expire
- * and reappear, which is worse for crawl budget than a few thin-but-true pages.
+ * HISTORY: until 2026-12-03 ONE visible coupon was enough ("a page with a
+ * single live code is still a real answer"), to avoid churning URLs in and out
+ * of the sitemap as counts move. The November 2026 core-update demotion
+ * (report_4) made thin near-duplicate pages the cost, so the bar was raised
+ * on purpose. Churn is bounded: 'valid' is a status the verifier assigns, it
+ * does not flap with each scrape.
  */
 export function evaluateStorePageIndexability(
     input: StoreIndexabilityInput,
@@ -61,6 +87,13 @@ export function evaluateStorePageIndexability(
         input.visibleCouponCount < 1
     ) {
         return { indexable: false, reason: 'no-coupons' }
+    }
+    if (
+        input.visibleCouponCount < MIN_INDEXABLE_COUPONS ||
+        !Number.isFinite(input.provenCouponCount) ||
+        input.provenCouponCount < MIN_INDEXABLE_PROVEN_COUPONS
+    ) {
+        return { indexable: false, reason: 'thin' }
     }
     return { indexable: true, reason: null }
 }

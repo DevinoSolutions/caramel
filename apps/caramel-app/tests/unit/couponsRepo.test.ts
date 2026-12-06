@@ -136,6 +136,7 @@ function storeAggregateRow(total: number) {
         percent_off_codes: total,
         best_percent_off: total > 0 ? 10 : null,
         fixed_amount_codes: 0,
+        proven_codes: total,
         last_updated: total > 0 ? new Date('2026-09-24T12:00:00Z') : null,
     }
 }
@@ -448,11 +449,13 @@ describe('listStoreSitemapEntries (app/sitemap.ts read)', () => {
                 {
                     site: 'athleta.gap.com',
                     coupon_count: 7,
+                    proven_count: 7,
                     last_updated: new Date('2026-09-01T00:00:00.000Z'),
                 },
                 {
                     site: 'gap.com',
                     coupon_count: 30,
+                    proven_count: 30,
                     // A driver handing the timestamp back as a string is
                     // normalized, not treated as drift (z.coerce.date).
                     last_updated: '2026-08-15T00:00:00.000Z',
@@ -466,11 +469,13 @@ describe('listStoreSitemapEntries (app/sitemap.ts read)', () => {
             {
                 site: 'athleta.gap.com',
                 coupon_count: 7,
+                proven_count: 7,
                 last_updated: new Date('2026-09-01T00:00:00.000Z'),
             },
             {
                 site: 'gap.com',
                 coupon_count: 30,
+                proven_count: 30,
                 last_updated: new Date('2026-08-15T00:00:00.000Z'),
             },
         ])
@@ -480,6 +485,8 @@ describe('listStoreSitemapEntries (app/sitemap.ts read)', () => {
         expect(capturedQueries).toHaveLength(1)
         const q = capturedQueries[0]!
         expect(q).toContain('COUNT(*)::int AS coupon_count')
+        expect(q).toContain('COUNT(*) FILTER (WHERE status IN')
+        expect(q).toContain('AS proven_count')
         expect(q).toContain('MAX(updated_at) AS last_updated')
         expect(q).toContain('expired = FALSE')
         expect(q).toContain('status IN (')
@@ -620,6 +627,7 @@ describe('store-matching reads bind the LOWERCASE base (site column is stored lo
 const aggregateRow = (site: string) => ({
     site,
     coupon_count: 3,
+    proven_count: 3,
     last_updated: '2026-09-01T00:00:00.000Z',
 })
 
@@ -644,6 +652,8 @@ describe('listNeighbourStoreRows — the two raw-slug windows behind "More store
             expect(q).toMatch(/status IN \(\?,\?(,\?)*\) AND expired = FALSE/)
             expect(q).toContain('site IS NOT NULL')
             expect(q).toContain('COUNT(*)::int AS coupon_count')
+            expect(q).toContain('COUNT(*) FILTER (WHERE status IN')
+            expect(q).toContain('AS proven_count')
             expect(q).toContain('MAX(updated_at) AS last_updated')
             expect(q).toContain('GROUP BY site')
             expect(q).toMatch(/LIMIT \?/)

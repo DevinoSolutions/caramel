@@ -119,9 +119,8 @@ async function runPopupAgainst(payload) {
     vi.resetModules()
     realmStub.onMessageListeners.length = 0
     const { initCaramelBase } = await import('../caramel-base.js')
-    const { initCouponConstants } = await import(
-        '../coupon-constants.generated.js'
-    )
+    const { initCouponConstants } =
+        await import('../coupon-constants.generated.js')
     const { initCouponRunner } = await import('../coupon-runner.js')
     const { resolvePopupState } = await import('../popup-core.js')
     initCouponConstants()
@@ -184,5 +183,92 @@ describe('getActiveTabDomainRecord producer/consumer contract', () => {
         expect(observed.fetchedSite).toBeNull()
         expect(state.view).toBe('unsupported')
         expect(state.domain).toBeUndefined()
+    })
+})
+
+// A Shop Pay checkout is the merchant's checkout on Shop's host
+// (shop.app/checkout/<shop id>/...). The worker asks the page which store it
+// is; the popup fetches that store's codes, not shop.app's (2026-12-05).
+describe('Shop Pay checkout tab resolves to the merchant in the popup', () => {
+    const SHOP_PAY_TAB_URL =
+        'https://shop.app/checkout/10469048384/cn/hWNJvKmQjKDR3Vj5hAIT3UCh/en-tn'
+
+    async function captureShopPayPayload(pageAnswer) {
+        vi.resetModules()
+        realmStub.onMessageListeners.length = 0
+        const { initBackground } = await import('../background.js')
+        initBackground()
+        const [handler] = realmStub.onMessageListeners
+        realmStub.tabs.query = (_query, cb) =>
+            cb([{ id: 7, url: SHOP_PAY_TAB_URL }])
+        const asked = []
+        realmStub.tabs.sendMessage = (tabId, message, cb) => {
+            asked.push({ tabId, message })
+            cb(pageAnswer)
+        }
+        const payload = await new Promise(resolve =>
+            handler({ action: 'getActiveTabDomainRecord' }, {}, resolve),
+        )
+        return { payload, asked }
+    }
+
+    it('the worker asks the page and keeps the tab URL as it is', async () => {
+        const { payload, asked } = await captureShopPayPayload({
+            host: 'mykitsch.com',
+        })
+        expect(asked).toEqual([
+            { tabId: 7, message: { action: 'caramelStoreHost' } },
+        ])
+        expect(payload.url).toBe(SHOP_PAY_TAB_URL)
+        expect(payload.storeHost).toBe('mykitsch.com')
+    })
+
+    it("the popup fetches the merchant's codes", async () => {
+        const { payload } = await captureShopPayPayload({
+            host: 'www.mykitsch.com',
+        })
+        const { observed, state } = await runPopupAgainst(payload)
+        expect(observed.fetchedSite).toBe('mykitsch.com')
+        expect(state.domain).toBe('mykitsch.com')
+    })
+
+    it('a page that does not answer leaves the popup on the tab host', async () => {
+        const { payload } = await captureShopPayPayload(undefined)
+        expect(payload.storeHost).toBeNull()
+        const { observed } = await runPopupAgainst(payload)
+        expect(observed.fetchedSite).toBe('shop.app')
+    })
+
+    it('other tabs are never asked', async () => {
+        realmStub.tabs.sendMessage = () => {
+            throw new Error('asked a non-Shop-Pay tab')
+        }
+        const payload = await captureProducerPayload(STORE_TAB_URL)
+        expect(payload.storeHost).toBeUndefined()
+    })
+})
+
+// The same hand-off for a Stripe-hosted checkout tab (buy./checkout.stripe.com).
+describe('Stripe-hosted checkout tab resolves to the merchant in the popup', () => {
+    it('the worker asks a buy.stripe.com tab and the popup fetches its store', async () => {
+        vi.resetModules()
+        realmStub.onMessageListeners.length = 0
+        const { initBackground } = await import('../background.js')
+        initBackground()
+        const [handler] = realmStub.onMessageListeners
+        const tabUrl = 'https://buy.stripe.com/3cI5kF50PcDv6PDehc83C0k'
+        realmStub.tabs.query = (_query, cb) => cb([{ id: 9, url: tabUrl }])
+        const asked = []
+        realmStub.tabs.sendMessage = (tabId, message, cb) => {
+            asked.push(tabId)
+            cb({ host: 'www.mykitsch.com' })
+        }
+        const payload = await new Promise(resolve =>
+            handler({ action: 'getActiveTabDomainRecord' }, {}, resolve),
+        )
+        expect(asked).toEqual([9])
+        expect(payload.url).toBe(tabUrl)
+        const { observed } = await runPopupAgainst(payload)
+        expect(observed.fetchedSite).toBe('mykitsch.com')
     })
 })

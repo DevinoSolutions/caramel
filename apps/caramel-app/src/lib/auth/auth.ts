@@ -2,12 +2,13 @@ import ResetPasswordTemplate from '@/emails/ResetPasswordTemplate'
 import VerificationRequestTemplate from '@/emails/VerificationRequestTemplate'
 import { createAppleSocialProviderConfig } from '@/lib/auth/appleClientSecret'
 import { dynamicRegistrationDefaultsToPublicClient } from '@/lib/auth/dcrPublicClient'
-import { handleUserCreated } from '@/lib/auth/signupHook'
+import { signupAuthHooks, signupDatabaseHooks } from '@/lib/auth/signupHook'
 import { authSecret } from '@/lib/authSecret'
 import { CLIENT_IP_HEADERS } from '@/lib/clientIp'
 import { sendEmail } from '@/lib/email'
 import { env } from '@/lib/env'
 import { BASE_URL, clientEnv } from '@/lib/env.client'
+import { connectorApprovedAnalytics } from '@/lib/mcp/connectorApproved'
 import {
     ACCESS_TOKEN_ISSUED_AT_MS_CLAIM,
     ACCESS_TOKEN_TTL_SECONDS,
@@ -24,6 +25,7 @@ import * as Sentry from '@sentry/nextjs'
 import bcrypt from 'bcryptjs'
 import { betterAuth } from 'better-auth'
 import { prismaAdapter } from 'better-auth/adapters/prisma'
+import { nextCookies } from 'better-auth/next-js'
 import { bearer, jwt } from 'better-auth/plugins'
 
 const saltRounds = env.BCRYPT_SALT_ROUNDS
@@ -193,7 +195,9 @@ export const auth = betterAuth({
         },
     },
     session: {
-        expiresIn: 60 * 60 * 24 * 7,
+        // Saved logins (Demofy renders, returning users) must not expire under the user:
+        // 30 days, renewed daily on use.
+        expiresIn: 60 * 60 * 24 * 30,
         updateAge: 60 * 60 * 24,
         cookieCache: {
             enabled: true,
@@ -237,15 +241,13 @@ export const auth = betterAuth({
     // The extension's own OAuth mint creates users with raw Prisma (this hook
     // never fires for it) and calls the same recorder itself, see
     // extensionOAuthSession.ts. The handler never throws (signupHook.ts).
-    databaseHooks: {
-        user: {
-            create: {
-                after: async (user, context) => {
-                    await handleUserCreated(user, context)
-                },
-            },
-        },
-    },
+    //
+    // `signup_started` for the flows the visitor begins on /signup is recorded
+    // at the START of the request (server-side, so a blocker cannot eat it);
+    // every other account creation gets its start from recordSignup. Never
+    // throws, never alters the request (signupHook.ts handleSignupFlowStarting).
+    hooks: signupAuthHooks,
+    databaseHooks: signupDatabaseHooks,
     // The jwt plugin's own `/token` route hands the browser a SESSION JWT
     // signed with the same key as MCP access tokens. Nothing here uses it,
     // and the OAuth provider docs require it off (OAuth Provider Mode).
@@ -306,5 +308,11 @@ export const auth = betterAuth({
         // A registration that omits token_endpoint_auth_method stays a public
         // PKCE client instead of being minted an unrequested secret.
         dynamicRegistrationDefaultsToPublicClient(),
+        // `mcp_connector_approved`: one event per approved consent, captured
+        // after the response is sent (src/lib/mcp/connectorApproved.ts).
+        connectorApprovedAnalytics(),
+        // Must stay last: it copies Better Auth's Set-Cookie onto Next's cookie store, so a
+        // session refreshed inside a server action or route reaches the browser.
+        nextCookies(),
     ],
 })
