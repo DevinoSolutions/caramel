@@ -1932,12 +1932,28 @@ export async function startApplyingCoupons(rec, options) {
         // Withheld rather than softened: the endpoint takes {worked, failed}
         // and nothing else, so there is no neutral verdict to send, and a false
         // 'failed' down-ranks a working code for every future shopper.
+        // The snapshot above can miss the discount (an automatic offer drawn
+        // outside the applied-row markup, a row that renders late). The store
+        // refusing a code BECAUSE of an existing discount ("couldn't be used
+        // with your existing discounts") is the same fact, in its own words,
+        // so that cart gets the same treatment: no verdicts, and the warning.
+        const storeNamedDiscount =
+            !preExistingDiscount &&
+            [...storeRejections.values()].some(({ reason }) =>
+                caramelRefusedForExistingDiscount(reason),
+            )
+        const cartHasDiscount = preExistingDiscount || storeNamedDiscount
+        if (storeNamedDiscount) {
+            log('AUTO_INSERT_PRE_EXISTING_DISCOUNT', {
+                reason: 'the store refused a code because the cart already has a discount',
+            })
+        }
         for (const [failId, { code: failCode, reason }] of storeRejections) {
-            if (preExistingDiscount) {
+            if (cartHasDiscount) {
                 log('AUTO_INSERT_VERDICT_WITHHELD', {
                     id: failId,
                     storeReason: reason,
-                    reason: 'the cart arrived with a discount, so this rejection is not evidence about the code',
+                    reason: 'the cart has a discount on it, so this rejection is not evidence about the code',
                 })
             } else if (
                 rec.caramelFound === true &&
@@ -1970,7 +1986,7 @@ export async function startApplyingCoupons(rec, options) {
             ? `The store said: “${String(lastStoreReason).slice(0, 140)}”`
             : null
         let noWinMessage = null
-        if (preExistingDiscount) {
+        if (cartHasDiscount) {
             // The warning outranks the usual "copy a code and paste it" advice
             // even when the store gave a reason — that advice is the thing that
             // costs the money here, so it must never appear over a live
