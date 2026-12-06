@@ -3,6 +3,7 @@ import ExtensionSessionRelay from '@/components/ExtensionSessionRelay'
 import GrowthPromptHost from '@/components/growth/GrowthPromptHost'
 import SupportDialog from '@/components/support/SupportDialog'
 import Layout from '@/layouts/Layout/Layout'
+import GaSignUpEvent from '@/lib/analytics/GaSignUpEvent'
 import PostHogClientProvider from '@/lib/analytics/PostHogClientProvider'
 import { ThemeContext } from '@/lib/contexts'
 import * as gtag from '@/lib/gtag'
@@ -153,6 +154,8 @@ export default function Providers({ children }: { children: ReactNode }) {
           gtag('config', '${gtag.GA_TRACKING_ID}');
         `}
                             </Script>
+                            {/* GA4 sign_up, once per new account (gaSignUp.ts). */}
+                            <GaSignUpEvent />
                         </>
                     )}
                 </PostHogClientProvider>
