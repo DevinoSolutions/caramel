@@ -615,6 +615,29 @@ describe('StoreCouponsPage generateMetadata — canonical normalization + thin-p
             "1 Example promo code for example.com, up to 10% off. Copy it, or let Caramel's free extension try it at checkout.",
         )
         expect(metadata.openGraph?.title).toBe(metadata.title)
+        // The link-preview card is this store's own, drawn from the same
+        // count and best percent-off (tests/unit/og-cards.test.tsx).
+        expect(metadata.openGraph?.images).toEqual([
+            {
+                url: `${BASE_URL}/og/coupons/example.com.png?v=v2-1-10`,
+                width: 1200,
+                height: 630,
+                alt: 'Example promo codes. 1 code, up to 10% off',
+            },
+        ])
+    })
+
+    it('a slug naming no store shares the coupons section card, not the home card', async () => {
+        const metadata = await generateMetadata({
+            params: { store: 'co.uk' },
+        })
+
+        expect(metadata.robots).toEqual({ index: false, follow: true })
+        const images = [metadata.openGraph?.images].flat()
+        expect(images).toHaveLength(1)
+        expect(images[0]).toMatchObject({
+            url: expect.stringMatching(/\/og\/coupons\.png\?v=\w+$/),
+        })
     })
 
     it('speaks UK search vocabulary on a UK store page', async () => {
