@@ -1943,11 +1943,6 @@ export async function startApplyingCoupons(rec, options) {
                 caramelRefusedForExistingDiscount(reason),
             )
         const cartHasDiscount = preExistingDiscount || storeNamedDiscount
-        if (storeNamedDiscount) {
-            log('AUTO_INSERT_PRE_EXISTING_DISCOUNT', {
-                reason: 'the store refused a code because the cart already has a discount',
-            })
-        }
         for (const [failId, { code: failCode, reason }] of storeRejections) {
             if (cartHasDiscount) {
                 log('AUTO_INSERT_VERDICT_WITHHELD', {
