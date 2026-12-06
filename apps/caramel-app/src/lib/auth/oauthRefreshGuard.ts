@@ -129,10 +129,7 @@ export async function refuseStaleRefreshReplay(input: {
 }
 
 /** What the token endpoint answered: the new refresh token, or null. */
-function issuedRefreshToken(
-    path: string,
-    returned: unknown,
-): string | null {
+function issuedRefreshToken(path: string, returned: unknown): string | null {
     if (path !== REFRESH_TOKEN_PATH) return null
     const record = asRecord(returned)
     if (record === null || 'statusCode' in record || returned instanceof Error)
