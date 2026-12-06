@@ -38,13 +38,6 @@ updates:
       - dependency-name: 'quickjs-emscripten'
         update-types:
           ['version-update:semver-minor', 'version-update:semver-major']
-      # 2026-12-02 (T-23675): @sentry/nextjs 11.20 sends every browser envelope through the
-      # /monitoring tunnel and forwards it server-side; on prod that hop gets Cloudflare Error 1000
-      # for sentry.devino.ca, so client errors stopped reaching Sentry. 11.11 sends a self-hosted
-      # DSN's envelopes straight from the browser. Drop this entry when T-23675 lands.
-      - dependency-name: '@sentry/nextjs'
-        update-types:
-          ['version-update:semver-minor', 'version-update:semver-major']
       # 2026-12-02 (#773 CI): posthog-node 6 posts server events to /i/v1/analytics/events and
       # gets a 302 it won't follow, so support_request_submitted never reached PostHog. Stay on 5.x;
       # drop this entry when T-23677 lands.
