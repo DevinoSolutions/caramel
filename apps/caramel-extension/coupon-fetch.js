@@ -305,6 +305,28 @@ export function caramelCapKeepsFailing(list, max = MAX_KEEPS_FAILING_TRIES) {
     })
 }
 
+/* When the list holds a code our verifier PROVED, at most this many unproven
+ * codes are tried behind it (2026-12-06). Once a proven code has been tried,
+ * unproven ones behind it rarely win, and the few that do win early; each try
+ * costs the shopper 8-10 s. A list with no proven code is left whole: there the
+ * later tries still find real wins. Restricted (amber) codes are real codes and
+ * are not capped. Every capped code stays in the shopper's copy list. */
+export const MAX_UNPROVEN_TRIES_BEHIND_PROOF = 2
+
+export function caramelCapUnprovenBehindProof(
+    list,
+    max = MAX_UNPROVEN_TRIES_BEHIND_PROOF,
+) {
+    const all = Array.isArray(list) ? list : []
+    const tier = c => CaramelCoupons.STATUS_META?.[c?.status]?.tier
+    if (!all.some(c => tier(c) === 'green')) return all
+    let tried = 0
+    return all.filter(c => {
+        const t = tier(c)
+        return t === 'green' || t === 'amber' || ++tried <= max
+    })
+}
+
 /* Stores whose codes we show but never try automatically (2026-12-04).
  * Amazon's codes are seller- and product-specific, so they cannot apply to an
  * ordinary cart: shopper tries across every Amazon domain we serve produced no

@@ -50,6 +50,7 @@ import {
 import {
     _caramelCleanCodes,
     caramelCapKeepsFailing,
+    caramelCapUnprovenBehindProof,
     caramelIsCodesOnlyStore,
     caramelRankByValue,
     fetchCoupons,
@@ -521,8 +522,10 @@ export async function startApplyingCoupons(rec, options) {
              */
             const linkCodes = carry
                 ? carry.planned
-                : caramelCapKeepsFailing(
-                      caramelRankByValue(coupons, _cart0.total_price),
+                : caramelCapUnprovenBehindProof(
+                      caramelCapKeepsFailing(
+                          caramelRankByValue(coupons, _cart0.total_price),
+                      ),
                   ).slice(0, 8)
             const arrivedWith = carry
                 ? carry.arrivedWith
@@ -1134,11 +1137,14 @@ export async function startApplyingCoupons(rec, options) {
     // (T-13318). The figure the shopper sees is still measured off their cart.
     // Then at most MAX_KEEPS_FAILING_TRIES of the codes shoppers keep reporting
     // as failing (never a proven one); the rest stay in allCoupons for the
-    // copy list (caramelCapKeepsFailing).
-    coupons = caramelCapKeepsFailing(
-        caramelRankByValue(
-            coupons,
-            Number.isFinite(original) ? Math.round(original * 100) : NaN,
+    // copy list (caramelCapKeepsFailing). And when a proven code leads, at most
+    // MAX_UNPROVEN_TRIES_BEHIND_PROOF unproven ones (caramelCapUnprovenBehindProof).
+    coupons = caramelCapUnprovenBehindProof(
+        caramelCapKeepsFailing(
+            caramelRankByValue(
+                coupons,
+                Number.isFinite(original) ? Math.round(original * 100) : NaN,
+            ),
         ),
     )
     if (coupons.length > MAX_ATTEMPTS) coupons = coupons.slice(0, MAX_ATTEMPTS)
