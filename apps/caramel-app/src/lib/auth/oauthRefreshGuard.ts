@@ -88,14 +88,23 @@ function asTime(value: Date | string | null | undefined): number | null {
     return Number.isNaN(time) ? null : time
 }
 
-/** Same test the provider uses: rotated, with a replay window still open. */
+/**
+ * The guard and the provider each read the clock, so a replay a hair inside the window for the guard
+ * can be a hair outside it for the provider, which then wipes the family. The guard therefore
+ * treats the window as closed this many ms early: such a replay is refused alone (invalid_grant).
+ */
+const REPLAY_CLOCK_MARGIN_MS = 5_000
+
+/** The provider's test (rotated, replay window still open), shrunk by REPLAY_CLOCK_MARGIN_MS. */
 export function isInsideReuseInterval(
     row: NonNullable<RefreshTokenRow>,
     nowMs: number,
 ): boolean {
     const expires = asTime(row.rotationReplayExpiresAt)
     return (
-        asTime(row.rotatedAt) !== null && expires !== null && expires >= nowMs
+        asTime(row.rotatedAt) !== null &&
+        expires !== null &&
+        expires - REPLAY_CLOCK_MARGIN_MS >= nowMs
     )
 }
 
