@@ -20,6 +20,7 @@ import {
 } from '@/lib/couponSignals'
 import { lockShopperUser } from '@/lib/couponsRepo'
 import prisma from '@/lib/prisma'
+import { isStackRefusalReason } from '@/lib/stackRefusal'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
@@ -93,6 +94,18 @@ export const POST = withRoute(
                 { error: 'Invalid or missing coupon ID' },
                 { status: 400 },
             )
+        }
+
+        // A store that refused the code only because the cart already carries
+        // another discount ("can't be combined with your existing discounts")
+        // said nothing about the code itself (stackRefusal.ts). Accept it and
+        // write nothing: no signal, no attributed row, no dedupe or velocity
+        // slot taken, so a real failure from the same reporter still counts.
+        if (
+            body.outcome === 'failed' &&
+            isStackRefusalReason(body.storeReason)
+        ) {
+            return NextResponse.json({ ok: true })
         }
 
         const userId = session?.user?.id ?? null
