@@ -12,6 +12,7 @@ import { CLIENT_IP_HEADERS } from '@/lib/clientIp'
 import { sendEmail } from '@/lib/email'
 import { env } from '@/lib/env'
 import { BASE_URL, clientEnv } from '@/lib/env.client'
+import { connectorApprovedAnalytics } from '@/lib/mcp/connectorApproved'
 import {
     ACCESS_TOKEN_ISSUED_AT_MS_CLAIM,
     ACCESS_TOKEN_TTL_SECONDS,
@@ -318,6 +319,9 @@ export const auth = betterAuth({
         // A stale refresh token is refused alone (no family wipe) and agent
         // refresh tokens are unbound from the web session.
         oauthRefreshGuard(),
+        // `mcp_connector_approved`: one event per approved consent, captured
+        // after the response is sent (src/lib/mcp/connectorApproved.ts).
+        connectorApprovedAnalytics(),
         // Must stay last: it copies Better Auth's Set-Cookie onto Next's cookie store, so a
         // session refreshed inside a server action or route reaches the browser.
         nextCookies(),
