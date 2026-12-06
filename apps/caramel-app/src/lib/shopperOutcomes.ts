@@ -9,8 +9,7 @@
 // why it is read here and not coupon_signal_reporters: that table keeps a
 // 'worked' row only when an established account clears an open failure quorum,
 // while every failure keeps one, so a worked/failed ratio read from it is near
-// zero by construction (measured 2026-12-06 over 7 days: 0 worked vs 2,496
-// failed there, 18 vs 885 here). Anonymous reports never reach coupon_reports
+// zero by construction. Anonymous reports never reach coupon_reports
 // (deliberate, see the report route), so every figure is signed-in only, and
 // the wire says so in its key.
 //
