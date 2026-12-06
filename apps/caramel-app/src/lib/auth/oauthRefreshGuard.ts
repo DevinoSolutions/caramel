@@ -93,7 +93,7 @@ function asTime(value: Date | string | null | undefined): number | null {
  * can be a hair outside it for the provider, which then wipes the family. The guard therefore
  * treats the window as closed this many ms early: such a replay is refused alone (invalid_grant).
  */
-export const REPLAY_CLOCK_MARGIN_MS = 5_000
+const REPLAY_CLOCK_MARGIN_MS = 5_000
 
 /** The provider's test (rotated, replay window still open), shrunk by REPLAY_CLOCK_MARGIN_MS. */
 export function isInsideReuseInterval(
