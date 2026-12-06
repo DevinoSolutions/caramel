@@ -46,7 +46,7 @@
         "@react-email/render": "2.3.1",
         "@react-three/drei": "10.7.9",
         "@react-three/fiber": "9.8.2",
-        "@sentry/nextjs": "11.11.0",
+        "@sentry/nextjs": "11.23.0",
         "@tailwindcss/postcss": "4.3.5",
         "bcryptjs": "3.0.3",
         "better-auth": "1.7.29",
