@@ -388,6 +388,20 @@ describe('sendEmail over the real SDK - suppressed recipient', () => {
         expect(caught).not.toBeInstanceOf(EmailRecipientSuppressedError)
     })
 
+    it('a 5xx is an outage even with the exact suppression wording', async () => {
+        fakeSendlyApiForUnitTests(() =>
+            apiError(
+                503,
+                'internal_error',
+                'Send to contact ct_1 blocked: recipient is suppressed (HARD_BOUNCE).',
+            ),
+        )
+
+        await expect(
+            sendEmail({ to: 'x@example.org', subject: 's', html: '<p>x</p>' }),
+        ).rejects.not.toBeInstanceOf(EmailRecipientSuppressedError)
+    })
+
     it('a 400 that only mentions suppression in passing is not one', async () => {
         fakeSendlyApiForUnitTests(() =>
             apiError(
