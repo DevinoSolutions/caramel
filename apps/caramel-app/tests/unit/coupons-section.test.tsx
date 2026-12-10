@@ -202,3 +202,66 @@ describe('CouponsSection — cards run on the server render clock (CARAMEL-18)',
         }
     })
 })
+
+// A store with zero codes and no active filter says how to add one; a filter
+// that matches nothing keeps the old "adjust your filters" text.
+describe('CouponsSection — zero-codes empty state on a store page', () => {
+    const addCode = { storeName: 'Nike', href: '#add-code' }
+
+    it('tells the shopper how to add a code and links to #add-code when the store has none', () => {
+        render(
+            <CouponsSection
+                renderedAt={Date.now()}
+                defaultFilters={{ site: 'nike.com' }}
+                initialCoupons={[]}
+                initialTotal={0}
+                disableInitialFetch
+                addCode={addCode}
+            />,
+        )
+
+        expect(screen.getByText('No codes for Nike yet')).toBeTruthy()
+        expect(
+            screen.getByText(
+                'Know a working code? Add it below and help the next shopper save.',
+            ),
+        ).toBeTruthy()
+        expect(
+            screen.getByRole('link', { name: 'Add a code' }).getAttribute('href'),
+        ).toBe('#add-code')
+        expect(screen.queryByText('No coupons found')).toBeNull()
+        expect(screen.queryByText('Try adjusting your filters')).toBeNull()
+    })
+
+    it('keeps "No coupons found / Try adjusting your filters" when a filter is active', () => {
+        render(
+            <CouponsSection
+                renderedAt={Date.now()}
+                defaultFilters={{ site: 'nike.com', search: 'zzz' }}
+                initialCoupons={[]}
+                initialTotal={0}
+                disableInitialFetch
+                addCode={addCode}
+            />,
+        )
+
+        expect(screen.getByText('No coupons found')).toBeTruthy()
+        expect(screen.getByText('Try adjusting your filters')).toBeTruthy()
+        expect(screen.queryByText('No codes for Nike yet')).toBeNull()
+        expect(screen.queryByRole('link', { name: 'Add a code' })).toBeNull()
+    })
+
+    it('keeps the generic text where there is no store context (no addCode prop)', () => {
+        render(
+            <CouponsSection
+                renderedAt={Date.now()}
+                initialCoupons={[]}
+                initialTotal={0}
+                disableInitialFetch
+            />,
+        )
+
+        expect(screen.getByText('No coupons found')).toBeTruthy()
+        expect(screen.queryByRole('link', { name: 'Add a code' })).toBeNull()
+    })
+})

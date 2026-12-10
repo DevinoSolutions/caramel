@@ -373,6 +373,11 @@ export default async function StoreCouponsPage({
                 initialTotal={total}
                 disableInitialFetch
                 pageSize={STORE_PAGE_SIZE}
+                // Only a known store renders the add-code form below, so only
+                // then can the zero-codes empty state point at it.
+                addCode={
+                    knownStore ? { storeName: name, href: '#add-code' } : undefined
+                }
                 // The cards' "Xh ago" lines run on the server's clock (CARAMEL-18).
                 renderedAt={new Date().getTime()}
                 // `base` — not the raw slug — because that is the normalized

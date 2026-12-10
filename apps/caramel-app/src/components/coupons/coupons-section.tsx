@@ -52,6 +52,11 @@ interface CouponsSectionProps {
      *  an hour got different text than the server HTML and a React hydration
      *  error (CARAMEL-18). */
     renderedAt: number
+    /** Store context for the zero-codes empty state. Passed ONLY where the page
+     *  renders the "Add a code" form (a known store): the empty state then says
+     *  how to add a code and links to `href` (the form's `#add-code` anchor).
+     *  Omitted (/coupons, unknown stores) -> the generic "No coupons found". */
+    addCode?: { storeName: string; href: string }
 }
 
 // How often the relative-time lines move on while the page stays open.
@@ -70,6 +75,7 @@ export default function CouponsSection({
     heroNote,
     pageSize = DEFAULT_PAGE_SIZE,
     renderedAt,
+    addCode,
 }: CouponsSectionProps) {
     // The server's render time until the page has hydrated, so the first
     // client render matches the server HTML exactly. After that it keeps
@@ -140,6 +146,14 @@ export default function CouponsSection({
     // that can change between two page fetches, so a row can come back on page 2
     // after page 1 already had it. That would duplicate a card and a React key.
     const groupFailing = filters.site.trim() !== ''
+    // Zero codes AND nothing filtered out: the store simply has none, so say
+    // how to add one. A search/type filter that matches nothing keeps the
+    // "adjust your filters" text. The site filter is the store itself.
+    const showAddCodeEmpty =
+        Boolean(addCode) &&
+        filters.search.trim() === '' &&
+        filters.type === 'all' &&
+        filters.site.trim() === (defaultFilters?.site ?? '').trim()
     const { mainCoupons, failingCoupons } = useMemo(() => {
         const seen = new Set<string>()
         const unique = coupons.filter(coupon => {
@@ -396,11 +410,23 @@ export default function CouponsSection({
                                 <MagnifyingGlassIcon className="text-caramel h-8 w-8" />
                             </div>
                             <p className="from-caramel mb-2 bg-gradient-to-r to-orange-600 bg-clip-text text-3xl font-bold text-transparent sm:text-2xl">
-                                {COUPONS_BODY.emptyHeading}
+                                {showAddCodeEmpty && addCode
+                                    ? `No codes for ${addCode.storeName} yet`
+                                    : COUPONS_BODY.emptyHeading}
                             </p>
                             <p className="text-gray-600 dark:text-gray-400">
-                                {COUPONS_BODY.emptyBody}
+                                {showAddCodeEmpty
+                                    ? COUPONS_BODY.noCodesBody
+                                    : COUPONS_BODY.emptyBody}
                             </p>
+                            {showAddCodeEmpty && addCode ? (
+                                <a
+                                    href={addCode.href}
+                                    className="bg-caramel mt-6 inline-flex rounded-full px-6 py-2.5 font-semibold text-white shadow-sm hover:opacity-90"
+                                >
+                                    {COUPONS_BODY.noCodesCta}
+                                </a>
+                            ) : null}
                         </motion.div>
                     ) : (
                         <InfiniteScroll

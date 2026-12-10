@@ -167,8 +167,9 @@ export default function AddCodeForm({ store }: { store: string }) {
     if (!signedIn) {
         return (
             <section
+                id="add-code"
                 aria-labelledby={`${inputId}-heading`}
-                className="mx-auto max-w-4xl pb-8"
+                className="mx-auto max-w-4xl scroll-mt-24 pb-8"
             >
                 <h2
                     id={`${inputId}-heading`}
@@ -234,8 +235,9 @@ export default function AddCodeForm({ store }: { store: string }) {
 
     return (
         <section
+            id="add-code"
             aria-labelledby={`${inputId}-heading`}
-            className="mx-auto max-w-4xl pb-8"
+            className="mx-auto max-w-4xl scroll-mt-24 pb-8"
         >
             <h2
                 id={`${inputId}-heading`}
