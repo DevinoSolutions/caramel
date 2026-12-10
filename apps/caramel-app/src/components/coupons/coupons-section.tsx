@@ -422,7 +422,7 @@ export default function CouponsSection({
                             {showAddCodeEmpty && addCode ? (
                                 <a
                                     href={addCode.href}
-                                    className="bg-caramel mt-6 inline-flex rounded-full px-6 py-2.5 font-semibold text-white shadow-sm hover:opacity-90"
+                                    className="bg-caramel focus-visible:ring-caramel mt-6 inline-flex rounded-full px-6 py-2.5 font-semibold text-white shadow-sm hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
                                 >
                                     {COUPONS_BODY.noCodesCta}
                                 </a>

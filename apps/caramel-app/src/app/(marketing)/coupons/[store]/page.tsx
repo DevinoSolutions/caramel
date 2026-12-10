@@ -376,7 +376,9 @@ export default async function StoreCouponsPage({
                 // Only a known store renders the add-code form below, so only
                 // then can the zero-codes empty state point at it.
                 addCode={
-                    knownStore ? { storeName: name, href: '#add-code' } : undefined
+                    knownStore
+                        ? { storeName: name, href: '#add-code' }
+                        : undefined
                 }
                 // The cards' "Xh ago" lines run on the server's clock (CARAMEL-18).
                 renderedAt={new Date().getTime()}
@@ -413,7 +415,13 @@ export default async function StoreCouponsPage({
             />
             {/* Client-only (renders nothing until the session is known), so the
                 server HTML crawlers and the AEO prose below see is unchanged. */}
-            {knownStore && <AddCodeForm store={base} />}
+            {/* The #add-code anchor lives on this server-rendered wrapper so the
+                empty state's link works before hydration and on direct loads. */}
+            {knownStore && (
+                <div id="add-code" className="scroll-mt-24">
+                    <AddCodeForm store={base} />
+                </div>
+            )}
             {unknownStore && (
                 <section
                     aria-label={`Request support for ${base}`}

@@ -227,7 +227,9 @@ describe('CouponsSection — zero-codes empty state on a store page', () => {
             ),
         ).toBeTruthy()
         expect(
-            screen.getByRole('link', { name: 'Add a code' }).getAttribute('href'),
+            screen
+                .getByRole('link', { name: 'Add a code' })
+                .getAttribute('href'),
         ).toBe('#add-code')
         expect(screen.queryByText('No coupons found')).toBeNull()
         expect(screen.queryByText('Try adjusting your filters')).toBeNull()
