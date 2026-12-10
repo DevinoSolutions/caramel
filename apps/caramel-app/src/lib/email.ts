@@ -106,10 +106,16 @@ const SUPPRESSION_ERROR_CODES: ReadonlySet<string> = new Set([
     'RECIPIENT_SUPPRESSED',
     'recipient_suppressed',
 ])
+// Sendly's two wordings: "Send to contact <id> blocked: recipient is suppressed
+// (<reason>)." and "Send blocked: recipient <n> of <m> is suppressed (<reason>)."
+const SUPPRESSION_DETAIL =
+    /\bblocked: recipient (?:\d+ of \d+ )?is suppressed\b/i
 const isSuppressionRefusal = (error: unknown): boolean =>
     error instanceof SendlyError &&
+    // A refusal is a 4xx; a 5xx that mentions suppression is still an outage.
+    (error.statusCode === 400 || error.statusCode === 422) &&
     (SUPPRESSION_ERROR_CODES.has(error.errorCode) ||
-        /\brecipient is suppressed\b/i.test(error.message))
+        SUPPRESSION_DETAIL.test(error.message))
 
 /**
  * Thrown by sendEmail when EVERY failed recipient was refused because it is on
