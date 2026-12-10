@@ -380,14 +380,20 @@ describe('StoreCouponsPage — CouponListRow + TotalCountRow', () => {
 })
 
 describe('StoreCouponsPage — "Add a code" form is offered for known stores only', () => {
+    // The form sits inside a server-rendered `#add-code` wrapper (the empty
+    // state's link target), so finding it also proves the anchor is in the HTML.
     function pageHasAddCodeForm(
         mainEl: ReactElement<{ children: ReactElement[] }>,
     ) {
-        return mainEl.props.children.some(
-            c =>
-                typeof (c as ReactElement)?.type === 'function' &&
-                (c as ReactElement<{ store?: string }>).props?.store ===
-                    'example.com',
+        const wrapper = mainEl.props.children.find(
+            c => (c as ReactElement<{ id?: string }>)?.props?.id === 'add-code',
+        ) as
+            | ReactElement<{ children?: ReactElement<{ store?: string }> }>
+            | undefined
+        const form = wrapper?.props.children
+        return (
+            typeof form?.type === 'function' &&
+            form.props?.store === 'example.com'
         )
     }
 
