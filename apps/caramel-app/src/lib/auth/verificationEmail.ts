@@ -53,7 +53,12 @@ export async function sendVerificationEmail({
             },
             extra: { userId: user.id, userEmail: user.email },
         })
+        // Not flushed for a suppressed recipient: the route answers it like an
+        // address with no account, and waiting up to 2 s on Sentry would make
+        // it measurably slower than that answer. The server is long-running,
+        // so the queued warning is still delivered.
+        if (suppressed) return
         await Sentry.flush(2000)
-        if (!suppressed) throw error
+        throw error
     }
 }

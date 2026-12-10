@@ -108,6 +108,7 @@ const suppressedProblem = () =>
 
 beforeEach(() => {
     SentryMock.captureException.mockClear()
+    SentryMock.flush.mockClear()
     vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -141,6 +142,8 @@ describe('POST /send-verification-email, real better-auth router', () => {
             },
             extra: { userId: 'user_unverified' },
         })
+        // Not waited on: the answer must not be slower than a no-account one.
+        expect(SentryMock.flush).not.toHaveBeenCalled()
     })
 
     it('the same response an address with no account gets', async () => {
@@ -172,5 +175,6 @@ describe('POST /send-verification-email, real better-auth router', () => {
             level: 'error',
             tags: { surface: 'auth-verification-email' },
         })
+        expect(SentryMock.flush).toHaveBeenCalled()
     })
 })
