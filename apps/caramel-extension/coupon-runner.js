@@ -8,6 +8,7 @@
 // the content entrypoint calls in manifest order. Nothing else about the flow
 // changed.
 
+import { caramelAddCodePath } from './add-code-link.js'
 import {
     CARAMEL_ALLOWED_ORIGINS,
     caramelRecordSaving,
@@ -426,6 +427,9 @@ export async function startApplyingCoupons(rec, options) {
             0,
             null,
             "No codes for this store just yet — we're working on it.",
+            false,
+            [],
+            caramelAddCodePath(caramelStoreHost()),
         )
         return
     }
