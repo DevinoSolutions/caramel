@@ -95,6 +95,37 @@ const describeSendlyFailure = (error: unknown): string => {
 }
 
 /**
+ * Sendly refused the send because the recipient is on the project's
+ * suppression list (an earlier hard bounce or complaint). Sendly's v1 send
+ * answers it as a 400 `validation_error` whose detail reads "... blocked:
+ * recipient is suppressed (HARD_BOUNCE)." (no dedicated v1 code yet), so the
+ * detail is what identifies it; the legacy and mailbox code names are accepted
+ * too in case the v1 surface adopts one.
+ */
+const SUPPRESSION_ERROR_CODES: ReadonlySet<string> = new Set([
+    'RECIPIENT_SUPPRESSED',
+    'recipient_suppressed',
+])
+const isSuppressionRefusal = (error: unknown): boolean =>
+    error instanceof SendlyError &&
+    (SUPPRESSION_ERROR_CODES.has(error.errorCode) ||
+        /\brecipient is suppressed\b/i.test(error.message))
+
+/**
+ * Thrown by sendEmail when EVERY failed recipient was refused because it is on
+ * Sendly's suppression list. Nothing was sent and retrying cannot help: the
+ * address is known to be undeliverable. A caller may treat this as an
+ * expected outcome rather than a server fault, but must still report it.
+ */
+export class EmailRecipientSuppressedError extends Error {
+    constructor(message: string, cause: unknown) {
+        super(message)
+        this.name = 'EmailRecipientSuppressedError'
+        Object.assign(this, { cause })
+    }
+}
+
+/**
  * Receipt statuses that mean this message will NOT be delivered. A 202 receipt
  * is normally PENDING, but the API may already answer with a terminal state
  * (a rejected or unrenderable message); resolving the promise is not success.
@@ -132,8 +163,11 @@ const describeReceiptProblem = (receipt: unknown): string | null => {
  * or a receipt that already carries a terminal failure status (FAILED, BOUNCED,
  * REJECTED, RENDERING_FAILURE, CANCELLED) — with a message naming the Sendly
  * status/code/requestId or receipt id + status, so every caller's Sentry
- * capture is actionable. Nothing here swallows an error. (A later async
- * bounce is NOT visible here; emailDeliveryHealth.ts covers that.)
+ * capture is actionable. Nothing here swallows an error. When every failure
+ * is a suppression refusal the error is an EmailRecipientSuppressedError, so a
+ * caller can tell "this address cannot receive mail" from a broken mailer.
+ * (A later async bounce is NOT visible here; emailDeliveryHealth.ts covers
+ * that.)
  *
  * Sendly's send takes ONE recipient per request (`cc`/`bcc` copy others), so an
  * array `to` is fanned out as one send per recipient. ALL are attempted, and
@@ -194,8 +228,13 @@ export const sendEmail = async (data: EmailPayload): Promise<void> => {
         // tsconfig's lib predates ErrorOptions, so the first underlying
         // SendlyError (when there is one) is attached as `cause` by hand for
         // Sentry's chain view.
-        throw Object.assign(new Error(`Sendly email failed — ${detail}`), {
-            cause: failures.find(failure => failure.cause !== undefined)?.cause,
-        })
+        const cause = failures.find(
+            failure => failure.cause !== undefined,
+        )?.cause
+        const message = `Sendly email failed — ${detail}`
+        if (failures.every(failure => isSuppressionRefusal(failure.cause))) {
+            throw new EmailRecipientSuppressedError(message, cause)
+        }
+        throw Object.assign(new Error(message), { cause })
     }
 }

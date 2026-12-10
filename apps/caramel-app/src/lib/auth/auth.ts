@@ -1,5 +1,4 @@
 import ResetPasswordTemplate from '@/emails/ResetPasswordTemplate'
-import VerificationRequestTemplate from '@/emails/VerificationRequestTemplate'
 import { createAppleSocialProviderConfig } from '@/lib/auth/appleClientSecret'
 import { dynamicRegistrationDefaultsToPublicClient } from '@/lib/auth/dcrPublicClient'
 import {
@@ -7,6 +6,7 @@ import {
     oauthRefreshGuard,
 } from '@/lib/auth/oauthRefreshGuard'
 import { signupAuthHooks, signupDatabaseHooks } from '@/lib/auth/signupHook'
+import { sendVerificationEmail } from '@/lib/auth/verificationEmail'
 import { authSecret } from '@/lib/authSecret'
 import { CLIENT_IP_HEADERS } from '@/lib/clientIp'
 import { sendEmail } from '@/lib/email'
@@ -65,10 +65,11 @@ export const auth = betterAuth({
         // password was permanently locked out of their account with no
         // self-serve way back in and no support flow to hand them.
         //
-        // The send failure is handled exactly like the verification email
-        // above, and for the same reason: Better Auth swallows what this
-        // callback throws, so a broken mailer would otherwise look like a
-        // successful request to both the shopper and to us.
+        // The send failure is reported like the verification email's
+        // (verificationEmail.ts), and for the same reason: Better Auth
+        // swallows what this callback throws, so a broken mailer would
+        // otherwise look like a successful request to both the shopper and to
+        // us.
         sendResetPassword: async ({ user, url }) => {
             try {
                 const html = await render(ResetPasswordTemplate({ url }))
@@ -101,31 +102,9 @@ export const auth = betterAuth({
     emailVerification: {
         sendOnSignUp: true,
         autoSignInAfterVerification: true,
-        sendVerificationEmail: async ({ user, url }) => {
-            // Better Auth swallows errors thrown here (signup still returns
-            // 200), which during the 2026-08-08 prod cutover hid a completely
-            // broken verification-email path for hours. The send can stay
-            // non-blocking for the shopper, but the failure itself must be
-            // LOUD: report to Sentry with enough context to act on, then
-            // rethrow so any future Better Auth version that does surface it
-            // still sees the real error.
-            try {
-                const html = await render(VerificationRequestTemplate({ url }))
-                await sendEmail({
-                    to: user.email,
-                    subject: 'Verify your email for Caramel',
-                    html,
-                })
-            } catch (error) {
-                console.error('verification email send failed:', error)
-                Sentry.captureException(error, {
-                    tags: { surface: 'auth-verification-email' },
-                    extra: { userEmail: user.email },
-                })
-                await Sentry.flush(2000)
-                throw error
-            }
-        },
+        // Every send failure is reported to Sentry; a broken mailer is
+        // rethrown, a suppressed recipient is not (verificationEmail.ts).
+        sendVerificationEmail,
     },
     socialProviders: {
         google: {
