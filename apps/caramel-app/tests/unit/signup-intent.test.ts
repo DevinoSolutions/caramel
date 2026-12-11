@@ -6,9 +6,16 @@ import {
     SIGNUP_INTENT_COOKIE_NAME,
     SIGNUP_INTENT_MAX_AGE_SECONDS,
 } from '@/lib/analytics/signupIntent'
-import { afterEach, describe, expect, it } from 'vitest'
+import * as Sentry from '@sentry/nextjs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// TEST DOUBLE: Sentry, so a reported failure can be observed.
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 
 afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    vi.mocked(Sentry.captureException).mockClear()
     document.cookie = `${SIGNUP_INTENT_COOKIE_NAME}=; Path=/; Max-Age=0`
 })
 
@@ -55,5 +62,39 @@ describe('signup intent cookie', () => {
         markSignupIntent('google')
         const second = parseSignupIntent(document.cookie)
         expect(second?.id).not.toBe(first?.id)
+    })
+
+    it('still records an intent where crypto.randomUUID does not exist (Safari < 15.4, plain http)', () => {
+        const getRandomValues = crypto.getRandomValues.bind(crypto)
+        vi.stubGlobal('crypto', { getRandomValues })
+
+        markSignupIntent('apple')
+
+        const intent = parseSignupIntent(document.cookie)
+        expect(intent?.method).toBe('apple')
+        // A version-4, RFC 4122 variant id.
+        expect(intent?.id).toMatch(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+        )
+        expect(Sentry.captureException).not.toHaveBeenCalled()
+    })
+
+    it('never throws into the sign-up click: a failure is reported and the click goes on', () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        vi.stubGlobal('crypto', {
+            getRandomValues: () => {
+                throw new Error('no entropy')
+            },
+        })
+
+        expect(() => markSignupIntent('google')).not.toThrow()
+
+        expect(parseSignupIntent(document.cookie)).toBeNull()
+        expect(Sentry.captureException).toHaveBeenCalledWith(
+            expect.any(Error),
+            expect.objectContaining({
+                tags: { operation: 'signup_intent', step: 'mark' },
+            }),
+        )
     })
 })
