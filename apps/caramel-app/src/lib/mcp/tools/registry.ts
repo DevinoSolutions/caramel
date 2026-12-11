@@ -86,6 +86,8 @@ const BETTER_AUTH_REASON =
     'better-auth itself: sign-in, sign-up, password and email changes, sessions and the OAuth server are credential operations, kept out of agent reach (fleet contract: credentials and key rotation are owner-only). Profile name and image are exposed as update_profile.'
 
 export const NOT_EXPOSED: Readonly<Record<string, string>> = {
+    'GET /api/account/sign-in-methods':
+        'Read-only list behind the /profile Sign-in methods section; its Connect and Disconnect actions are browser-only provider redirects and a fresh-session step-up, so an agent session has nothing to drive here.',
     'POST /api/account/savings':
         'Extension-only ingest: the extension uploads savings it measured at checkout; an agent has no checkout to measure.',
     'POST /api/coupons/increment':
