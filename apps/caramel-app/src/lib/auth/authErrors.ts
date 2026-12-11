@@ -53,13 +53,16 @@ const NOTICES: Record<string, AuthErrorNotice> = {
         body: 'We could not find the account this link was sent for. Create your account again to get a fresh link.',
         action: { label: 'Create account', href: '/signup' },
     },
-    // Better-auth refuses to attach Google/Apple to an email+password account
-    // whose address was never verified (requireLocalEmailVerified), so the
-    // only way forward is to finish that verification.
+    // Same email = same account (accountLinking.ts): a Google/Apple sign-in
+    // links to the existing account whenever the PROVIDER vouches for the
+    // address, whether or not the local one was ever verified. Better-auth
+    // still answers `account_not_linked` when the provider does NOT report
+    // the address as verified (an untrusted provider is never trusted past its
+    // own `email_verified`), so that is the only way to reach this notice.
     account_not_linked: {
-        title: 'Verify your email first',
-        body: 'This email already has a Caramel account with a password, and it has not been verified yet. Verify it, then Google and Apple sign-in will work too. You can also sign in with your password.',
-        action: { label: 'Send verification email', href: '/verify' },
+        title: "We couldn't confirm this email",
+        body: 'This email already has a Caramel account, and Google or Apple did not confirm that the address is yours, so we did not connect them. Sign in with the method you used before, or confirm the address with Google or Apple and try again.',
+        action: null,
     },
     access_denied: {
         title: 'Sign-in cancelled',
