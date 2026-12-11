@@ -1156,6 +1156,18 @@ body {
         transform var(--cm-dur-fast) var(--cm-ease);
 }
 
+.add-code-link {
+    display: inline-block;
+    margin: 4px 0 8px;
+    font-size: 13px;
+    color: var(--cm-brand);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.add-code-link:hover {
+    color: var(--cm-brand-strong);
+}
+
 .supported-sites-btn {
     background: var(--cm-brand);
     color: var(--cm-on-brand);

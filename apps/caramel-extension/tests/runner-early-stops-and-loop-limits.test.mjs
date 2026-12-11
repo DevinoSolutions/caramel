@@ -149,6 +149,9 @@ describe('startApplyingCoupons — it stops early, and says why', () => {
         expect(finalModalCalls[0][2]).toBe(
             "No codes for this store just yet — we're working on it.",
         )
+        // ...and points at the website's add-a-code form for this store
+        // (jsdom's host, localhost, names no store, so the general page).
+        expect(finalModalCalls[0][5]).toBe('coupons')
     })
 
     it('treats a list that is not a list the same way as an empty one', async () => {

@@ -4,6 +4,7 @@ import {
     caramelOwnHost,
     currentBrowser,
 } from './caramel-base.js'
+import { CARAMEL_ADD_CODE_LABEL } from './add-code-link.js'
 import { CARAMEL_ENV } from './caramel-env.js'
 import { caramelCurrencySymbol } from './dom-utils.js'
 import { hideTestingModal } from './UI-helpers.js'
@@ -159,6 +160,7 @@ async function _caramelMountFinalModal(
     message,
     isSignIn = false,
     couponList = [],
+    addCodePath = '',
 ) {
     // Login state drives the manual-list teaser cap below — same gate as the
     // popup's coupon list. Signed-out ⇒ 6-code teaser + sign-in nudge.
@@ -311,6 +313,12 @@ ${
         ? `<a id="caramel-manual-feedback" class="caramel-manual-feedback" href="${esc(CARAMEL_ENV.baseUrl)}/support" target="_blank" rel="noopener noreferrer">Report a problem</a>`
         : ''
 
+    // No codes at all for this store: point the shopper at the website's
+    // add-a-code form (path from add-code-link.js).
+    const addCodeHtml = addCodePath
+        ? `<a id="caramel-add-code" class="caramel-manual-feedback" href="${esc(CARAMEL_ENV.baseUrl)}/${esc(addCodePath)}" target="_blank" rel="noopener noreferrer">${CARAMEL_ADD_CODE_LABEL}</a>`
+        : ''
+
     // Success states group the outcome into ONE panel so the amount reads as
     // the headline and the code sits under it as a ticket. `.caramel-final-code`
     // keeps the code as its FIRST <span> — the label is a sibling, never a span
@@ -356,6 +364,7 @@ ${savedMoney ? '' : `<p class="caramel-final-hint">Discount visible in your cart
 ${manualBlock}
 ${manualGateHtml}
 ${feedbackHtml}
+${addCodeHtml}
 ${winBlock}
 ${showPrimary ? `<button id="caramel-final-ok-btn">${primaryLabel}</button>` : ''}
 `

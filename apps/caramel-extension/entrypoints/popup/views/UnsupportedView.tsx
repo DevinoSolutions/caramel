@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
 import {
+    CARAMEL_ADD_CODE_LABEL,
+    caramelAddCodePath,
+} from '../../../add-code-link.js'
+import {
     caramelDomainIsSupported,
     caramelUrl,
     signOutAndRevoke,
@@ -82,6 +86,17 @@ export function UnsupportedView({
 
             <h3>{heading}</h3>
             <p>{body}</p>
+
+            {!noSite && (
+                <a
+                    className="add-code-link"
+                    href={caramelUrl(caramelAddCodePath(domain))}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    {CARAMEL_ADD_CODE_LABEL}
+                </a>
+            )}
 
             <AllSitesBanner api={api} />
 

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+    CARAMEL_ADD_CODE_LABEL,
+    caramelAddCodePath,
+} from '../../../add-code-link.js'
+import {
     caramelSendMessage,
     currentBrowser,
     log,
@@ -9,6 +13,7 @@ import { fetchCouponsPage } from '../../../coupon-fetch.js'
 import {
     COUPON_PAGE_EMPTY_LIMIT,
     GUEST_COUPON_LIMIT,
+    caramelUrl,
     couponIdentity,
     signOutAndRevoke,
 } from '../../../popup-core.js'
@@ -557,11 +562,23 @@ export function CouponsView({
                 )}
 
                 {main.length === 0 ? (
-                    <p>
-                        {visibleRows.length === 0
-                            ? 'No coupons available for this store right now.'
-                            : 'No other codes to show right now.'}
-                    </p>
+                    <>
+                        <p>
+                            {visibleRows.length === 0
+                                ? 'No coupons available for this store right now.'
+                                : 'No other codes to show right now.'}
+                        </p>
+                        {visibleRows.length === 0 && (
+                            <a
+                                className="add-code-link"
+                                href={caramelUrl(caramelAddCodePath(domain))}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {CARAMEL_ADD_CODE_LABEL}
+                            </a>
+                        )}
+                    </>
                 ) : (
                     main.map(coupon => renderCard(coupon, 'hide'))
                 )}
