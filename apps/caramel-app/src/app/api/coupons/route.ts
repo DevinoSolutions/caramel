@@ -8,6 +8,7 @@ import {
     parseCapabilityProof,
     requiredCapabilityFor,
 } from '@/lib/extensionCapabilityGates'
+import { isNotAMerchantSite } from '@/lib/notAMerchantSites'
 import { isExtensionOrigin } from '@/lib/rateLimit'
 import { resolveStoreDomain } from '@/lib/storeDomain'
 import { NextResponse } from 'next/server'
@@ -49,6 +50,21 @@ export const GET = withRoute(
                 )
             }
             baseSite = base
+        }
+
+        // A checkout host (shop.app, stripe.com) is not the store being paid:
+        // its codes belong to random other merchants (notAMerchantSites.ts).
+        if (baseSite && isNotAMerchantSite(baseSite)) {
+            return NextResponse.json(
+                { coupons: [], page, limit, total: 0, hasMore: false },
+                {
+                    headers: {
+                        'Cache-Control':
+                            'public, s-maxage=60, stale-while-revalidate=60',
+                        'X-Caramel-Not-A-Merchant': baseSite,
+                    },
+                },
+            )
         }
 
         // Capability-gated store (extensionCapabilityGates.ts): the answer
