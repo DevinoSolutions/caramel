@@ -128,6 +128,8 @@ export const NOT_EXPOSED: Readonly<Record<string, string>> = {
     'POST /api/ingest/site-suggestions/ack': 'Pipeline queue ack (server key).',
     'POST /api/ingest/site-suggestions/notify':
         'Pipeline notification (server key).',
+    'POST /api/ingest/source-listing':
+        'Pipeline source-listing push (server key).',
     'GET /api/ingest/store-demand': 'Pipeline demand read (server key).',
     'GET /api/ingest/shopper-outcomes':
         'Pipeline daily-email read (server key).',

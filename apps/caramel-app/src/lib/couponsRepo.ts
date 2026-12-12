@@ -48,6 +48,7 @@ import {
     PROVEN_COUPON_STATUSES,
     REFUSED_MIN_FAIL_WEIGHT,
     RESTRICTED_COUPON_STATUSES,
+    SOURCE_DROPPED_MIN_DAYS,
     VISIBLE_COUPON_STATUSES,
 } from '@/lib/coupons'
 import {
@@ -196,11 +197,38 @@ const failingSignalIdsSql = (minFailWeight: number) => Prisma.sql`(id IN (
  * ones no store refused, before freshness of proof (T-13810). The proven and
  * restricted keys come first because they are disjoint: together they name
  * the tier, so the refused key can never move a code out of its own.
+ *
+ * Before the refused key, an unverified code every coupon site stopped listing
+ * (sourceDroppedSql) goes after the unverified codes a site still lists. It
+ * only ever matches unverified rows, so it too stays inside its tier: a code
+ * no site lists any more is a much worse bet than one a site still lists.
  */
 const proofTierSql = () => {
     const proven = Prisma.join([...PROVEN_COUPON_STATUSES])
-    return Prisma.sql`(status IN (${proven})) DESC, (status IN (${Prisma.join([...RESTRICTED_COUPON_STATUSES])})) DESC, ${refusedInTierSql()} ASC, CASE WHEN status IN (${proven}) THEN updated_at END DESC NULLS LAST`
+    return Prisma.sql`(status IN (${proven})) DESC, (status IN (${Prisma.join([...RESTRICTED_COUPON_STATUSES])})) DESC, ${sourceDroppedSql()} ASC, ${refusedInTierSql()} ASC, CASE WHEN status IN (${proven}) THEN updated_at END DESC NULLS LAST`
 }
+
+/**
+ * An UNVERIFIED code (neither proven nor restricted) that every coupon site
+ * stopped listing at least SOURCE_DROPPED_MIN_DAYS ago (coupons.source_dropped_at,
+ * set by the pipeline through POST /api/ingest/source-listing). NULL (still
+ * listed, or never reported) never matches. Proven and restricted codes are
+ * never "dropped": a verdict outranks a source's listing.
+ */
+const sourceDroppedSql = () =>
+    Prisma.sql`(status NOT IN (${Prisma.join([...PROVEN_COUPON_STATUSES])}) AND status NOT IN (${Prisma.join([...RESTRICTED_COUPON_STATUSES])}) AND source_dropped_at IS NOT NULL AND source_dropped_at < (NOW() AT TIME ZONE 'UTC') - (${SOURCE_DROPPED_MIN_DAYS}::int * INTERVAL '1 day'))`
+
+/**
+ * The extension's store listing (listCoupons with a site) leaves out a code
+ * that is BOTH dropped at every source (sourceDroppedSql) AND refused by a
+ * shopper's try at the store (refusedInTierSql). Neither half alone filters:
+ * a refusal can come from anyone (an anonymous report weighs the same as a
+ * forged one, couponSignals.ts), but the drop date is the pipeline's own scrape
+ * record, so the most a forged refusal can remove is a code no site lists any
+ * more. The store page (listStoreCoupons) never filters; it only orders.
+ */
+const deadAtSourceSql = () =>
+    Prisma.sql`NOT (${sourceDroppedSql()} AND ${refusedInTierSql()})`
 
 /**
  * The order of ONE store's codes: recently-failing codes sink below the rest
@@ -322,6 +350,9 @@ export async function listCoupons(
         // Lowercasing the bound value is the one-line guard that keeps a
         // mixed-case caller from matching nothing.
         conditions.push(onStoreSql(baseSite.toLowerCase()))
+        // The extension tries this list in order: a code every coupon site
+        // dropped AND a shopper's try refused is only a wasted try.
+        conditions.push(deadAtSourceSql())
     }
 
     if (search) {
