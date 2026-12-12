@@ -9,6 +9,7 @@ import {
     PROVEN_COUPON_STATUSES,
     REFUSED_MIN_FAIL_WEIGHT,
     RESTRICTED_COUPON_STATUSES,
+    SOURCE_DROPPED_MIN_DAYS,
 } from '@/lib/coupons'
 import { listCoupons, listStoreCoupons } from '@/lib/couponsRepo'
 import { formatFailedAgo } from '@/lib/relativeTime'
@@ -290,6 +291,9 @@ describe('formatFailedAgo', () => {
     })
 })
 
+// The sourceDroppedSql() fragment as it renders (couponsRepo.ts), for RegExp use.
+const DROPPED = String.raw`\(status NOT IN \(\?\) AND status NOT IN \(\?(,\s*\?)*\) AND source_dropped_at IS NOT NULL AND source_dropped_at < \(NOW\(\) AT TIME ZONE 'UTC'\) - \(\?::int \* INTERVAL '1 day'\)\)`
+
 let capturedQueries: { sql: string; values: unknown[] }[] = []
 
 vi.mock('@/lib/prisma', () => ({
@@ -338,7 +342,9 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         expect(order).not.toContain('last_worked_at')
         // false (not failing) sorts first; proof, then the ranking order, break ties.
         expect(order).toMatch(
-            /\)\) ASC, \(status IN \(\?\)\) DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, CASE WHEN status IN \(\?\) THEN updated_at END DESC NULLS LAST, rating DESC, created_at DESC, id DESC\s+LIMIT/,
+            new RegExp(
+                String.raw`\)\) ASC, \(status IN \(\?\)\) DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, ${DROPPED} ASC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, CASE WHEN status IN \(\?\) THEN updated_at END DESC NULLS LAST, rating DESC, created_at DESC, id DESC\s+LIMIT`,
+            ),
         )
         // The thresholds are the coupons.ts constants, bound as parameters.
         expect(values).toContain(FAILING_MIN_FAIL_WEIGHT)
@@ -372,7 +378,9 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         const order = orderBy(sql)
         // After both failing sinks, before the rating order.
         expect(order).toMatch(
-            /\)\) ASC, \(status IN \(\?\)\) DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, CASE WHEN status IN \(\?\) THEN updated_at END DESC NULLS LAST, rating DESC, created_at DESC, id DESC\s+LIMIT/,
+            new RegExp(
+                String.raw`\)\) ASC, \(status IN \(\?\)\) DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, ${DROPPED} ASC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, CASE WHEN status IN \(\?\) THEN updated_at END DESC NULLS LAST, rating DESC, created_at DESC, id DESC\s+LIMIT`,
+            ),
         )
         // Among proven codes, the most recently proven lead (updated_at is
         // the pipeline row's own timestamp, moved by each verdict).
@@ -392,10 +400,13 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
 
         const { sql, values } = listQuery()
         const order = orderBy(sql)
-        // proven DESC, restricted DESC (together: the tier), then refused ASC,
-        // then freshness of proof: the refused key sits strictly inside a tier.
+        // proven DESC, restricted DESC (together: the tier), then dropped at
+        // every source ASC (unverified rows only), then refused ASC, then
+        // freshness of proof: both keys sit strictly inside a tier.
         expect(order).toMatch(
-            /\(status IN \(\?\)\) DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, \(id IN \(\s*SELECT s\.coupon_id\s+FROM coupon_signals s\s+WHERE s\.fail_weight >= \?/,
+            new RegExp(
+                String.raw`\(status IN \(\?\)\) DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, ${DROPPED} ASC, \(id IN \(\s*SELECT s\.coupon_id\s+FROM coupon_signals s\s+WHERE s\.fail_weight >= \?`,
+            ),
         )
         // Its threshold is coupons.ts's, bound after the sink and collapse ones.
         expect(REFUSED_MIN_FAIL_WEIGHT).toBe(1)
@@ -426,18 +437,49 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         )
     })
 
-    it('never filters: coupon_signals appears in ORDER BY only, not in WHERE, and the count is untouched', async () => {
+    it('the store page never filters: coupon_signals appears in ORDER BY only, and the count is untouched', async () => {
         await listStoreCoupons('example.com', 20)
-        await listCoupons({ baseSite: 'example.com', limit: 20, skip: 0 })
 
         for (const q of capturedQueries) {
             expect(beforeOrderBy(q.sql)).not.toContain('coupon_signals')
+            expect(beforeOrderBy(q.sql)).not.toContain('source_dropped_at')
         }
         const counts = capturedQueries.filter(q => !q.sql.includes('LIMIT'))
         expect(counts.length).toBeGreaterThan(0)
         for (const q of counts) {
             expect(q.sql).not.toContain('coupon_signals')
         }
+    })
+
+    it('the extension store listing leaves out ONLY a code both dropped at every source AND refused, in the list and its count alike', async () => {
+        await listCoupons({ baseSite: 'example.com', limit: 20, skip: 0 })
+
+        expect(capturedQueries).toHaveLength(2)
+        for (const q of capturedQueries) {
+            const where = beforeOrderBy(q.sql)
+            // One filter, and it is the conjunction: neither half alone removes a code.
+            expect(where.match(/FROM coupon_signals s/g)).toHaveLength(1)
+            expect(where).toMatch(
+                new RegExp(
+                    String.raw`NOT \(${DROPPED} AND \(id IN \(\s*SELECT s\.coupon_id\s+FROM coupon_signals s\s+WHERE s\.fail_weight >= \?`,
+                ),
+            )
+            expect(q.values).toContain(SOURCE_DROPPED_MIN_DAYS)
+            expect(q.values).toContain(REFUSED_MIN_FAIL_WEIGHT)
+        }
+    })
+
+    it('a listing WITHOUT a site (browse/search) filters nothing on sources or signals', async () => {
+        await listCoupons({ limit: 10, skip: 0 })
+
+        for (const q of capturedQueries) {
+            expect(q.sql).not.toContain('source_dropped_at')
+            expect(q.sql).not.toContain('coupon_signals')
+        }
+    })
+
+    it('a code must be dropped for a month before it counts as dropped', () => {
+        expect(SOURCE_DROPPED_MIN_DAYS).toBe(30)
     })
 })
 
