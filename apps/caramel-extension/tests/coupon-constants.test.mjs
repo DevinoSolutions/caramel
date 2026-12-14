@@ -6,16 +6,25 @@ import { initCouponConstants } from '../coupon-constants.generated.js'
 // coupon-constants.generated.test.ts's job, app-side).
 
 describe('coupon-constants.generated.js -> window.CaramelCoupons', () => {
-    it('sets the 4 expected keys with the real vocabulary counts (9 statuses, 7 visible, 4 restricted)', () => {
+    it('sets the 4 expected keys with the real vocabulary counts (15 statuses, 13 visible, 4 restricted)', () => {
         initCouponConstants()
 
-        expect(window.CaramelCoupons.STATUSES).toHaveLength(9)
-        expect(window.CaramelCoupons.VISIBLE_STATUSES).toHaveLength(7)
+        expect(window.CaramelCoupons.STATUSES).toHaveLength(15)
+        expect(window.CaramelCoupons.VISIBLE_STATUSES).toHaveLength(13)
         expect(window.CaramelCoupons.RESTRICTED_STATUSES).toHaveLength(4)
-        expect(Object.keys(window.CaramelCoupons.STATUS_META)).toHaveLength(9)
+        expect(Object.keys(window.CaramelCoupons.STATUS_META)).toHaveLength(15)
         expect(window.CaramelCoupons.STATUS_META.valid).toEqual({
             label: '✓ Verified',
             tier: 'green',
+        })
+        // The inconclusive pipeline statuses (2026-12-14) read as Unverified,
+        // the same grey badge and tier the popup ranks pending codes by.
+        expect(window.CaramelCoupons.STATUS_META.unknown).toEqual(
+            window.CaramelCoupons.STATUS_META.pending,
+        )
+        expect(window.CaramelCoupons.STATUS_META.failed).toEqual({
+            label: 'Unverified',
+            tier: 'grey',
         })
     })
 })
