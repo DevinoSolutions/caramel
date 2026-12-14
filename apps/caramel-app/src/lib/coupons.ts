@@ -77,6 +77,66 @@ const STATUS_TABLE = [
         visible: true,
         restricted: false,
     },
+    // The verification pipeline's INCONCLUSIVE outcomes (owner decision
+    // 2026-12-14, seo-aeo/caramel-flow): the code was tried and the run proved
+    // nothing either way, so to a shopper it is exactly as unproven as a
+    // `pending` one. Before this they were missing from the table, so every
+    // listing hid them (~32k codes on prod, 2026-12-14: udemy.com showed 2 of
+    // 118, macys.com 17 of 132). They render the same grey "Unverified" badge,
+    // rank with pending/retry below proven and restricted codes, and are never
+    // counted as verified (PROVEN_COUPON_STATUSES stays 'valid' only). The
+    // producer spells them in caramel-coupons verification/db/
+    // status_vocabulary.py; tests/unit/coupon-status-pipeline-contract.test.ts
+    // pins that whole vocabulary so a new pipeline status cannot vanish again.
+    {
+        // A verifier holds the code this minute (transient claim state).
+        status: 'running',
+        label: 'Unverified',
+        tier: 'grey',
+        visible: true,
+        restricted: false,
+    },
+    {
+        // The store answered, but not in a way the verifier could read.
+        status: 'unknown',
+        label: 'Unverified',
+        tier: 'grey',
+        visible: true,
+        restricted: false,
+    },
+    {
+        // Our own verification run failed (errors/timeouts), not the code.
+        status: 'failed',
+        label: 'Unverified',
+        tier: 'grey',
+        visible: true,
+        restricted: false,
+    },
+    {
+        // The store needs a signed-in account before it takes a code.
+        status: 'auth_required',
+        label: 'Unverified',
+        tier: 'grey',
+        visible: true,
+        restricted: false,
+    },
+    {
+        // The store needs a saved session the verifier did not have.
+        status: 'session_required',
+        label: 'Unverified',
+        tier: 'grey',
+        visible: true,
+        restricted: false,
+    },
+    {
+        // The verifier's seeded cart was below the code's minimum spend, so
+        // the code was neither accepted nor refused on its own terms.
+        status: 'minimum_order_not_met',
+        label: 'Unverified',
+        tier: 'grey',
+        visible: true,
+        restricted: false,
+    },
     {
         status: 'invalid',
         label: 'Not valid',
@@ -94,20 +154,20 @@ const STATUS_TABLE = [
     },
 ] as const
 
-/** The 4 presentation tiers a status can render as. Tier->color (Tailwind classes app-side, hex popup-side) stays local to each platform — genuinely platform-specific and, being only 4 values, cannot drift on the 9-status axis the way the status vocabulary itself did. */
+/** The 4 presentation tiers a status can render as. Tier->color (Tailwind classes app-side, hex popup-side) stays local to each platform — genuinely platform-specific and, being only 4 values, cannot drift on the status axis the way the status vocabulary itself did. */
 export type CouponStatusTier = (typeof STATUS_TABLE)[number]['tier']
 
 export type CouponStatus = (typeof STATUS_TABLE)[number]['status']
 
-/** All 9 statuses, table order. */
+/** All 15 statuses (the pipeline's whole storable vocabulary), table order. */
 export const COUPON_STATUSES: readonly CouponStatus[] = STATUS_TABLE.map(
     s => s.status,
 )
 
 /**
- * The 7 statuses a listing should ever surface: verified, restriction-
- * tagged, AND not-yet-verified coupons. Excludes 'invalid'/'expired' so
- * known-dead codes are never shown. Drives every coupons-DB read query's
+ * The 13 statuses a listing should ever surface: verified, restriction-
+ * tagged, not-yet-verified AND inconclusively-verified coupons. Excludes
+ * 'invalid'/'expired' so known-dead codes are never shown. Drives every coupons-DB read query's
  * WHERE clause via couponsDb.ts's visibleCouponsWhere().
  */
 export const VISIBLE_COUPON_STATUSES: readonly CouponStatus[] =
@@ -190,7 +250,7 @@ export function discountBadgeText(
 // catalog push from the pipeline stays authoritative for it.
 //
 // Scope of the upgrade, deliberately narrow:
-//   * grey (pending/retry) or no status → Verified (the contradiction users
+//   * grey (pending/retry/the inconclusive ones) or no status → Verified (the contradiction users
 //     saw: a green "worked 0h ago" line next to an "Unverified" badge).
 //   * amber (restriction-tagged) stays amber — a restricted code that worked
 //     for one cart can still fail on yours, and the amber label is the useful

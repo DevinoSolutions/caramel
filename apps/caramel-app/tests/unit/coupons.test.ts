@@ -17,8 +17,11 @@ import { describe, expect, it } from 'vitest'
 // characterization of pre-existing behavior, not a fresh design pinned
 // after the fact.
 
-describe('COUPON_STATUSES — all 9, table order', () => {
-    it('matches the CouponStatus union pre-F-006 (types/coupon.ts)', () => {
+// 2026-12-14: the 6 inconclusive pipeline statuses joined the table (owner
+// decision, shown as "Unverified"); coupon-status-pipeline-contract.test.ts
+// pins the full producer vocabulary they come from.
+describe('COUPON_STATUSES — all 15, table order', () => {
+    it('matches the CouponStatus union pre-F-006 (types/coupon.ts) plus the inconclusive pipeline statuses', () => {
         expect(COUPON_STATUSES).toEqual([
             'valid',
             'valid_with_warning',
@@ -27,14 +30,20 @@ describe('COUPON_STATUSES — all 9, table order', () => {
             'seller_specific',
             'pending',
             'retry',
+            'running',
+            'unknown',
+            'failed',
+            'auth_required',
+            'session_required',
+            'minimum_order_not_met',
             'invalid',
             'expired',
         ])
     })
 })
 
-describe('VISIBLE_COUPON_STATUSES — exact 7, order matches every pre-fix SQL literal', () => {
-    it('matches the verbatim IN (...) list from coupons/route.ts, sites/top-sites, sites/search-supported, coupons/stores (x2), and the marketing store page', () => {
+describe('VISIBLE_COUPON_STATUSES — exact 13, the pre-fix SQL literal order plus the inconclusive statuses', () => {
+    it('extends the verbatim IN (...) list from coupons/route.ts, sites/top-sites, sites/search-supported, coupons/stores (x2), and the marketing store page', () => {
         expect(VISIBLE_COUPON_STATUSES).toEqual([
             'valid',
             'valid_with_warning',
@@ -43,6 +52,12 @@ describe('VISIBLE_COUPON_STATUSES — exact 7, order matches every pre-fix SQL l
             'seller_specific',
             'pending',
             'retry',
+            'running',
+            'unknown',
+            'failed',
+            'auth_required',
+            'session_required',
+            'minimum_order_not_met',
         ])
     })
 
@@ -66,7 +81,7 @@ describe('RESTRICTED_COUPON_STATUSES — exact 4, matches the extension pre-fix 
     })
 })
 
-describe('isVisibleStatus / isRestrictedStatus — predicate truth-table (all 9 statuses)', () => {
+describe('isVisibleStatus / isRestrictedStatus — predicate truth-table (all 15 statuses)', () => {
     const table: Array<{
         status: string
         visible: boolean
@@ -79,6 +94,12 @@ describe('isVisibleStatus / isRestrictedStatus — predicate truth-table (all 9 
         { status: 'seller_specific', visible: true, restricted: true },
         { status: 'pending', visible: true, restricted: false },
         { status: 'retry', visible: true, restricted: false },
+        { status: 'running', visible: true, restricted: false },
+        { status: 'unknown', visible: true, restricted: false },
+        { status: 'failed', visible: true, restricted: false },
+        { status: 'auth_required', visible: true, restricted: false },
+        { status: 'session_required', visible: true, restricted: false },
+        { status: 'minimum_order_not_met', visible: true, restricted: false },
         { status: 'invalid', visible: false, restricted: false },
         { status: 'expired', visible: false, restricted: false },
     ]
@@ -116,6 +137,14 @@ describe('STATUS_META — label + tier, verbatim from coupon-card.tsx STATUS_BAD
             // live verification, and with the pipeline paused (2026-08-10)
             // rows wore it for days. See coupons.ts.
             retry: { label: 'Unverified', tier: 'grey' },
+            // The inconclusive pipeline outcomes (2026-12-14): unproven to a
+            // shopper, so the same badge as pending.
+            running: { label: 'Unverified', tier: 'grey' },
+            unknown: { label: 'Unverified', tier: 'grey' },
+            failed: { label: 'Unverified', tier: 'grey' },
+            auth_required: { label: 'Unverified', tier: 'grey' },
+            session_required: { label: 'Unverified', tier: 'grey' },
+            minimum_order_not_met: { label: 'Unverified', tier: 'grey' },
             invalid: { label: 'Not valid', tier: 'red' },
             expired: { label: 'Expired', tier: 'red' },
         })
