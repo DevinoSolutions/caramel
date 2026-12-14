@@ -3,6 +3,7 @@ import ExtensionSessionRelay from '@/components/ExtensionSessionRelay'
 import GrowthPromptHost from '@/components/growth/GrowthPromptHost'
 import SupportDialog from '@/components/support/SupportDialog'
 import Layout from '@/layouts/Layout/Layout'
+import GaSignUpEvent from '@/lib/analytics/GaSignUpEvent'
 import PostHogClientProvider from '@/lib/analytics/PostHogClientProvider'
 import { ThemeContext } from '@/lib/contexts'
 import * as gtag from '@/lib/gtag'
@@ -23,6 +24,14 @@ import { Toaster } from 'sonner'
 
 export default function Providers({ children }: { children: ReactNode }) {
     const pathname = usePathname()
+    // GA only on the production host (see GA_ALLOWED_HOSTS). The hostname is
+    // browser-only knowledge, so this starts false (no GA in the server HTML)
+    // and flips in an effect right after hydration, where the scripts mount
+    // with the same strategies as before.
+    const [gaHost, setGaHost] = useState(false)
+    useEffect(() => {
+        setGaHost(gtag.isGaHost(window.location.hostname))
+    }, [])
     // The stored theme is client-only knowledge, so this starts at the SERVER's
     // answer (light) and adopts the real one in an effect. Reading the
     // pre-hydration script's <html> class during the first client render instead
@@ -52,6 +61,8 @@ export default function Providers({ children }: { children: ReactNode }) {
             '/verify',
             '/forgot-password',
             '/reset-password',
+            // MCP OAuth consent: (auth) shell, no site Header/Footer.
+            '/oauth/consent',
         ],
         [],
     )
@@ -137,7 +148,7 @@ export default function Providers({ children }: { children: ReactNode }) {
                 JS on slow connections. The inline init below still runs
                 right after hydration, so window.gtag exists for pageView()
                 and every command queues in dataLayer until gtag.js loads. */}
-                    {gtag.GA_TRACKING_ID && (
+                    {gtag.GA_TRACKING_ID && gaHost && (
                         <>
                             <Script
                                 strategy="lazyOnload"
@@ -151,6 +162,8 @@ export default function Providers({ children }: { children: ReactNode }) {
           gtag('config', '${gtag.GA_TRACKING_ID}');
         `}
                             </Script>
+                            {/* GA4 sign_up, once per new account (gaSignUp.ts). */}
+                            <GaSignUpEvent />
                         </>
                     )}
                 </PostHogClientProvider>

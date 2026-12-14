@@ -5,10 +5,12 @@ import {
     AGENT_SETUP_PATH,
     API,
     APP_NAME,
+    MCP_URL,
     PROMPT_MD_URL,
     RESOURCES,
 } from '@/lib/agentSetup/agentSetup.config'
 import { BASE_URL } from '@/lib/env.client'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import InlineCode from './InlineCode'
@@ -23,6 +25,8 @@ const origin = BASE_URL.replace(/\/+$/, '')
 const title = `Set up ${APP_NAME} for your AI coding agent`
 const description = `Paste one sentence into Claude Code, Codex, Cursor, OpenCode or GitHub Copilot and it installs the ${APP_NAME} coupon skill and verifies the public coupon API — no API key needed.`
 
+const card = ogCardMeta('agent-setup')
+
 export const metadata: Metadata = {
     title,
     description,
@@ -33,8 +37,16 @@ export const metadata: Metadata = {
         title,
         description,
         siteName: APP_NAME,
-        images: ['/caramel_banner.png'],
+        images: card.openGraph,
     },
+    twitter: {
+        card: 'summary_large_image',
+        site: '@CaramelOfficial',
+        title,
+        description,
+        images: card.twitter,
+    },
+    other: card.other,
 }
 
 export default function AgentSetupPage() {
@@ -121,9 +133,16 @@ export default function AgentSetupPage() {
                             (store lookup).
                         </li>
                         <li>
-                            Nothing that needs a key. There is no {APP_NAME} MCP
-                            server or SDK; the browser extension itself is yours
-                            to install from{' '}
+                            Optional, for your {APP_NAME} account (saved stores,
+                            savings, settings): the {APP_NAME} MCP server at{' '}
+                            <code className="break-words">
+                                <UrlBreakableText text={MCP_URL} />
+                            </code>
+                            , which signs in with your {APP_NAME} account.
+                        </li>
+                        <li>
+                            Nothing that needs a key. The browser extension
+                            itself is yours to install from{' '}
                             <Link
                                 href="/apps"
                                 className="text-caramel underline hover:no-underline"

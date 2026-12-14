@@ -4,6 +4,7 @@ import PopularStores from '@/components/coupons/popular-stores'
 import StoreFavoriteStar from '@/components/coupons/store-favorite-star'
 import StoreIntentPilotNote from '@/components/coupons/store-intent-pilot-note'
 import StoreNeighbours from '@/components/coupons/store-neighbours'
+import SuggestionForm from '@/components/supported-site/suggestion-form'
 import { attachSignals } from '@/lib/couponSignals'
 import {
     type StoreCouponFacts,
@@ -13,6 +14,11 @@ import {
 } from '@/lib/couponsRepo'
 import { BASE_URL } from '@/lib/env.client'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
+import {
+    COUPONS_OG_CARD_ID,
+    ogCardMeta,
+    storeOgCardMeta,
+} from '@/lib/og/ogCards'
 import { buildStoreFaq } from '@/lib/seo/storeFaq'
 import { evaluateStorePageIndexability } from '@/lib/seo/storeIndexability'
 import {
@@ -64,6 +70,7 @@ const NO_FACTS: StoreCouponFacts = {
     percentOffCodes: 0,
     bestPercentOff: null,
     fixedAmountCodes: 0,
+    provenCodes: 0,
     lastUpdated: null,
 }
 
@@ -117,14 +124,16 @@ export async function generateMetadata({
     const storeParam = typeof store === 'string' ? safeDecode(store) : ''
     const base = getBaseDomain(storeParam)
     // ONE indexability policy, shared with the sitemap (app/sitemap.ts via
-    // src/lib/seo/sitemapStores.ts): a slug naming no registrable store, or a
-    // store with zero visible coupons, is `noindex, follow`, and the sitemap
-    // omits exactly those pages. fetchStoreCoupons short-circuits (no catalog
+    // src/lib/seo/sitemapStores.ts): a slug naming no registrable store, a
+    // store with zero visible coupons, or a store below the thin-page bar
+    // (storeIndexability.ts), is `noindex, follow`, and the sitemap omits
+    // exactly those pages. fetchStoreCoupons short-circuits (no catalog
     // read) when `base` is empty, and cache() shares the read with the body.
     const { total, facts } = await fetchStoreCoupons(storeParam)
     const verdict = evaluateStorePageIndexability({
         base,
         visibleCouponCount: total,
+        provenCouponCount: facts.provenCodes,
     })
     // `follow` stays on in every noindex case: the links off the page (popular
     // stores, header, footer) are still worth crawling.
@@ -145,16 +154,28 @@ export async function generateMetadata({
          * Caught by e2e/seo-a11y.spec.ts, which asks for /coupons/…-zz.example —
          * a slug the PSL correctly refuses, since `.example` is reserved and
          * cannot be registered. */
+        // No store to name on a card: it takes the coupons section's, not the
+        // home card it would inherit from the root layout.
+        const sectionCard = ogCardMeta(COUPONS_OG_CARD_ID)
         return {
             title: 'Coupons | Caramel',
             description: 'Find coupons and promo codes on Caramel.',
             robots,
+            openGraph: {
+                type: 'website',
+                title: 'Coupons | Caramel',
+                description: 'Find coupons and promo codes on Caramel.',
+                siteName: 'Caramel',
+                images: sectionCard.openGraph,
+            },
+            twitter: {
+                card: 'summary_large_image',
+                site: '@CaramelOfficial',
+                images: sectionCard.twitter,
+            },
+            other: sectionCard.other,
         }
     }
-    // Declaring `openGraph` below REPLACES the root layout's object wholesale
-    // rather than merging into it, so the inherited og:image has to be restated
-    // here or these pages share links with no preview image at all.
-    const banner = `${baseUrl}/caramel_banner.png`
     // Canonical always points at the NORMALIZED base-domain URL: this route
     // serves the same content for /coupons/www.nike.com, /coupons/shop.nike.com
     // and /coupons/nike.com, so every variant must canonicalize to ONE URL or
@@ -163,7 +184,7 @@ export async function generateMetadata({
     const canonical = `${baseUrl}/coupons/${encodeURIComponent(base)}`
     // Stores with zero visible coupons stay reachable (the prose section
     // renders an honest empty state) but are noindexed (verdict.reason ===
-    // 'no-coupons'): thousands of thin "no codes right now" pages in the
+    // 'no-coupons' | 'thin'): thousands of thin "no codes right now" pages in the
     // index are soft-404 bloat. `total` is the same cached catalog read as the
     // indexability verdict above.
     // Title and description: see storeMetadata.ts for the Search Console
@@ -177,7 +198,10 @@ export async function generateMetadata({
     const metadataInput = { base, total, facts, uk, now: new Date() }
     const title = buildStoreTitle(metadataInput)
     const description = buildStoreDescription(metadataInput)
-    const name = storeDisplayName(base)
+    // The link-preview card says what this page lists (store, live count,
+    // best percent off), from the same catalog read. Declaring `openGraph`
+    // REPLACES the root layout's object wholesale, so the image is stated here.
+    const card = storeOgCardMeta({ base, total, facts, uk })
 
     return {
         title,
@@ -191,22 +215,16 @@ export async function generateMetadata({
             description,
             locale: uk ? 'en_GB' : 'en_US',
             siteName: 'Caramel',
-            images: [
-                {
-                    url: banner,
-                    width: 1200,
-                    height: 630,
-                    alt: `${name} ${uk ? 'discount' : 'coupon'} codes on Caramel`,
-                },
-            ],
+            images: card.openGraph,
         },
         twitter: {
             card: 'summary_large_image',
             site: '@CaramelOfficial',
             title,
             description,
-            images: [banner],
+            images: card.twitter,
         },
+        other: card.other,
     }
 }
 
@@ -236,6 +254,7 @@ export default async function StoreCouponsPage({
     // The form is a nicety on a page that is otherwise fine: a failed probe
     // degrades LOUDLY (Sentry) to "no form", it must never 500 the store page
     // (same stance as attachSignals).
+    let knownStoreProbeFailed = false
     const knownStore =
         hasSupplierRow ||
         (resolvedBase
@@ -243,9 +262,17 @@ export default async function StoreCouponsPage({
                   Sentry.captureException(error, {
                       tags: { area: 'storePage.isKnownStore' },
                   })
+                  knownStoreProbeFailed = true
                   return false
               })
             : false)
+    // A real domain Caramel does not cover (no supplier coupon, no store
+    // config): the page used to end at "No coupons found" with no way forward
+    // (support ticket 81148a07, 2026-11-24, tryquinn.com). Offer the same
+    // "request support" form /supported-stores shows. Not on a failed probe:
+    // a DB hiccup must not invite shoppers to request a store we already cover.
+    const unknownStore =
+        Boolean(resolvedBase) && !knownStore && !knownStoreProbeFailed
     // The body speaks the same vocabulary as the title (see generateMetadata):
     // Google rewrites titles from the h1, and "discount code" must appear in
     // the visible page for a UK store to be relevant to the search.
@@ -346,6 +373,13 @@ export default async function StoreCouponsPage({
                 initialTotal={total}
                 disableInitialFetch
                 pageSize={STORE_PAGE_SIZE}
+                // Only a known store renders the add-code form below, so only
+                // then can the zero-codes empty state point at it.
+                addCode={
+                    knownStore
+                        ? { storeName: name, href: '#add-code' }
+                        : undefined
+                }
                 // The cards' "Xh ago" lines run on the server's clock (CARAMEL-18).
                 renderedAt={new Date().getTime()}
                 // `base` — not the raw slug — because that is the normalized
@@ -381,7 +415,21 @@ export default async function StoreCouponsPage({
             />
             {/* Client-only (renders nothing until the session is known), so the
                 server HTML crawlers and the AEO prose below see is unchanged. */}
-            {knownStore && <AddCodeForm store={base} />}
+            {/* The #add-code anchor lives on this server-rendered wrapper so the
+                empty state's link works before hydration and on direct loads. */}
+            {knownStore && (
+                <div id="add-code" className="scroll-mt-24">
+                    <AddCodeForm store={base} />
+                </div>
+            )}
+            {unknownStore && (
+                <section
+                    aria-label={`Request support for ${base}`}
+                    className="mx-auto max-w-4xl pb-8"
+                >
+                    <SuggestionForm initialValue={`https://${base}`} />
+                </section>
+            )}
             {/* AEO citable prose — server-rendered visible copy (AI engines
                 extract visible HTML, not JSON-LD). The count is the same
                 server-side `total` the list uses; the mechanics paragraph is

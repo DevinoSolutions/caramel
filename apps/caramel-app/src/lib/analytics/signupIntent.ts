@@ -31,6 +31,7 @@
 //
 // Isomorphic on purpose (cookie string in, cookie string out): the browser
 // writer and the server reader share one name, one lifetime and one parser.
+import * as Sentry from '@sentry/nextjs'
 import { readCookieValues } from './cookieHeader'
 import { isSignupMethod, type SignupMethod } from './signupVocabulary'
 
@@ -80,13 +81,39 @@ export function parseSignupIntent(
 }
 
 /**
+ * A fresh v4 UUID. `crypto.randomUUID` is missing in older browsers (Safari
+ * before 15.4) and on plain-http origins other than localhost, where calling
+ * it throws; `crypto.getRandomValues` is available in both.
+ */
+function newIntentId(): string {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    bytes[6] = (bytes[6]! & 0x0f) | 0x40
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80
+    const hex = Array.from(bytes, byte =>
+        byte.toString(16).padStart(2, '0'),
+    ).join('')
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+/**
  * Browser only: record that the visitor just chose to sign up with `method`,
- * under a fresh intent id. A cookie write that fails (storage disabled) only
- * costs the explicit start: the server then records an implicit one at
- * creation, so nothing is lost.
+ * under a fresh intent id. Never throws: it runs in the sign-up button's click
+ * handler BEFORE the sign-in starts, so a throw here would stop the sign-up
+ * itself. A failure is reported to Sentry and only costs the explicit start:
+ * the server then records an implicit one at creation, so nothing is lost.
  */
 export function markSignupIntent(method: SignupMethod): void {
     if (typeof document === 'undefined') return
-    const secure = window.location.protocol === 'https:' ? '; Secure' : ''
-    document.cookie = `${serializeSignupIntentCookie({ method, id: crypto.randomUUID() })}${secure}`
+    try {
+        const secure = window.location.protocol === 'https:' ? '; Secure' : ''
+        document.cookie = `${serializeSignupIntentCookie({ method, id: newIntentId() })}${secure}`
+    } catch (error) {
+        console.error('[signup] recording the sign-up intent failed', error)
+        Sentry.captureException(error, {
+            level: 'warning',
+            tags: { operation: 'signup_intent', step: 'mark' },
+            extra: { method },
+        })
+    }
 }

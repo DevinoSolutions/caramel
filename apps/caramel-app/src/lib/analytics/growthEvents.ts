@@ -31,6 +31,7 @@ export type InstallCtaPlacement =
     | 'honey_extension'
     | 'home_features'
     | 'coupons_section'
+    | 'coupons_inline'
     | 'profile_checklist'
     | 'profile_favorites'
 

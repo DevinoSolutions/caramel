@@ -1,7 +1,7 @@
 import SupportForm from '@/components/support/support-form'
 import { auth } from '@/lib/auth/auth'
 import { DISCORD_INVITE_URL } from '@/lib/brandLinks'
-import { BASE_URL } from '@/lib/env.client'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { FaDiscord } from 'react-icons/fa'
@@ -10,8 +10,7 @@ const title = 'Support — Caramel'
 const description =
     'Need help with Caramel? Report a problem, request a feature, or ask a question — our team reads every message.'
 const canonicalUrl = 'https://grabcaramel.com/support'
-const base = BASE_URL
-const banner = `${base}/caramel_banner.png`
+const card = ogCardMeta('support')
 
 export const metadata: Metadata = {
     title,
@@ -25,21 +24,16 @@ export const metadata: Metadata = {
         title,
         description,
         locale: 'en_US',
-        images: [
-            {
-                url: banner,
-                width: 1200,
-                height: 630,
-            },
-        ],
+        images: card.openGraph,
     },
     twitter: {
         card: 'summary_large_image',
         site: '@CaramelOfficial',
         title,
         description,
-        images: [banner],
+        images: card.twitter,
     },
+    other: card.other,
 }
 
 // PUBLIC — a user must be able to report a login problem WITHOUT signing in.

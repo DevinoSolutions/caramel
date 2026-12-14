@@ -1,4 +1,3 @@
-import { BASE_URL } from '@/lib/env.client'
 import {
     DOCS_PAGE_COPY,
     DOCS_PATH,
@@ -6,6 +5,7 @@ import {
     isExternalDocsLink,
     type DocsLink,
 } from '@/lib/marketing/docsContent'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
@@ -18,7 +18,7 @@ import Link from 'next/link'
 // src/lib/marketing/docsContent.ts, which the Markdown twin renders too.
 
 const canonicalUrl = `https://grabcaramel.com${DOCS_PATH}`
-const banner = `${BASE_URL.replace(/\/+$/, '')}/caramel_banner.png`
+const card = ogCardMeta('docs')
 
 export const metadata: Metadata = {
     title: DOCS_PAGE_COPY.title,
@@ -31,15 +31,16 @@ export const metadata: Metadata = {
         description: DOCS_PAGE_COPY.description,
         siteName: 'Caramel',
         locale: 'en_US',
-        images: [{ url: banner, width: 1200, height: 630 }],
+        images: card.openGraph,
     },
     twitter: {
         card: 'summary_large_image',
         site: '@CaramelOfficial',
         title: DOCS_PAGE_COPY.title,
         description: DOCS_PAGE_COPY.description,
-        images: [banner],
+        images: card.twitter,
     },
+    other: card.other,
 }
 
 const linkClassName = 'font-semibold text-caramel underline hover:no-underline'

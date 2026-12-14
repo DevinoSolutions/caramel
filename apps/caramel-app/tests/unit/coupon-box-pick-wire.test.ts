@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The coupon-box pick on the wire: the REAL chat() client with only fetch
 // faked, so this pins what actually leaves the server — the configured model,
-// temperature 0, the JSON response format, and the X-ORF-Strict header that
-// pins the exact model on a relay (coupon-box-pick.test.ts fakes chat() and
-// cannot see the request itself).
+// temperature 0, the JSON response format, and no X-ORF-Strict header, so the
+// proxy can hedge to the pinned model's other hosts (coupon-box-pick.test.ts
+// fakes chat() and cannot see the request itself).
 const { envMock } = vi.hoisted(() => ({
     envMock: {
         OPENROUTER_API_KEY: 'test-openrouter-key',
@@ -12,6 +12,7 @@ const { envMock } = vi.hoisted(() => ({
         OPENROUTER_MODEL: 'anthropic/claude-haiku-4.5',
         COUPON_BOX_LLM_ENABLED: true,
         COUPON_BOX_PICK_MODEL: 'test/box-model',
+        COUPON_BOX_PICK_SECOND_MODEL: undefined as string | undefined,
     },
 }))
 vi.mock('@/lib/env', () => ({ env: envMock }))
@@ -27,6 +28,7 @@ vi.stubGlobal('fetch', fetchMock)
 import { pickCouponBox } from '@/lib/couponBoxPick'
 
 beforeEach(() => {
+    envMock.COUPON_BOX_PICK_SECOND_MODEL = undefined
     fetchMock.mockReset()
     fetchMock.mockResolvedValue(
         new Response(
@@ -46,7 +48,7 @@ beforeEach(() => {
 })
 
 describe('coupon-box pick request', () => {
-    it('sends X-ORF-Strict: 1 with the configured model, temperature 0, low reasoning effort and a JSON response format', async () => {
+    it('sends the configured model with no X-ORF-Strict, temperature 0, low reasoning effort and a JSON response format', async () => {
         const result = await pickCouponBox({
             domain: 'wire-test.example',
             outline: '- form:\n  - [7] textbox "Promo code"',
@@ -57,7 +59,7 @@ describe('coupon-box pick request', () => {
         const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
         expect(url).toBe('https://openrouter.ai/api/v1/chat/completions')
         const headers = init.headers as Record<string, string>
-        expect(headers['X-ORF-Strict']).toBe('1')
+        expect(headers['X-ORF-Strict']).toBeUndefined()
         expect(headers['Authorization']).toBe('Bearer test-openrouter-key')
         const body = JSON.parse(init.body as string)
         expect(body).toMatchObject({
@@ -72,4 +74,31 @@ describe('coupon-box pick request', () => {
             'Store: wire-test.example\n\n- form:\n  - [7] textbox "Promo code"',
         )
     })
+
+    // T-19233: a free second model lets the Devino proxy answer a slow free
+    // pin for free instead of paying. The header goes out only when a model is
+    // configured and it is not the pin (the proxy ignores same_model).
+    it.each([
+        [
+            'set',
+            'cohere/command-a-plus-05-2026',
+            'cohere/command-a-plus-05-2026',
+        ],
+        ['unset', undefined, undefined],
+        ['the pin itself', 'test/box-model', undefined],
+    ])(
+        'X-ORF-Free-Second-Model when the second model is %s',
+        async (label, second, expected) => {
+            envMock.COUPON_BOX_PICK_SECOND_MODEL = second
+            // A store of its own per case: the pick caches by (store, outline).
+            await pickCouponBox({
+                domain: `second-model-${label.replace(/\W+/g, '-')}.example`,
+                outline: '- form:\n  - [7] textbox "Promo code"',
+            })
+            const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+            const headers = init.headers as Record<string, string>
+            expect(headers['X-ORF-Free-Second-Model']).toBe(expected)
+            expect(headers['X-ORF-Strict']).toBeUndefined()
+        },
+    )
 })

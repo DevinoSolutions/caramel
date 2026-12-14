@@ -150,7 +150,7 @@ model id ends up pinned.
 
 ### Routing through the Devino proxy
 
-`OPENROUTER_API_URL` (default `https://openrouter.ai/api/v1`) sets the base
+`OPENROUTER_API_URL` (default `https://proxyai.devino.ca/v1`; an openrouter.ai URL is refused at boot, T-19010) sets the base
 the classifier POSTs `<base>/chat/completions` to. To move production off
 OpenRouter, set three env vars together on the deploy:
 `OPENROUTER_API_URL=https://proxyai.devino.ca/v1`, `OPENROUTER_API_KEY` = a
@@ -205,3 +205,13 @@ the coupon input, its apply button, or the toggle that reveals the box.
   is unset.
 
 Results are in `SCOREBOARD.md` § Coupon-box pick.
+
+## MCP tool choice eval
+
+`mcpToolChoice.eval.ts` gives a model the real MCP server instructions and every
+registered tool's id, title and description (`src/lib/mcp/server.ts`,
+`src/lib/mcp/tools/registry.ts`, imported, never copied) and asks which tool it
+would call first for 30 user requests, one per tool family. A case passes when
+the answer is one of the ids the case accepts; the gate is a match rate of at
+least 0.85. No tool runs and no database is touched. CI: the "MCP tool choice
+eval" job in `ai-evals.yml`, path-filtered to `src/lib/mcp/**` and `evals/**`.

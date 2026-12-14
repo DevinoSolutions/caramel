@@ -331,6 +331,18 @@ export const FAILING_WINDOW_DAYS = 30
 /** FAILING_WINDOW_DAYS in milliseconds. */
 export const FAILING_WINDOW_MS = FAILING_WINDOW_DAYS * 24 * 60 * 60 * 1000
 
+/**
+ * How long every coupon site must have stopped listing an UNVERIFIED code
+ * (coupons.source_dropped_at) before it counts as dropped at the source
+ * (couponsRepo.ts sourceDroppedSql). A dropped code orders after the codes a
+ * site still lists, inside the unverified tier; the extension's store listing
+ * leaves it out only when shoppers also refused it (REFUSED_MIN_FAIL_WEIGHT).
+ * Neither half alone hides a code: the drop date is the pipeline's own scrape
+ * record, which no shopper report can forge, and a refusal alone stays a
+ * reorder. A site listing the code again clears the date, and it is back.
+ */
+export const SOURCE_DROPPED_MIN_DAYS = 30
+
 /** The coupon_signals fields isRecentlyFailing reads (attachSignals' output shape). */
 export type FailureSignal = {
     failWeight?: number | null

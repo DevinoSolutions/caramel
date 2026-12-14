@@ -1,5 +1,6 @@
 import { safeReturnPath } from '@/lib/auth/safeReturnPath'
-import { BASE_URL } from '@/lib/env.client'
+import { oauthAuthorizeContinuation } from '@/lib/mcp/authorizeContinuation'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
 import LoginPageClient from './LoginPageClient'
 
@@ -11,8 +12,7 @@ const title = 'Sign in to Caramel | Coupon Extension Login'
 const description =
     'Sign in to your Caramel account to sync saved coupons across browsers and manage the free, open-source coupon extension.'
 const canonicalUrl = 'https://grabcaramel.com/login'
-const base = BASE_URL
-const banner = `${base}/caramel_banner.png`
+const card = ogCardMeta('login')
 
 export const metadata: Metadata = {
     title,
@@ -30,21 +30,16 @@ export const metadata: Metadata = {
         title,
         description,
         locale: 'en_US',
-        images: [
-            {
-                url: banner,
-                width: 1200,
-                height: 630,
-            },
-        ],
+        images: card.openGraph,
     },
     twitter: {
         card: 'summary_large_image',
         site: '@CaramelOfficial',
         title,
         description,
-        images: [banner],
+        images: card.twitter,
     },
+    other: card.other,
 }
 
 /* Params read on the server, like /verify — see that page for the full note.
@@ -63,15 +58,23 @@ export default async function Login({
         error?: string | string[]
         provider?: string | string[]
         next?: string
+        // The rest is an OAuth authorize request the MCP OAuth server bounced
+        // here (src/lib/mcp/authorizeContinuation.ts).
+        [authorizeParam: string]: string | string[] | undefined
     }>
 }) {
-    const { verified, error, provider, next } = await searchParams
+    const allParams = await searchParams
+    const { verified, error, provider } = allParams
+    const next = typeof allParams.next === 'string' ? allParams.next : undefined
     // `?provider=apple|google` is the extension deep-link (Safari/Firefox open
     // the login page preset to a provider). Normalize to the two real values
     // and ignore anything else, so a junk param can never auto-launch.
     const raw = Array.isArray(provider) ? provider[0] : provider
     const autoProvider = raw === 'google' || raw === 'apple' ? raw : undefined
-    const returnPath = safeReturnPath(next)
+    // An AI app connecting to Caramel (MCP) sent a signed-out visitor here:
+    // after sign-in, resume its authorize request instead of the home page.
+    const returnPath =
+        oauthAuthorizeContinuation(allParams) ?? safeReturnPath(next)
     return (
         <LoginPageClient
             verified={verified}

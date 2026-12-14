@@ -31,6 +31,7 @@ describe('install_cta_click properties', () => {
     it.each([
         'home_features',
         'coupons_section',
+        'coupons_inline',
         'profile_checklist',
         'profile_favorites',
     ] as const)('%s reports store, placement and the page path', placement => {

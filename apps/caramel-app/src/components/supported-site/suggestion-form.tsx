@@ -16,7 +16,8 @@ export default function SuggestionForm({
     resetValue,
 }: {
     initialValue: string
-    resetValue: () => void
+    /** Clears the caller's search after a send; the store page has none. */
+    resetValue?: () => void
 }) {
     const [url, setUrl] = useState(initialValue)
     // Optional "tell me when it's supported" contact. Sent ONLY when filled in;
@@ -83,7 +84,7 @@ export default function SuggestionForm({
                 operation: 'site_suggestion_submit',
             })
         }
-        resetValue()
+        resetValue?.()
         setLoading(false)
     }
 

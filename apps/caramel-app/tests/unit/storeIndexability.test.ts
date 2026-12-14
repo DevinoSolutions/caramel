@@ -1,4 +1,8 @@
-import { evaluateStorePageIndexability } from '@/lib/seo/storeIndexability'
+import {
+    evaluateStorePageIndexability,
+    MIN_INDEXABLE_COUPONS,
+    MIN_INDEXABLE_PROVEN_COUPONS,
+} from '@/lib/seo/storeIndexability'
 import { resolveStoreDomain } from '@/lib/storeDomain'
 import { describe, expect, it } from 'vitest'
 
@@ -8,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 // (caramel-artifact/seo-2026-09-11/audit-findings.md §Sitemap), fed through
 // the real resolveStoreDomain so the test proves the whole slug→verdict path.
 
-describe('evaluateStorePageIndexability — a real store with ≥1 visible coupon is indexable', () => {
+describe('evaluateStorePageIndexability — a real store past the thin-page bar is indexable', () => {
     it.each([
         ['gap.com', 41],
         ['roborock.com', 16],
@@ -16,17 +20,66 @@ describe('evaluateStorePageIndexability — a real store with ≥1 visible coupo
         ['enasco.com', 3],
     ])('%s with %d coupons → indexable, reason null', (base, count) => {
         expect(
-            evaluateStorePageIndexability({ base, visibleCouponCount: count }),
+            evaluateStorePageIndexability({
+                base,
+                visibleCouponCount: count,
+                provenCouponCount: count,
+            }),
         ).toEqual({ indexable: true, reason: null })
     })
 
-    it('exactly ONE coupon is enough (a single live code is still a real answer)', () => {
+    it('pins the bar: 3 visible coupons, at least 1 verified', () => {
+        expect(MIN_INDEXABLE_COUPONS).toBe(3)
+        expect(MIN_INDEXABLE_PROVEN_COUPONS).toBe(1)
+    })
+})
+
+describe('evaluateStorePageIndexability — below the bar → thin (noindex, follow, not in the sitemap)', () => {
+    it.each([
+        // [visible, proven, why it is thin]
+        [1, 1, 'one code is not a page'],
+        [2, 2, 'two codes is not a page'],
+        [3, 0, 'three codes, none verified'],
+        [50, 0, 'fifty codes, none verified'],
+        [3, Number.NaN, 'an unmeasured proven count never counts as verified'],
+    ])(
+        'visible %s, proven %s (%s) → not indexable, reason thin',
+        (visible, proven) => {
+            expect(
+                evaluateStorePageIndexability({
+                    base: 'kickscrew.com',
+                    visibleCouponCount: visible,
+                    provenCouponCount: proven,
+                }),
+            ).toEqual({ indexable: false, reason: 'thin' })
+        },
+    )
+
+    it('exactly at the bar is indexable (3 visible, 1 verified)', () => {
         expect(
             evaluateStorePageIndexability({
                 base: 'kickscrew.com',
-                visibleCouponCount: 1,
+                visibleCouponCount: 3,
+                provenCouponCount: 1,
             }),
         ).toEqual({ indexable: true, reason: null })
+    })
+
+    it('no-coupons and not-a-store still win over thin', () => {
+        expect(
+            evaluateStorePageIndexability({
+                base: 'kickscrew.com',
+                visibleCouponCount: 0,
+                provenCouponCount: 0,
+            }).reason,
+        ).toBe('no-coupons')
+        expect(
+            evaluateStorePageIndexability({
+                base: '',
+                visibleCouponCount: 9,
+                provenCouponCount: 9,
+            }).reason,
+        ).toBe('not-a-store')
     })
 })
 
@@ -38,6 +91,7 @@ describe('evaluateStorePageIndexability — zero visible coupons → no-coupons'
                 evaluateStorePageIndexability({
                     base: 'example.com',
                     visibleCouponCount: count,
+                    provenCouponCount: count,
                 }),
             ).toEqual({ indexable: false, reason: 'no-coupons' })
         },
@@ -52,6 +106,7 @@ describe('evaluateStorePageIndexability — a slug that names no store → not-a
                 evaluateStorePageIndexability({
                     base,
                     visibleCouponCount: 50,
+                    provenCouponCount: 50,
                 }),
             ).toEqual({ indexable: false, reason: 'not-a-store' })
         },
@@ -74,6 +129,7 @@ describe('evaluateStorePageIndexability — a slug that names no store → not-a
                 evaluateStorePageIndexability({
                     base,
                     visibleCouponCount: 12,
+                    provenCouponCount: 12,
                 }),
             ).toEqual({ indexable: false, reason: 'not-a-store' })
         },
@@ -91,8 +147,11 @@ describe('evaluateStorePageIndexability — the canonical base is what gets judg
         const base = resolveStoreDomain(slug)
         expect(base).toBe(expected)
         expect(
-            evaluateStorePageIndexability({ base, visibleCouponCount: 2 })
-                .indexable,
+            evaluateStorePageIndexability({
+                base,
+                visibleCouponCount: 3,
+                provenCouponCount: 1,
+            }).indexable,
         ).toBe(true)
     })
 })

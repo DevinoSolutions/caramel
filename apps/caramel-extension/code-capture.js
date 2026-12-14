@@ -75,6 +75,7 @@ import {
     caramelCouponAnchors,
     caramelFormSubmitIsUnsafe,
     caramelIsForbiddenControl,
+    caramelStoreHost,
     pickBestMatch,
 } from './dom-utils.js'
 
@@ -317,7 +318,7 @@ async function _submitWithConsent(code) {
     const answer = () =>
         caramelSendMessage({
             action: 'submitShopperCode',
-            site: location.hostname,
+            site: caramelStoreHost(),
             code,
         })
     const first = await answer()
@@ -328,7 +329,7 @@ async function _submitWithConsent(code) {
         )
     _report('prompt_shown')
     const choice = await _askConsent({
-        site: location.hostname,
+        site: caramelStoreHost(),
         code,
     })
     const choiceStep = CONSENT_CHOICE_STEPS[choice]
@@ -350,7 +351,7 @@ const CONSENT_CHOICE_STEPS = {
 }
 
 function _sharedKeyFor(code) {
-    return `${location.hostname.toLowerCase()}|${code.toLowerCase()}`
+    return `${caramelStoreHost().toLowerCase()}|${code.toLowerCase()}`
 }
 
 function _alreadyShared(code) {

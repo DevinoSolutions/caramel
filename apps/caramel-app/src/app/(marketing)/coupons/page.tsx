@@ -3,8 +3,8 @@ import PopularStores from '@/components/coupons/popular-stores'
 import StoreLetterStrip from '@/components/coupons/store-letter-strip'
 import { attachSignals } from '@/lib/couponSignals'
 import { listCoupons } from '@/lib/couponsRepo'
-import { BASE_URL } from '@/lib/env.client'
 import { jsonLdString } from '@/lib/jsonLd'
+import { ogCardMeta } from '@/lib/og/ogCards'
 import { COUPONS_BODY } from '@/lib/seo/guidePageCopy'
 import type { Coupon } from '@/types/coupon'
 import type { Metadata } from 'next'
@@ -21,7 +21,7 @@ const title = 'Coupon Codes & Promo Codes for Top Stores | Caramel'
 const description =
     'Browse Caramel coupon codes and promo codes for 4,000+ online stores. The free Caramel extension finds and applies the best codes automatically at checkout.'
 const canonicalUrl = 'https://grabcaramel.com/coupons'
-const banner = `${BASE_URL}/caramel_banner.png`
+const card = ogCardMeta('coupons')
 
 export const metadata: Metadata = {
     title,
@@ -35,21 +35,16 @@ export const metadata: Metadata = {
         title,
         description,
         locale: 'en_US',
-        images: [
-            {
-                url: banner,
-                width: 1200,
-                height: 630,
-            },
-        ],
+        images: card.openGraph,
     },
     twitter: {
         card: 'summary_large_image',
         site: '@CaramelOfficial',
         title,
         description,
-        images: [banner],
+        images: card.twitter,
     },
+    other: card.other,
 }
 
 export default async function CouponsPage() {

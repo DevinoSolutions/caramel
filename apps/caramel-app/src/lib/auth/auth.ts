@@ -1,19 +1,40 @@
 import ResetPasswordTemplate from '@/emails/ResetPasswordTemplate'
-import VerificationRequestTemplate from '@/emails/VerificationRequestTemplate'
+import {
+    ACCOUNT_LINKING,
+    unverifiedAccountTakeBack,
+} from '@/lib/auth/accountLinking'
 import { createAppleSocialProviderConfig } from '@/lib/auth/appleClientSecret'
+import { dynamicRegistrationDefaultsToPublicClient } from '@/lib/auth/dcrPublicClient'
+import {
+    REFRESH_TOKEN_REUSE_INTERVAL_SECONDS,
+    oauthRefreshGuard,
+} from '@/lib/auth/oauthRefreshGuard'
 import { signupAuthHooks, signupDatabaseHooks } from '@/lib/auth/signupHook'
+import { sendVerificationEmail } from '@/lib/auth/verificationEmail'
 import { authSecret } from '@/lib/authSecret'
 import { CLIENT_IP_HEADERS } from '@/lib/clientIp'
 import { sendEmail } from '@/lib/email'
 import { env } from '@/lib/env'
 import { BASE_URL, clientEnv } from '@/lib/env.client'
+import { connectorApprovedAnalytics } from '@/lib/mcp/connectorApproved'
+import {
+    ACCESS_TOKEN_ISSUED_AT_MS_CLAIM,
+    ACCESS_TOKEN_TTL_SECONDS,
+    AUTHORIZATION_CODE_TTL_SECONDS,
+    MCP_RESOURCE,
+    MCP_SCOPES,
+    OIDC_SCOPES,
+    REFRESH_TOKEN_TTL_SECONDS,
+} from '@/lib/mcp/oauthConfig'
 import prisma from '@/lib/prisma'
+import { oauthProvider } from '@better-auth/oauth-provider'
 import { render } from '@react-email/render'
 import * as Sentry from '@sentry/nextjs'
 import bcrypt from 'bcryptjs'
 import { betterAuth } from 'better-auth'
 import { prismaAdapter } from 'better-auth/adapters/prisma'
-import { bearer } from 'better-auth/plugins'
+import { nextCookies } from 'better-auth/next-js'
+import { bearer, jwt } from 'better-auth/plugins'
 
 const saltRounds = env.BCRYPT_SALT_ROUNDS
 const appleIdTrustedOrigins = ['https://appleid.apple.com']
@@ -48,10 +69,11 @@ export const auth = betterAuth({
         // password was permanently locked out of their account with no
         // self-serve way back in and no support flow to hand them.
         //
-        // The send failure is handled exactly like the verification email
-        // above, and for the same reason: Better Auth swallows what this
-        // callback throws, so a broken mailer would otherwise look like a
-        // successful request to both the shopper and to us.
+        // The send failure is reported like the verification email's
+        // (verificationEmail.ts), and for the same reason: Better Auth
+        // swallows what this callback throws, so a broken mailer would
+        // otherwise look like a successful request to both the shopper and to
+        // us.
         sendResetPassword: async ({ user, url }) => {
             try {
                 const html = await render(ResetPasswordTemplate({ url }))
@@ -84,31 +106,9 @@ export const auth = betterAuth({
     emailVerification: {
         sendOnSignUp: true,
         autoSignInAfterVerification: true,
-        sendVerificationEmail: async ({ user, url }) => {
-            // Better Auth swallows errors thrown here (signup still returns
-            // 200), which during the 2026-08-08 prod cutover hid a completely
-            // broken verification-email path for hours. The send can stay
-            // non-blocking for the shopper, but the failure itself must be
-            // LOUD: report to Sentry with enough context to act on, then
-            // rethrow so any future Better Auth version that does surface it
-            // still sees the real error.
-            try {
-                const html = await render(VerificationRequestTemplate({ url }))
-                await sendEmail({
-                    to: user.email,
-                    subject: 'Verify your email for Caramel',
-                    html,
-                })
-            } catch (error) {
-                console.error('verification email send failed:', error)
-                Sentry.captureException(error, {
-                    tags: { surface: 'auth-verification-email' },
-                    extra: { userEmail: user.email },
-                })
-                await Sentry.flush(2000)
-                throw error
-            }
-        },
+        // Every send failure is reported to Sentry; a broken mailer is
+        // rethrown, a suppressed recipient is not (verificationEmail.ts).
+        sendVerificationEmail,
     },
     socialProviders: {
         google: {
@@ -182,7 +182,9 @@ export const auth = betterAuth({
         },
     },
     session: {
-        expiresIn: 60 * 60 * 24 * 7,
+        // Saved logins (Demofy renders, returning users) must not expire under the user:
+        // 30 days, renewed daily on use.
+        expiresIn: 60 * 60 * 24 * 30,
         updateAge: 60 * 60 * 24,
         cookieCache: {
             enabled: true,
@@ -220,7 +222,11 @@ export const auth = betterAuth({
     // account deletion (T-5065); oauthTokenCrypto.ts reads and writes the same
     // format for the extension/app mint. Rows written before this was enabled
     // stay readable (plain text is passed through).
-    account: { encryptOAuthTokens: true },
+    //
+    // Same email = same account, whatever the sign-in method (owner rule
+    // 2026-10-27): policy and the take-back of an unverified account in
+    // src/lib/auth/accountLinking.ts.
+    account: { encryptOAuthTokens: true, accountLinking: ACCOUNT_LINKING },
     // Every account created THROUGH better-auth (email sign-up, Google, Apple)
     // is recorded once: `users.acquisition` + the `signup_completed` event.
     // The extension's own OAuth mint creates users with raw Prisma (this hook
@@ -232,6 +238,101 @@ export const auth = betterAuth({
     // every other account creation gets its start from recordSignup. Never
     // throws, never alters the request (signupHook.ts handleSignupFlowStarting).
     hooks: signupAuthHooks,
-    databaseHooks: signupDatabaseHooks,
-    plugins: [bearer()],
+    databaseHooks: {
+        ...signupDatabaseHooks,
+        account: {
+            create: {
+                // A Google/Apple sign-in proving the address of an UNVERIFIED
+                // account takes it back first: every session revoked, the
+                // password cleared (accountLinking.ts).
+                before: unverifiedAccountTakeBack(event => {
+                    Sentry.captureMessage(
+                        'auth: unverified account taken back on link',
+                        {
+                            level: 'warning',
+                            tags: {
+                                area: 'auth',
+                                event: 'account-link-take-back',
+                            },
+                            extra: { ...event },
+                        },
+                    )
+                }),
+            },
+        },
+    },
+    // The jwt plugin's own `/token` route hands the browser a SESSION JWT
+    // signed with the same key as MCP access tokens. Nothing here uses it,
+    // and the OAuth provider docs require it off (OAuth Provider Mode).
+    disabledPaths: ['/token'],
+    plugins: [
+        bearer(),
+        /**
+         * OAuth 2.1 authorization server for the Caramel MCP server
+         * (src/app/api/mcp/route.ts). `jwt()` signs the access tokens and
+         * publishes the JWKS at /api/auth/jwks; `disableSettingJwtHeader`
+         * keeps session JWTs out of the browser (see disabledPaths above).
+         * PKCE (S256) is the plugin default and always enforced for public
+         * clients. Loopback redirect URIs with ephemeral ports (Claude Code)
+         * are accepted port-insensitively (RFC 8252) by the plugin itself.
+         */
+        jwt({ disableSettingJwtHeader: true }),
+        oauthProvider({
+            // Claude, ChatGPT and Claude Code register themselves (RFC 7591)
+            // without credentials: both flags are required for that.
+            allowDynamicClientRegistration: true,
+            allowUnauthenticatedClientRegistration: true,
+            // One protected resource: the MCP endpoint, which is the JWT
+            // `aud`. `allowedScopes` is spelled out: left unset the plugin
+            // seeds NULL, which a Prisma String[] column cannot store.
+            resources: [
+                {
+                    identifier: MCP_RESOURCE,
+                    allowedScopes: [...OIDC_SCOPES, ...MCP_SCOPES],
+                },
+            ],
+            // Claude Code and Cursor register an http://127.0.0.1 callback
+            // without `application_type`; 1.7 would validate it as `web`
+            // (https only) and refuse it. `infer` treats loopback and
+            // private-use callbacks as native.
+            clientRegistrationDefaultApplicationType: 'infer',
+            // One resource, no per-client resource policy. The 1.7 default
+            // (true) refuses every dynamically registered client at
+            // /oauth2/token with `invalid_target`.
+            enforcePerClientResources: false,
+            // The full allow-list; `offline_access` must stay or no client
+            // ever gets a refresh token.
+            scopes: [...OIDC_SCOPES, ...MCP_SCOPES],
+            loginPage: '/login',
+            consentPage: '/oauth/consent',
+            // Fleet auth window (src/lib/mcp/oauthConfig.ts). A 30-day
+            // stateless JWT is safe only because every MCP call re-checks
+            // the grant behind it (src/lib/mcp/principal.ts).
+            accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS,
+            refreshTokenExpiresIn: REFRESH_TOKEN_TTL_SECONDS,
+            // Many sessions share one token file: a refresh token rotated
+            // <=120 s ago and presented again gets the stored response back
+            // instead of a family wipe (see oauthRefreshGuard.ts).
+            refreshTokenReuseInterval: REFRESH_TOKEN_REUSE_INTERVAL_SECONDS,
+            codeExpiresIn: AUTHORIZATION_CODE_TTL_SECONDS,
+            // Millisecond issue time for the Disconnect watermark: `iat`
+            // alone cannot order a token against a Disconnect in the same
+            // second.
+            customAccessTokenClaims: () => ({
+                [ACCESS_TOKEN_ISSUED_AT_MS_CLAIM]: Date.now(),
+            }),
+        }),
+        // A registration that omits token_endpoint_auth_method stays a public
+        // PKCE client instead of being minted an unrequested secret.
+        dynamicRegistrationDefaultsToPublicClient(),
+        // A stale refresh token is refused alone (no family wipe) and agent
+        // refresh tokens are unbound from the web session.
+        oauthRefreshGuard(),
+        // `mcp_connector_approved`: one event per approved consent, captured
+        // after the response is sent (src/lib/mcp/connectorApproved.ts).
+        connectorApprovedAnalytics(),
+        // Must stay last: it copies Better Auth's Set-Cookie onto Next's cookie store, so a
+        // session refreshed inside a server action or route reaches the browser.
+        nextCookies(),
+    ],
 })

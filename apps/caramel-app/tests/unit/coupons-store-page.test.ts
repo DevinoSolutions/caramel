@@ -66,12 +66,13 @@ beforeEach(() => {
 
 /** The store page's count row: the total plus the FAQ facts folded into the
  *  same aggregate (couponsDb.ts StoreCouponAggregateRowSchema). */
-function storeAggregateRow(total: number) {
+function storeAggregateRow(total: number, proven: number = total) {
     return {
         total,
         percent_off_codes: total,
         best_percent_off: total > 0 ? 10 : null,
         fixed_amount_codes: 0,
+        proven_codes: proven,
         last_updated: total > 0 ? new Date('2026-09-24T12:00:00Z') : null,
     }
 }
@@ -379,14 +380,20 @@ describe('StoreCouponsPage — CouponListRow + TotalCountRow', () => {
 })
 
 describe('StoreCouponsPage — "Add a code" form is offered for known stores only', () => {
+    // The form sits inside a server-rendered `#add-code` wrapper (the empty
+    // state's link target), so finding it also proves the anchor is in the HTML.
     function pageHasAddCodeForm(
         mainEl: ReactElement<{ children: ReactElement[] }>,
     ) {
-        return mainEl.props.children.some(
-            c =>
-                typeof (c as ReactElement)?.type === 'function' &&
-                (c as ReactElement<{ store?: string }>).props?.store ===
-                    'example.com',
+        const wrapper = mainEl.props.children.find(
+            c => (c as ReactElement<{ id?: string }>)?.props?.id === 'add-code',
+        ) as
+            | ReactElement<{ children?: ReactElement<{ store?: string }> }>
+            | undefined
+        const form = wrapper?.props.children
+        return (
+            typeof form?.type === 'function' &&
+            form.props?.store === 'example.com'
         )
     }
 
@@ -500,6 +507,76 @@ describe('StoreCouponsPage — "Add a code" form is offered for known stores onl
     })
 })
 
+describe('StoreCouponsPage — an unknown store offers "request support" instead of a dead end', () => {
+    // Support ticket 81148a07 (2026-11-24): a shopper on /coupons/tryquinn.com
+    // saw "No coupons found" and no way forward, because the "Add a code" form
+    // is (rightly) hidden on a store Caramel does not cover.
+    function pageHasSuggestForm(
+        mainEl: ReactElement<{ children: ReactElement[] }>,
+    ) {
+        return mainEl.props.children.some(
+            c =>
+                (
+                    c as ReactElement<{
+                        children?: ReactElement<{ initialValue?: string }>
+                    }>
+                )?.props?.children?.props?.initialValue ===
+                'https://example.com',
+        )
+    }
+
+    function listOneShopperRow() {
+        mockRows(
+            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
+            [shopperRow],
+        )
+        mockRows(
+            sql => sql.includes('COUNT(*)::int AS total'),
+            [storeAggregateRow(1)],
+        )
+    }
+
+    it('an unknown store gets the request-support form, prefilled with its URL', async () => {
+        rules.unshift({ match: KNOWN_STORE_SQL, rows: [{ known: false }] })
+        listOneShopperRow()
+
+        const mainEl = (await StoreCouponsPage({
+            params: { store: 'example.com' },
+        })) as ReactElement<{ children: ReactElement[] }>
+
+        expect(pageHasSuggestForm(mainEl)).toBe(true)
+    })
+
+    it('a known store gets the Add-a-code form and NOT the request form', async () => {
+        listOneShopperRow()
+
+        const mainEl = (await StoreCouponsPage({
+            params: { store: 'example.com' },
+        })) as ReactElement<{ children: ReactElement[] }>
+
+        expect(pageHasSuggestForm(mainEl)).toBe(false)
+    })
+
+    it('a failed known-store probe shows neither form: a DB hiccup must not ask shoppers to request a covered store', async () => {
+        rules.unshift({ match: KNOWN_STORE_SQL, rows: new Error('probe down') })
+        listOneShopperRow()
+
+        const mainEl = (await StoreCouponsPage({
+            params: { store: 'example.com' },
+        })) as ReactElement<{ children: ReactElement[] }>
+
+        expect(pageHasSuggestForm(mainEl)).toBe(false)
+    })
+
+    it('a slug that names no store gets no request form', async () => {
+        const mainEl = (await StoreCouponsPage({
+            params: { store: '!!!not-a-domain!!!' },
+        })) as ReactElement<{ children: ReactElement[] }>
+
+        expect(pageHasSuggestForm(mainEl)).toBe(false)
+    })
+})
+
 describe('StoreCouponsPage generateMetadata — canonical normalization + thin-page noindex', () => {
     // The title's month and "Active" depend on render time against the
     // fixture's last_updated (2026-09-24): pin the clock so they never drift.
@@ -529,8 +606,10 @@ describe('StoreCouponsPage generateMetadata — canonical normalization + thin-p
             `${BASE_URL}/coupons/example.com`,
         )
         expect(metadata.openGraph?.url).toBe(`${BASE_URL}/coupons/example.com`)
-        // A store WITH coupons is indexable — no robots override.
-        expect(metadata.robots).toBeUndefined()
+        // ONE coupon is below the thin-page bar (storeIndexability.ts: 3
+        // visible, 1 verified): noindex, follow. The canonical still points at
+        // the base domain so the signals consolidate.
+        expect(metadata.robots).toEqual({ index: false, follow: true })
         // Title/description lead with the brand name and carry the live code
         // count and best percent-off — singular for exactly one code. The
         // fixture's list was updated in September 2026, not this month, so
@@ -542,6 +621,29 @@ describe('StoreCouponsPage generateMetadata — canonical normalization + thin-p
             "1 Example promo code for example.com, up to 10% off. Copy it, or let Caramel's free extension try it at checkout.",
         )
         expect(metadata.openGraph?.title).toBe(metadata.title)
+        // The link-preview card is this store's own, drawn from the same
+        // count and best percent-off (tests/unit/og-cards.test.tsx).
+        expect(metadata.openGraph?.images).toEqual([
+            {
+                url: `${BASE_URL}/og/coupons/example.com.png?v=v2-1-10`,
+                width: 1200,
+                height: 630,
+                alt: 'Example promo codes. 1 code, up to 10% off',
+            },
+        ])
+    })
+
+    it('a slug naming no store shares the coupons section card, not the home card', async () => {
+        const metadata = await generateMetadata({
+            params: { store: 'co.uk' },
+        })
+
+        expect(metadata.robots).toEqual({ index: false, follow: true })
+        const images = [metadata.openGraph?.images].flat()
+        expect(images).toHaveLength(1)
+        expect(images[0]).toMatchObject({
+            url: expect.stringMatching(/\/og\/coupons\.png\?v=\w+$/),
+        })
     })
 
     it('speaks UK search vocabulary on a UK store page', async () => {
@@ -568,6 +670,41 @@ describe('StoreCouponsPage generateMetadata — canonical normalization + thin-p
         )
         expect(metadata.openGraph?.title).toBe(metadata.title)
     })
+
+    // The page half of the sitemap parity pinned in sitemap.test.ts: the same
+    // (visible, verified) matrix must produce the same verdict in both places,
+    // because both call evaluateStorePageIndexability.
+    it.each([
+        [0, 0, false],
+        [1, 1, false],
+        [2, 2, false],
+        [3, 0, false],
+        [3, 1, true],
+        [50, 0, false],
+        [50, 5, true],
+    ])(
+        '%s visible, %s verified: indexable is %s',
+        async (total, proven, indexable) => {
+            mockRows(
+                sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
+                total > 0 ? [supplierRow] : [],
+            )
+            mockRows(
+                sql => sql.includes('COUNT(*)::int AS total'),
+                [storeAggregateRow(total, proven)],
+            )
+
+            const metadata = await generateMetadata({
+                params: { store: 'example.com' },
+            })
+
+            if (indexable) {
+                expect(metadata.robots).toBeUndefined()
+            } else {
+                expect(metadata.robots).toEqual({ index: false, follow: true })
+            }
+        },
+    )
 
     it('noindexes (but still follows) a store page with zero visible coupons', async () => {
         mockRows(

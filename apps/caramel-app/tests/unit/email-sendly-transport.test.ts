@@ -1,4 +1,4 @@
-import { sendEmail } from '@/lib/email'
+import { EmailRecipientSuppressedError, sendEmail } from '@/lib/email'
 import { SendlyError } from 'sendly-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -298,5 +298,153 @@ describe('sendEmail over the real SDK - mixed recipient outcomes', () => {
         expect(error.message).toMatch(/recipient 2\/3: .*em_rej_9.*REJECTED/)
         // The SendlyError is the cause even though a receipt failure also exists.
         expect(error.cause).toBeInstanceOf(SendlyError)
+    })
+})
+
+/**
+ * Sendly's v1 refusal for a suppressed recipient, as its API answers it today:
+ * an RFC 9457 problem document, 400 `validation_error`, with the reason only in
+ * `detail` (EmailService "Send to contact … blocked: recipient is suppressed
+ * (HARD_BOUNCE)."; CARAMEL-52 in Sentry).
+ */
+const suppressedProblem = (reason = 'HARD_BOUNCE') =>
+    Response.json(
+        {
+            type: 'https://sendly.now/problems/validation_error',
+            title: 'Validation error',
+            status: 400,
+            code: 'validation_error',
+            detail: `Send to contact ct_1 blocked: recipient is suppressed (${reason}).`,
+            request_id: 'req_suppressed_1',
+        },
+        {
+            status: 400,
+            headers: { 'content-type': 'application/problem+json' },
+        },
+    )
+
+describe('sendEmail over the real SDK - suppressed recipient', () => {
+    it('throws EmailRecipientSuppressedError, still naming the status, detail and requestId', async () => {
+        fakeSendlyApiForUnitTests(() => suppressedProblem())
+
+        const caught = await sendEmail({
+            to: 'bounced@example.org',
+            subject: 's',
+            html: '<p>x</p>',
+        }).catch((error: unknown) => error)
+
+        expect(caught).toBeInstanceOf(EmailRecipientSuppressedError)
+        const error = caught as Error & { cause?: unknown }
+        expect(error.message).toMatch(/recipient is suppressed \(HARD_BOUNCE\)/)
+        expect(error.message).toMatch(/status=400/)
+        expect(error.message).toMatch(/requestId=req_suppressed_1/)
+        expect(error.cause).toBeInstanceOf(SendlyError)
+    })
+
+    it('accepts a dedicated RECIPIENT_SUPPRESSED code too', async () => {
+        fakeSendlyApiForUnitTests(() =>
+            apiError(
+                422,
+                'RECIPIENT_SUPPRESSED',
+                'one recipient is on the list',
+            ),
+        )
+
+        await expect(
+            sendEmail({ to: 'x@example.org', subject: 's', html: '<p>x</p>' }),
+        ).rejects.toBeInstanceOf(EmailRecipientSuppressedError)
+    })
+
+    it('also reads the multi-recipient wording ("recipient 1 of 2 is suppressed")', async () => {
+        fakeSendlyApiForUnitTests(() =>
+            apiError(
+                400,
+                'RECIPIENT_SUPPRESSED_LEGACY',
+                'Send blocked: recipient 1 of 2 is suppressed (COMPLAINT). Nothing was sent.',
+            ),
+        )
+
+        await expect(
+            sendEmail({ to: 'x@example.org', subject: 's', html: '<p>x</p>' }),
+        ).rejects.toBeInstanceOf(EmailRecipientSuppressedError)
+    })
+
+    it('a 5xx that mentions suppression is an outage, not a suppression', async () => {
+        fakeSendlyApiForUnitTests(() =>
+            apiError(
+                503,
+                'internal_error',
+                'Send blocked: could not determine whether recipient is suppressed',
+            ),
+        )
+
+        const caught = await sendEmail({
+            to: 'x@example.org',
+            subject: 's',
+            html: '<p>x</p>',
+        }).catch((error: unknown) => error)
+
+        expect(caught).toBeInstanceOf(Error)
+        expect(caught).not.toBeInstanceOf(EmailRecipientSuppressedError)
+    })
+
+    it('a 5xx is an outage even with the exact suppression wording', async () => {
+        fakeSendlyApiForUnitTests(() =>
+            apiError(
+                503,
+                'internal_error',
+                'Send to contact ct_1 blocked: recipient is suppressed (HARD_BOUNCE).',
+            ),
+        )
+
+        await expect(
+            sendEmail({ to: 'x@example.org', subject: 's', html: '<p>x</p>' }),
+        ).rejects.not.toBeInstanceOf(EmailRecipientSuppressedError)
+    })
+
+    it('a 400 that only mentions suppression in passing is not one', async () => {
+        fakeSendlyApiForUnitTests(() =>
+            apiError(
+                400,
+                'validation_error',
+                'subject is required (note: the recipient is suppressed check runs later)',
+            ),
+        )
+
+        await expect(
+            sendEmail({ to: 'x@example.org', subject: 's', html: '<p>x</p>' }),
+        ).rejects.not.toBeInstanceOf(EmailRecipientSuppressedError)
+    })
+
+    it('any other 400 is a plain failure, not a suppression', async () => {
+        fakeSendlyApiForUnitTests(() =>
+            apiError(400, 'validation_error', 'subject is required'),
+        )
+
+        const caught = await sendEmail({
+            to: 'x@example.org',
+            subject: 's',
+            html: '<p>x</p>',
+        }).catch((error: unknown) => error)
+
+        expect(caught).toBeInstanceOf(Error)
+        expect(caught).not.toBeInstanceOf(EmailRecipientSuppressedError)
+    })
+
+    it('a fan-out where one recipient is suppressed and another fails otherwise is a plain failure', async () => {
+        fakeSendlyApiForUnitTests(request =>
+            request.body.to === 'a@x.com'
+                ? suppressedProblem()
+                : apiError(503, 'internal_error', 'down'),
+        )
+
+        const caught = await sendEmail({
+            to: ['a@x.com', 'b@y.com'],
+            subject: 's',
+            html: '<p>x</p>',
+        }).catch((error: unknown) => error)
+
+        expect(caught).toBeInstanceOf(Error)
+        expect(caught).not.toBeInstanceOf(EmailRecipientSuppressedError)
     })
 })
