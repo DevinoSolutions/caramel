@@ -95,10 +95,11 @@ if (process.env.NODE_ENV === 'production' && dsn) {
         // its throws are not ours (CARAMEL-Z, lib/sentryInjectedScriptNoise.ts).
         // Matched on the frame that threw, so our own errors still report.
         denyUrls: INJECTED_SCRIPT_DENY_URLS,
-        // 2026-12-14, CARAMEL-51: troika-three-text's WebGL glyph path
-        // rejects with "ANGLE_instanced_arrays not supported" on a WebGL
-        // without that extension, then falls back to its JS generator. Exact
-        // message only (lib/sentryIgnoredBrowserErrors.ts).
+        // 2026-12-14, CARAMEL-51: webgl-sdf-generator's renderImageData throws
+        // "ANGLE_instanced_arrays not supported" after troika's JS fallback
+        // (likely a lost WebGL context). The 3D hero then does not render and
+        // the poster image stays. Ignoring it hides that failure rate, see the
+        // TODO in lib/sentryIgnoredBrowserErrors.ts. Exact message only.
         ignoreErrors: IGNORED_BROWSER_ERRORS,
         // Same restrictive baseline and transaction model as the server, see
         // sentry.common.config.ts. The page URL, Referer and fetch /
