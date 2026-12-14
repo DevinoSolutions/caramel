@@ -2,6 +2,7 @@ import { defersAnalytics, onFirstActivity } from '@/lib/afterPageLoad'
 import { browserSignalsTrackingOptOut } from '@/lib/analytics/trackingOptOut'
 import { SENTRY_RELEASE } from '@/lib/buildInfo'
 import { tagExtensionVersion } from '@/lib/sentryExtensionVersion'
+import { IGNORED_BROWSER_ERRORS } from '@/lib/sentryIgnoredBrowserErrors'
 import { INJECTED_SCRIPT_DENY_URLS } from '@/lib/sentryInjectedScriptNoise'
 import {
     SENTRY_DATA_COLLECTION,
@@ -94,6 +95,11 @@ if (process.env.NODE_ENV === 'production' && dsn) {
         // its throws are not ours (CARAMEL-Z, lib/sentryInjectedScriptNoise.ts).
         // Matched on the frame that threw, so our own errors still report.
         denyUrls: INJECTED_SCRIPT_DENY_URLS,
+        // 2026-12-14, CARAMEL-51: troika-three-text's WebGL glyph path
+        // rejects with "ANGLE_instanced_arrays not supported" on a WebGL
+        // without that extension, then falls back to its JS generator. Exact
+        // message only (lib/sentryIgnoredBrowserErrors.ts).
+        ignoreErrors: IGNORED_BROWSER_ERRORS,
         // Same restrictive baseline and transaction model as the server, see
         // sentry.common.config.ts. The page URL, Referer and fetch /
         // navigation breadcrumbs of the sign-in callback pages still carry
