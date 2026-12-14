@@ -308,7 +308,13 @@ module.exports = [
         // proven code, at most two unproven codes are tried behind it; the
         // rest stay in the copy list (coupon-fetch.js
         // caramelCapUnprovenBehindProof). Measured 118.74 kB (+0.15 kB).
-        limit: '118.9 KB',
+        // 2026-12-14, raised 118.9 -> 119.4 kB: the generated coupon
+        // constants carry the 6 inconclusive pipeline statuses (running,
+        // unknown, failed, auth_required, session_required,
+        // minimum_order_not_met) in STATUSES, VISIBLE_STATUSES and
+        // STATUS_META, so the popup badges them "Unverified" like pending
+        // (caramel#817). Data, not code. Measured 119.19 kB (+0.45 kB).
+        limit: '119.4 KB',
         brotli: false,
     },
     {
