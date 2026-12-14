@@ -47,7 +47,8 @@ the identical path.
     "coupons": [],
     "storeConfigs": [],
     "sources": [],
-    "force": false
+    "force": false,
+    "insertOnly": false
 }
 ```
 
@@ -58,6 +59,13 @@ the identical path.
   point.
 - `force` (default `false`) bypasses the tombstone safety gate (see
   [Apply semantics](#apply-semantics-applycatalogrows)).
+- `insertOnly` (optional, default `false`, coupons only) never writes a coupon
+  whose id is already stored, whatever its `updated_at`: the row is counted
+  `skippedExisting` and the upsert becomes `ON CONFLICT (id) DO NOTHING`. Send it
+  when offering rows that carry no verdict (the pipeline's listed but untested
+  codes): its scrape bumps `updated_at`, so a plain push let `pending` overwrite
+  a stored verdict (2026-12-14). Nothing stored changes, so it never tombstones.
+  Store configs and sources ignore it.
 - **Wire keys are `snake_case`** and map **1:1** to the SQL column names, so
   there is no silent rename layer between producer and `INSERT`.
 - **`updated_at` is the ordering key.** It is **required on every coupon** — a
@@ -195,7 +203,9 @@ A non-gated `200` returns:
         "skippedOlder": 0,
         "tombstoned": 0,
         "skippedReferral": 0,
-        "skippedIdMismatch": 0
+        "skippedIdMismatch": 0,
+        "skippedExisting": 0,
+        "skippedIdMismatchIds": []
     },
     "storeConfigs": {
         "upserted": 0,
@@ -220,7 +230,10 @@ row and the site labels it "New customers only".
 `skippedIdMismatch` counts rows whose id is already stored with a DIFFERENT
 coupon: another site, or another code (letter case ignored). Those rows are
 never written, so they neither update, expire nor tombstone the stored coupon;
-their ids (never codes) are logged as `[ingest/catalog] skippedIdMismatch=...`.
+their ids (never codes) are logged as `[ingest/catalog] skippedIdMismatch=...`
+and returned in full as `skippedIdMismatchIds`, so the producer can tell they
+were NOT delivered. `skippedExisting` counts the rows an `insertOnly` push found
+already stored (always `0` otherwise).
 The app's ids come from two id spaces (the 2026-08-08 bridge-sync seed from the
 dev coupons DB, and the prod pipeline DB that re-minted ids from 74351 on
 2026-08-10/11), so the id alone does not prove the row is the same coupon. Every
