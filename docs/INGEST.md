@@ -66,6 +66,21 @@ the identical path.
   codes): its scrape bumps `updated_at`, so a plain push let `pending` overwrite
   a stored verdict (2026-12-14). Nothing stored changes, so it never tombstones.
   Store configs and sources ignore it.
+- `reassignCollidingIds` (optional, default `false`, needs `insertOnly: true`,
+  else 422) re-keys a coupon whose id the catalog holds with a DIFFERENT coupon
+  (T-27546: the 2026-08 seed gave the catalog ids 1..103514, the pipeline
+  re-minted from 74351). Instead of `skippedIdMismatch`, the coupon is inserted
+  under a fresh id from `catalog_reassigned_coupon_id_seq` (1000000000000000 up,
+  below 2^53 and the shopper range; `src/lib/catalog/reassignedCouponIds.ts`),
+  counted `inserted` and `reassigned`. Not when the catalog already lists the
+  same site and code under another id (still `skippedIdMismatch`, no duplicate),
+  and never for a referral row (`skippedReferral`). The new row keeps the pushed
+  id in `coupons.supplier_id` (unique), and EVERY later push of that id, catalog
+  or source-listing, with or without the flag, is applied to the re-keyed row: a
+  resend is `skippedExisting`, a verdict updates it under the usual rules. The
+  producer keeps no id map. Every routed or re-keyed pair is returned as
+  `reassignedIds: [{ id, catalogId }]`. The stored row holding the pushed id is
+  never written.
 - **Wire keys are `snake_case`** and map **1:1** to the SQL column names, so
   there is no silent rename layer between producer and `INSERT`.
 - **`updated_at` is the ordering key.** It is **required on every coupon** — a
