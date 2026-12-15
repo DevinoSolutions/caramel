@@ -74,11 +74,13 @@ the identical path.
   below 2^53 and the shopper range; `src/lib/catalog/reassignedCouponIds.ts`),
   counted `inserted` and `reassigned`. Not when the catalog already lists the
   same site and code under another id (still `skippedIdMismatch`, no duplicate),
-  and never for a referral row (`skippedReferral`). A coupon already re-keyed by
-  an earlier push gets its catalog id back (`skippedExisting`). Every pair is
-  returned as `reassignedIds: [{ id, catalogId }]`; the producer records it and
-  pushes the coupon under `catalogId` from then on. The stored row holding the
-  pushed id is never written.
+  and never for a referral row (`skippedReferral`). The new row keeps the pushed
+  id in `coupons.supplier_id` (unique), and EVERY later push of that id, catalog
+  or source-listing, with or without the flag, is applied to the re-keyed row: a
+  resend is `skippedExisting`, a verdict updates it under the usual rules. The
+  producer keeps no id map. Every routed or re-keyed pair is returned as
+  `reassignedIds: [{ id, catalogId }]`. The stored row holding the pushed id is
+  never written.
 - **Wire keys are `snake_case`** and map **1:1** to the SQL column names, so
   there is no silent rename layer between producer and `INSERT`.
 - **`updated_at` is the ordering key.** It is **required on every coupon** — a
