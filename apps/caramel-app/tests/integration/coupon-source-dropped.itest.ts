@@ -128,6 +128,51 @@ afterAll(async () => {
     await prisma.$disconnect()
 })
 
+describe('a re-keyed coupon gets its own source listing (real pg, T-27546)', () => {
+    // The pushed id 988200020 holds a different coupon here; the pipeline's
+    // coupon lives under a re-keyed id with supplier_id = 988200020.
+    const HOLDER = '988200020'
+    const REKEYED = '1999999999000020'
+    const both = [HOLDER, REKEYED]
+    afterAll(async () => {
+        await prisma.coupon.deleteMany({ where: { id: { in: both } } })
+    })
+
+    it('updates the re-keyed row and leaves the coupon holding the pushed id alone', async () => {
+        await prisma.coupon.deleteMany({ where: { id: { in: both } } })
+        for (const [id, supplierId] of [
+            [HOLDER, null],
+            [REKEYED, HOLDER],
+        ] as const) {
+            await prisma.coupon.create({
+                data: {
+                    id,
+                    code: `REKEY${id}`,
+                    site: SITE,
+                    title: `Re-keyed fixture ${id}`,
+                    description: 'fixture',
+                    status: 'pending',
+                    supplierId,
+                },
+            })
+        }
+        const dropped = new Date('2026-11-01T00:00:00Z')
+
+        const result = await applySourceListing({
+            rows: [{ id: HOLDER, droppedSince: dropped.toISOString() }],
+        })
+
+        expect(result).toEqual({ received: 1, changed: 1 })
+        const rows = await prisma.coupon.findMany({
+            where: { id: { in: both } },
+            select: { id: true, sourceDroppedAt: true },
+        })
+        expect(
+            Object.fromEntries(rows.map(r => [r.id, r.sourceDroppedAt])),
+        ).toEqual({ [HOLDER]: null, [REKEYED]: dropped })
+    })
+})
+
 describe('codes every coupon site dropped (real pg)', () => {
     it('the ingest engine is update-only and idempotent', async () => {
         expect(await prisma.coupon.count({ where: { id: '988200999' } })).toBe(

@@ -159,6 +159,8 @@ describe('applyCatalogRows insertOnly - a listed-but-untested code never overwri
             skippedIdMismatch: 0,
             skippedExisting: 1,
             skippedIdMismatchIds: [],
+            reassigned: 0,
+            reassignedIds: [],
         })
         expect(couponWrites()).toHaveLength(0)
     })
@@ -216,6 +218,8 @@ describe('applyCatalogRows insertOnly - a listed-but-untested code never overwri
             skippedIdMismatch: 1,
             skippedExisting: 1,
             skippedIdMismatchIds: ['100056'],
+            reassigned: 0,
+            reassignedIds: [],
         })
         expect(writtenIdsAndStatuses().map(w => w.id)).toEqual(['317787'])
     })

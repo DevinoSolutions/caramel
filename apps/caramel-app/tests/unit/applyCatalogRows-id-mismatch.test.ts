@@ -168,6 +168,8 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
             skippedIdMismatch: 1,
             skippedExisting: 0,
             skippedIdMismatchIds: ['103346'],
+            reassigned: 0,
+            reassignedIds: [],
         })
         expect(captured).toHaveLength(0)
     })
@@ -213,6 +215,8 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
             skippedIdMismatch: 1,
             skippedExisting: 0,
             skippedIdMismatchIds: ['103346'],
+            reassigned: 0,
+            reassignedIds: [],
         })
         expect(captured).toHaveLength(0)
     })
@@ -304,6 +308,8 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
             skippedIdMismatch: 1,
             skippedExisting: 0,
             skippedIdMismatchIds: ['103346'],
+            reassigned: 0,
+            reassignedIds: [],
         })
         expect(writtenCoupons().map(w => w.id)).toEqual(['700', '701'])
     })
@@ -355,7 +361,11 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
         await push([coupon('900', 'example.com', 'X')])
 
         const calls = txMock.$queryRaw.mock.calls as unknown as Captured[][]
-        const select = calls[0]?.[0]
+        // The first read routes re-keyed ids (supplier_id, T-27546); the
+        // current-state snapshot follows it.
+        const select = calls
+            .map(call => call[0])
+            .find(arg => arg?.sql.includes('FROM coupons WHERE id IN'))
         expect(select?.sql).toMatch(
             /SELECT id, site, code, expired, status, updated_at, new_customers_only FROM coupons/,
         )

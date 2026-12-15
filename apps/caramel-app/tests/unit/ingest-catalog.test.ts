@@ -50,6 +50,8 @@ const NON_GATED = {
         skippedIdMismatch: 0,
         skippedExisting: 0,
         skippedIdMismatchIds: [],
+        reassigned: 0,
+        reassignedIds: [],
     },
     storeConfigs: { upserted: 0, skippedOlder: 0, skippedOlderStoreNames: [] },
     sources: { upserted: 0 },
@@ -137,6 +139,8 @@ describe('POST /api/ingest/catalog — auth (apiKey:ingest bearer)', () => {
                 inserted: 0,
                 skippedIdMismatch: 2,
                 skippedIdMismatchIds: ['103346', '87959'],
+                reassigned: 0,
+                reassignedIds: [],
             },
         }
         vi.mocked(applyCatalogRows).mockResolvedValue(applied)
@@ -214,6 +218,8 @@ describe('POST /api/ingest/catalog — body validation + gate mapping', () => {
                 skippedIdMismatch: 0,
                 skippedExisting: 0,
                 skippedIdMismatchIds: [],
+                reassigned: 0,
+                reassignedIds: [],
             },
             storeConfigs: {
                 upserted: 0,

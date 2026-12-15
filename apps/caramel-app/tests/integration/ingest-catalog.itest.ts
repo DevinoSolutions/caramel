@@ -1,5 +1,6 @@
 import { applyCatalogRows } from '@/lib/catalog/applyCatalogRows'
 import type { IngestCatalogPayload } from '@/lib/catalog/ingestSchemas'
+import { isReassignedCouponId } from '@/lib/catalog/reassignedCouponIds'
 import { VISIBLE_COUPON_STATUSES } from '@/lib/coupons'
 import { listStoreCoupons, listStoreSitemapEntries } from '@/lib/couponsRepo'
 import prisma from '@/lib/prisma'
@@ -220,6 +221,105 @@ describe('applyCatalogRows — insertOnly never touches a stored coupon (real pg
         expect(
             (await prisma.coupon.findUnique({ where: { id: fresh } }))?.status,
         ).toBe('pending')
+    })
+})
+
+describe('applyCatalogRows — reassignCollidingIds re-keys a colliding coupon (real pg, T-27546)', () => {
+    // A unique site so the re-keyed rows (ids from the real
+    // catalog_reassigned_coupon_id_seq, outside the 8000 test range) are
+    // found and removed after each test.
+    const SITE = 'reassign-itest.example'
+    afterEach(async () => {
+        await prisma.coupon.deleteMany({ where: { site: SITE } })
+    })
+
+    it('inserts the coupon under a sequence id, leaves the seed row untouched, and a second push inserts nothing', async () => {
+        const clash = '800000081'
+        await applyCatalogRows(
+            push([
+                coupon(clash, '2026-08-03T02:33:07.000Z', {
+                    site: 'vitabiotics.com',
+                    code: 'GPN10',
+                    status: 'pending',
+                }),
+            ]),
+        )
+        const seedBefore = await prisma.coupon.findUnique({
+            where: { id: clash },
+        })
+        const pushed = coupon(clash, '2026-12-14T20:29:21.000Z', {
+            site: SITE,
+            code: 'NEWYEAR',
+            status: 'pending',
+        })
+
+        const first = await applyCatalogRows({
+            ...push([pushed]),
+            insertOnly: true,
+            reassignCollidingIds: true,
+        })
+        expect(first.gated).toBe(false)
+        if (first.gated) return
+        expect(first.coupons.inserted).toBe(1)
+        expect(first.coupons.reassigned).toBe(1)
+        expect(first.coupons.skippedIdMismatch).toBe(0)
+        expect(first.coupons.reassignedIds).toHaveLength(1)
+        const catalogId = first.coupons.reassignedIds[0]?.catalogId ?? ''
+        expect(isReassignedCouponId(catalogId)).toBe(true)
+        const inserted = await prisma.coupon.findUnique({
+            where: { id: catalogId },
+        })
+        expect(inserted?.site).toBe(SITE)
+        expect(inserted?.code).toBe('NEWYEAR')
+        expect(inserted?.supplierId).toBe(clash)
+        expect(
+            await prisma.coupon.findUnique({ where: { id: clash } }),
+        ).toEqual(seedBefore)
+
+        const second = await applyCatalogRows({
+            ...push([pushed]),
+            insertOnly: true,
+            reassignCollidingIds: true,
+        })
+        if (second.gated) return
+        expect(second.coupons.inserted).toBe(0)
+        expect(second.coupons.skippedExisting).toBe(1)
+        expect(second.coupons.reassignedIds).toEqual([{ id: clash, catalogId }])
+        expect(await prisma.coupon.count({ where: { site: SITE } })).toBe(1)
+    })
+
+    it('leaves a coupon already listed under another id alone (no duplicate)', async () => {
+        const clash = '800000082'
+        const listed = '800000083'
+        await applyCatalogRows(
+            push([
+                coupon(clash, '2026-08-03T02:33:07.000Z', {
+                    site: 'vitabiotics.com',
+                    code: 'GPN20',
+                }),
+                coupon(listed, '2026-08-03T02:33:07.000Z', {
+                    site: SITE,
+                    code: 'spring',
+                }),
+            ]),
+        )
+
+        const r = await applyCatalogRows({
+            ...push([
+                coupon(clash, '2026-12-14T20:29:21.000Z', {
+                    site: SITE,
+                    code: 'SPRING',
+                    status: 'pending',
+                }),
+            ]),
+            insertOnly: true,
+            reassignCollidingIds: true,
+        })
+        if (r.gated) return
+        expect(r.coupons.inserted).toBe(0)
+        expect(r.coupons.skippedIdMismatchIds).toEqual([clash])
+        expect(r.coupons.reassignedIds).toEqual([])
+        expect(await prisma.coupon.count({ where: { site: SITE } })).toBe(1)
     })
 })
 
