@@ -169,7 +169,22 @@ export const IngestCatalogPayloadSchema = z
         // applyCatalogRows). Optional, so an older producer's payload parses
         // and applies exactly as before.
         insertOnly: z.boolean().optional(),
+        // Insert-only pushes only: a coupon whose id the catalog already holds
+        // with a DIFFERENT coupon is inserted under a fresh id from the reserved
+        // range (reassignedCouponIds.ts) instead of being skipped, unless the
+        // catalog already lists the same site and code. The response names
+        // every pushed id -> catalog id pair (`reassignedIds`). Optional, so an
+        // older producer gets exactly the old skippedIdMismatch answer.
+        reassignCollidingIds: z.boolean().optional(),
     })
+    .refine(
+        payload =>
+            payload.reassignCollidingIds !== true ||
+            payload.insertOnly === true,
+        {
+            error: 'reassignCollidingIds needs insertOnly: a push that may update stored coupons cannot also re-key them',
+        },
+    )
     .refine(
         payload =>
             payload.coupons.length +

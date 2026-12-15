@@ -24,7 +24,9 @@ import { NextResponse } from 'next/server'
 // ones skipped, stored ones expired; `skippedReferral` in the response). A row
 // whose id is stored with a DIFFERENT coupon (site or code) is never written
 // (`skippedIdMismatch`, ids logged and returned as `skippedIdMismatchIds`).
-// `insertOnly: true` never writes a coupon already stored (`skippedExisting`).
+// `insertOnly: true` never writes a coupon already stored (`skippedExisting`);
+// with `reassignCollidingIds: true` as well, a coupon whose id holds another
+// coupon is inserted under a fresh reserved id, returned in `reassignedIds`.
 // A store config whose stored row is newer
 // than the pushed `updated_at` is not written; the response names it
 // (`applied.storeConfigs.skippedOlder` / `skippedOlderStoreNames`) so the

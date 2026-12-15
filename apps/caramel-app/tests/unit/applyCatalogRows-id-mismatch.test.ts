@@ -168,6 +168,8 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
             skippedIdMismatch: 1,
             skippedExisting: 0,
             skippedIdMismatchIds: ['103346'],
+            reassigned: 0,
+            reassignedIds: [],
         })
         expect(captured).toHaveLength(0)
     })
@@ -213,6 +215,8 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
             skippedIdMismatch: 1,
             skippedExisting: 0,
             skippedIdMismatchIds: ['103346'],
+            reassigned: 0,
+            reassignedIds: [],
         })
         expect(captured).toHaveLength(0)
     })
@@ -304,6 +308,8 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
             skippedIdMismatch: 1,
             skippedExisting: 0,
             skippedIdMismatchIds: ['103346'],
+            reassigned: 0,
+            reassignedIds: [],
         })
         expect(writtenCoupons().map(w => w.id)).toEqual(['700', '701'])
     })
