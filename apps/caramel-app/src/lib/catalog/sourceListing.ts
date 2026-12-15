@@ -7,6 +7,8 @@
 // POST /api/ingest/catalog can. couponsRepo.ts reads the column
 // (sourceDroppedSql): a dropped unverified code orders after listed ones, and
 // the extension's store listing leaves it out once a shopper's try refused it.
+// A pushed id the catalog re-keyed (coupons.supplier_id, see
+// applyCatalogRows.ts) updates the re-keyed row instead of the id's holder.
 import { Prisma } from '@/generated/prisma/client'
 import prisma from '@/lib/prisma'
 import { z } from 'zod'
@@ -64,12 +66,18 @@ export async function applySourceListing(
                 ([id, droppedSince]) =>
                     Prisma.sql`(${id}::text, ${droppedSince}::timestamp)`,
             )
+        // A pushed id the catalog re-keyed (supplier_id, T-27546) names the
+        // re-keyed row, never the different coupon that holds the id itself.
         changed += await prisma.$executeRaw(Prisma.sql`
             UPDATE coupons AS c
-               SET source_dropped_at = v.dropped_since
-              FROM (VALUES ${Prisma.join(tuples)}) AS v(id, dropped_since)
-             WHERE c.id = v.id
-               AND c.source_dropped_at IS DISTINCT FROM v.dropped_since
+               SET source_dropped_at = t.dropped_since
+              FROM (
+                    SELECT COALESCE(r.id, v.id) AS id, v.dropped_since
+                      FROM (VALUES ${Prisma.join(tuples)}) AS v(id, dropped_since)
+                      LEFT JOIN coupons r ON r.supplier_id = v.id
+                   ) AS t
+             WHERE c.id = t.id
+               AND c.source_dropped_at IS DISTINCT FROM t.dropped_since
         `)
     }
     return { received: entries.length, changed }

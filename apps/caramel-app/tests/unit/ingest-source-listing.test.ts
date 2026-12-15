@@ -89,8 +89,10 @@ describe('POST /api/ingest/source-listing', () => {
         expect(sql).toMatch(/^\s*UPDATE coupons AS c/)
         expect(sql).not.toMatch(/INSERT/i)
         expect(sql).toContain(
-            'c.source_dropped_at IS DISTINCT FROM v.dropped_since',
+            'c.source_dropped_at IS DISTINCT FROM t.dropped_since',
         )
+        // A pushed id the catalog re-keyed reaches the re-keyed row (T-27546).
+        expect(sql).toContain('LEFT JOIN coupons r ON r.supplier_id = v.id')
         // A repeated id: the last row wins, sent once.
         const values: unknown[] = executeRaw.mock.calls[0][0].values
         expect(values.filter(v => v === '11')).toHaveLength(1)

@@ -14,16 +14,18 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Pins `reassignCollidingIds` (T-27546). The 2026-08-08 seed gave the catalog
-// ids 1..103514 from the dev coupons DB, and the prod pipeline re-minted ids
-// from 74351, so a pipeline id in that band can hold a DIFFERENT coupon here.
-// The identity guard skips such a row (skippedIdMismatch), which kept codes off
-// their store pages for good: prod 2026-12-15, 727 still-listed codes the
-// pipeline had sent were refused that way, 568 of them listed nowhere else in
-// the catalog. With the flag, an insert-only push inserts such a coupon under a
-// fresh id from the reserved range and answers which id it got; the stored row
-// is never touched. Same mocking pattern as applyCatalogRows-insert-only, with
-// the reads answered per query from an in-memory catalog.
+// Pins `reassignCollidingIds` and the re-keyed routing (T-27546). The
+// 2026-08-08 seed gave the catalog ids 1..103514 from the dev coupons DB, and
+// the prod pipeline re-minted ids from 74351, so a pipeline id in that band can
+// hold a DIFFERENT coupon here. The identity guard skips such a row
+// (skippedIdMismatch), which kept codes off their store pages for good: prod
+// 2026-12-15, 727 still-listed codes the pipeline had sent were refused that
+// way, 568 of them listed nowhere else in the catalog. With the flag, an
+// insert-only push inserts such a coupon under a fresh id from the reserved
+// range (supplier_id = the pushed id) and answers which id it got; every later
+// push of the pushed id reaches that row; the coupon holding the pushed id is
+// never touched. Same mocking pattern as applyCatalogRows-insert-only, with the
+// reads answered per query from an in-memory catalog.
 
 type Captured = { sql: string; values: unknown[] }
 type CatalogRow = {
@@ -34,6 +36,7 @@ type CatalogRow = {
     status: string
     updated_at: Date
     new_customers_only: boolean | null
+    supplier_id: string | null
 }
 
 const { txMock, captured, state } = vi.hoisted(() => {
@@ -47,20 +50,26 @@ const { txMock, captured, state } = vi.hoisted(() => {
     const txMock = {
         $queryRaw: vi.fn(async (arg: Captured) => {
             captured.push({ sql: arg.sql, values: arg.values })
+            if (arg.sql.includes('WHERE supplier_id IN')) {
+                const ids = new Set(arg.values.map(String))
+                return state.catalog
+                    .filter(r => r.supplier_id && ids.has(r.supplier_id))
+                    .map(r => ({ supplier_id: r.supplier_id, id: r.id }))
+            }
             if (arg.sql.includes('FROM coupons WHERE id IN')) {
                 const ids = new Set(arg.values.map(String))
                 return state.catalog.filter(r => ids.has(r.id))
             }
-            if (arg.sql.includes('AS v(key, site, code_key)')) {
-                const found: Array<{ key: string; id: string }> = []
+            if (arg.sql.includes('AS v(pushed_id, site, code_key)')) {
+                const found = new Set<string>()
                 for (let i = 0; i < arg.values.length; i += 3) {
-                    const [key, site, codeKey] = arg.values.slice(i, i + 3)
+                    const [pushedId, site, codeKey] = arg.values.slice(i, i + 3)
                     for (const r of state.catalog) {
                         if (r.site === site && r.code.toLowerCase() === codeKey)
-                            found.push({ key: String(key), id: r.id })
+                            found.add(String(pushedId))
                     }
                 }
-                return found
+                return [...found].map(pushed_id => ({ pushed_id }))
             }
             if (arg.sql.includes('nextval(')) {
                 const n = Number(arg.values[1])
@@ -92,12 +101,13 @@ vi.mock('@/lib/prisma', () => ({
 
 type IngestCoupon = IngestCatalogPayload['coupons'][number]
 
-const TUPLE_WIDTH = 17
 const ID_AT = 0
 const CODE_AT = 1
 const SITE_AT = 2
+const STATUS_AT = 12
 
 const SCRAPED_AT = new Date('2026-12-14T20:29:21.827Z')
+const VERIFIED_AT = new Date('2026-12-15T09:00:00.000Z')
 const SEEDED_AT = new Date('2026-08-08T10:00:00.000Z')
 const FIRST_NEW_ID = '1000000000000000'
 
@@ -127,7 +137,12 @@ function pending(
     }
 }
 
-function row(id: string, site: string, code: string): CatalogRow {
+function row(
+    id: string,
+    site: string,
+    code: string,
+    supplierId: string | null = null,
+): CatalogRow {
     return {
         id,
         site,
@@ -136,6 +151,7 @@ function row(id: string, site: string, code: string): CatalogRow {
         status: 'pending',
         updated_at: SEEDED_AT,
         new_customers_only: null,
+        supplier_id: supplierId,
     }
 }
 
@@ -151,16 +167,31 @@ function push(coupons: IngestCoupon[], reassign = true) {
     return applyCatalogRows(payload)
 }
 
-function written(): Array<{ id: unknown; code: unknown; site: unknown }> {
-    const out: Array<{ id: unknown; code: unknown; site: unknown }> = []
+type Written = {
+    id: unknown
+    code: unknown
+    site: unknown
+    status: unknown
+    supplierId: unknown
+    upsert: boolean
+}
+
+/** Every coupon row an INSERT carried (17 columns, 18 with supplier_id). */
+function written(): Written[] {
+    const out: Written[] = []
     for (const w of captured.filter(c =>
         c.sql.includes('INSERT INTO coupons'),
     )) {
-        for (let i = 0; i < w.values.length; i += TUPLE_WIDTH) {
+        const rekeyed = w.sql.includes('supplier_id')
+        const width = rekeyed ? 18 : 17
+        for (let i = 0; i < w.values.length; i += width) {
             out.push({
                 id: w.values[i + ID_AT],
                 code: w.values[i + CODE_AT],
                 site: w.values[i + SITE_AT],
+                status: w.values[i + STATUS_AT],
+                supplierId: rekeyed ? w.values[i + 17] : null,
+                upsert: w.sql.includes('DO UPDATE'),
             })
         }
     }
@@ -188,7 +219,7 @@ afterEach(() => {
 })
 
 describe('applyCatalogRows reassignCollidingIds - a code whose id holds another coupon still reaches its store page', () => {
-    it('inserts the coupon under a fresh reserved id and never writes the row that holds its pushed id', async () => {
+    it('inserts the coupon under a fresh reserved id, records the pushed id, and never writes the row that holds it', async () => {
         // prod shape: the seed row 100056 is a different store's code.
         state.catalog = [row('100056', 'vitabiotics.com', 'GPN10')]
 
@@ -205,7 +236,14 @@ describe('applyCatalogRows reassignCollidingIds - a code whose id holds another 
             reassignedIds: [{ id: '100056', catalogId: FIRST_NEW_ID }],
         })
         expect(written()).toEqual([
-            { id: FIRST_NEW_ID, code: 'NEWYEAR', site: 'udemy.com' },
+            {
+                id: FIRST_NEW_ID,
+                code: 'NEWYEAR',
+                site: 'udemy.com',
+                status: 'pending',
+                supplierId: '100056',
+                upsert: false,
+            },
         ])
         // A plain INSERT: no ON CONFLICT clause can turn it into an update.
         const insert = captured.find(c => c.sql.includes('INSERT INTO coupons'))
@@ -231,44 +269,64 @@ describe('applyCatalogRows reassignCollidingIds - a code whose id holds another 
         expect(state.minted).toBe(0)
     })
 
-    it('is idempotent: the same push again inserts nothing and answers the same catalog id', async () => {
+    it('is idempotent: the same push again inserts nothing and names the same catalog id', async () => {
         state.catalog = [row('100056', 'vitabiotics.com', 'GPN10')]
         const first = await push([pending('100056', 'udemy.com', 'NEWYEAR')])
         expect(first.coupons.inserted).toBe(1)
         // The catalog now holds the inserted row, as the real INSERT leaves it.
-        state.catalog.push(row(FIRST_NEW_ID, 'udemy.com', 'NEWYEAR'))
+        state.catalog.push(row(FIRST_NEW_ID, 'udemy.com', 'NEWYEAR', '100056'))
         captured.length = 0
 
         const second = await push([pending('100056', 'udemy.com', 'NEWYEAR')])
 
         expect(second.coupons).toMatchObject({
             inserted: 0,
+            updated: 0,
             reassigned: 0,
             skippedExisting: 1,
             skippedIdMismatch: 0,
+            skippedIdMismatchIds: [],
             reassignedIds: [{ id: '100056', catalogId: FIRST_NEW_ID }],
         })
         expect(written()).toEqual([])
         expect(state.minted).toBe(1)
     })
 
-    it('once the producer pushes the catalog id itself, the row is simply stored (skippedExisting)', async () => {
+    it('routes a later verdict for the pushed id to the re-keyed row, never to the coupon holding the id', async () => {
         state.catalog = [
             row('100056', 'vitabiotics.com', 'GPN10'),
-            row(FIRST_NEW_ID, 'udemy.com', 'NEWYEAR'),
+            row(FIRST_NEW_ID, 'udemy.com', 'NEWYEAR', '100056'),
         ]
 
-        const result = await push([
-            pending(FIRST_NEW_ID, 'udemy.com', 'NEWYEAR'),
-        ])
+        // The verify cycle's ordinary push: not insert-only.
+        const result = await applyCatalogRows({
+            coupons: [
+                pending('100056', 'udemy.com', 'NEWYEAR', {
+                    status: 'valid',
+                    updated_at: VERIFIED_AT,
+                }),
+            ],
+            storeConfigs: [],
+            sources: [],
+            force: false,
+        })
 
         expect(result.coupons).toMatchObject({
             inserted: 0,
-            skippedExisting: 1,
-            reassigned: 0,
-            reassignedIds: [],
+            updated: 1,
+            skippedIdMismatch: 0,
+            reassignedIds: [{ id: '100056', catalogId: FIRST_NEW_ID }],
         })
-        expect(written()).toEqual([])
+        expect(written()).toEqual([
+            {
+                id: FIRST_NEW_ID,
+                code: 'NEWYEAR',
+                site: 'udemy.com',
+                status: 'valid',
+                supplierId: null,
+                upsert: true,
+            },
+        ])
     })
 
     it('still keeps a personal referral code out of the catalog', async () => {
@@ -307,7 +365,7 @@ describe('applyCatalogRows reassignCollidingIds - a code whose id holds another 
         })
     })
 
-    it('gives two pushed rows of the same coupon one new id', async () => {
+    it('inserts one row for two pushed rows of the same coupon and names the second as not delivered', async () => {
         state.catalog = [
             row('100056', 'vitabiotics.com', 'GPN10'),
             row('100057', 'vitabiotics.com', 'GPN20'),
@@ -318,11 +376,13 @@ describe('applyCatalogRows reassignCollidingIds - a code whose id holds another 
             pending('100057', 'udemy.com', 'newyear'),
         ])
 
-        expect(result.coupons.inserted).toBe(1)
-        expect(result.coupons.reassignedIds).toEqual([
-            { id: '100056', catalogId: FIRST_NEW_ID },
-            { id: '100057', catalogId: FIRST_NEW_ID },
-        ])
+        expect(result.coupons).toMatchObject({
+            inserted: 1,
+            reassigned: 1,
+            skippedIdMismatch: 1,
+            skippedIdMismatchIds: ['100057'],
+            reassignedIds: [{ id: '100056', catalogId: FIRST_NEW_ID }],
+        })
         expect(written()).toHaveLength(1)
     })
 
@@ -369,21 +429,12 @@ describe('reassignCollidingIds contract', () => {
         expect(parsed.success).toBe(false)
     })
 
-    it('accepts a catalog id from the reserved range (the producer addresses the coupon by it)', () => {
-        const parsed = IngestCatalogPayloadSchema.safeParse({
-            coupons: [pending(FIRST_NEW_ID, 'a.com', 'A')],
-            insertOnly: true,
-            reassignCollidingIds: true,
-        })
-        expect(parsed.success).toBe(true)
-    })
-
     it('keeps the reserved range in step with its migration, under 2^53 and below the shopper range', () => {
-        const dir = join(
+        const file = join(
             process.cwd(),
-            'prisma/migrations/20261215060000_catalog_reassigned_coupon_id_seq/migration.sql',
+            'prisma/migrations/20261215060000_catalog_reassigned_coupon_ids/migration.sql',
         )
-        const sql = readFileSync(dir, 'utf8')
+        const sql = readFileSync(file, 'utf8')
         expect(sql).toContain(`"public"."${REASSIGNED_COUPON_ID_SEQUENCE}"`)
         expect(sql).toContain(`START WITH ${REASSIGNED_COUPON_ID_FLOOR}`)
         expect(sql).toContain(`MINVALUE ${REASSIGNED_COUPON_ID_FLOOR}`)

@@ -271,6 +271,7 @@ describe('applyCatalogRows — reassignCollidingIds re-keys a colliding coupon (
         })
         expect(inserted?.site).toBe(SITE)
         expect(inserted?.code).toBe('NEWYEAR')
+        expect(inserted?.supplierId).toBe(clash)
         expect(
             await prisma.coupon.findUnique({ where: { id: clash } }),
         ).toEqual(seedBefore)

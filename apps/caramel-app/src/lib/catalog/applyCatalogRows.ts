@@ -79,12 +79,13 @@
 // (reassignedCouponIds.ts), so the coupon still reaches its store page. Never
 // when the catalog already lists the same site and code under some other id
 // (still `skippedIdMismatch`: nothing is lost and no duplicate is made), and
-// never for a referral row (`skippedReferral`, as for any new row). If the same
-// site and code already sit under a reassigned id (an earlier push re-keyed it
-// and the producer lost the answer), nothing is written and that id is returned
-// again (`skippedExisting`). Every pushed id -> catalog id pair is returned in
-// `reassignedIds`, so the producer addresses the coupon by the catalog id from
-// then on. No stored row is ever read for writing, updated or reused.
+// never for a referral row (`skippedReferral`, as for any new row). The new row
+// records the pushed id in `supplier_id` (unique), and EVERY push (re-keying or
+// not) first routes a pushed id that has such a row to the catalog id
+// (readRekeyedIds): an insert-only resend finds it stored (`skippedExisting`),
+// a later verdict updates it under the usual only-if-newer and identity rules,
+// and the different coupon holding the pushed id is never touched. Each routed
+// or re-keyed pair is returned in `reassignedIds` ({ id: pushed, catalogId }).
 import { Prisma } from '@/generated/prisma/client'
 import type { IngestCatalogPayload } from '@/lib/catalog/ingestSchemas'
 import {
@@ -116,8 +117,8 @@ export interface CatalogGate {
  * found already stored (always 0 without `insertOnly`). reassigned are rows
  * inserted under a fresh catalog id because their own id holds a different
  * coupon (also counted in `inserted`; always 0 without `reassignCollidingIds`),
- * and `reassignedIds` pairs each such pushed id with its catalog id, plus any
- * earlier re-keyed coupon the push offered again. */
+ * and `reassignedIds` pairs each such pushed id with its catalog id, plus every
+ * pushed id an earlier push re-keyed (routed to its catalog id). */
 export interface CatalogCounts {
     inserted: number
     updated: number
@@ -131,7 +132,7 @@ export interface CatalogCounts {
     reassignedIds: ReassignedCouponId[]
 }
 
-/** A pushed id the catalog stores the coupon under a different id for. */
+/** A pushed id whose coupon the catalog stores under a different (re-keyed) id. */
 export interface ReassignedCouponId {
     /** The id the producer pushed (taken here by another coupon). */
     id: string
@@ -504,9 +505,32 @@ function couponTuple(r: IngestCoupon, id: string): Prisma.Sql {
     return Prisma.sql`(${id}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null})`
 }
 
-/** The identity a coupon is listed under: lowercase site + lowercase code. */
-function siteCodeKey(site: string, code: string): string {
-    return `${site}\u0000${code.toLowerCase()}`
+/** couponTuple under the catalog id, plus `supplier_id` = the id the producer pushed. */
+function rekeyedTuple(r: IngestCoupon, catalogId: string): Prisma.Sql {
+    return Prisma.sql`(${catalogId}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${r.id})`
+}
+
+/**
+ * Pushed id -> catalog id, for every pushed id the catalog re-keyed earlier
+ * (a row whose `supplier_id` is that id, see reassignCollidingCoupons). Such a
+ * push is about the re-keyed row, never about the different coupon that holds
+ * the pushed id, so applyCatalogRows applies it to the catalog id: a later
+ * verdict updates the re-keyed row, and an insert-only resend finds it stored.
+ */
+async function readRekeyedIds(
+    tx: Prisma.TransactionClient,
+    pushedIds: readonly string[],
+): Promise<Map<string, string>> {
+    const rekeyed = new Map<string, string>()
+    for (const idChunk of chunk(pushedIds, SELECT_ID_CHUNK)) {
+        const rows = await tx.$queryRaw<
+            Array<{ supplier_id: string; id: string }>
+        >(
+            Prisma.sql`SELECT supplier_id, id FROM coupons WHERE supplier_id IN (${Prisma.join(idChunk)})`,
+        )
+        for (const row of rows) rekeyed.set(row.supplier_id, row.id)
+    }
+    return rekeyed
 }
 
 /**
@@ -515,17 +539,16 @@ function siteCodeKey(site: string, code: string): string {
  *
  *  1. A referral row (and not a kept new-customer offer) is never inserted, as
  *     for any new row: `skippedReferral`.
- *  2. Every catalog row with the same site and code (sites are stored lowercase,
- *     codes compared ignoring case, as in isSameCatalogCoupon) is looked up.
- *     One under a reassigned id: that id is returned again, nothing written
- *     (`skippedExisting`). One under any other id: the coupon is already listed,
- *     nothing written (`skippedIdMismatch`, named as before).
+ *  2. A coupon the catalog already lists (the same site, sites are stored
+ *     lowercase, and the same code ignoring case, as in isSameCatalogCoupon)
+ *     under any id is left alone: `skippedIdMismatch`, named as before. So is a
+ *     second row of a coupon this push already inserts.
  *  3. The rest get ids from catalog_reassigned_coupon_id_seq and are inserted
- *     with a plain INSERT: the sequence never repeats, so a conflict would mean
- *     the reserved range was written by something else, and it fails the push
- *     loudly rather than skipping a row.
+ *     with `supplier_id` = the pushed id, by a plain INSERT: the sequence never
+ *     repeats and readRekeyedIds already routed every pushed id that has a
+ *     re-keyed row, so a conflict means something else wrote the reserved range
+ *     and it fails the push loudly rather than skipping a row.
  *
- * Two of the rows with the same site and code in one push share one new id.
  * Like the tombstone gate, the lookup is a snapshot read: two SIMULTANEOUS
  * pushes of the same coupon could both insert it. The pipeline pushes serially.
  */
@@ -534,8 +557,7 @@ async function reassignCollidingCoupons(
     rows: readonly IngestCoupon[],
     counts: CatalogCounts,
 ): Promise<void> {
-    const candidates: Array<{ row: IngestCoupon; site: string; key: string }> =
-        []
+    const candidates: Array<{ row: IngestCoupon; site: string }> = []
     for (const row of rows) {
         if (
             isReferralCoupon(row) &&
@@ -551,85 +573,60 @@ async function reassignCollidingCoupons(
             counts.skippedIdMismatchIds.push(row.id)
             continue
         }
-        candidates.push({ row, site, key: siteCodeKey(site, row.code) })
+        candidates.push({ row, site })
     }
     if (candidates.length === 0) return
 
-    // Catalog rows already listing each candidate's site and code.
-    const holders = new Map<string, string[]>()
+    // Pushed ids whose site and code the catalog already lists.
+    const listed = new Set<string>()
     for (const keyChunk of chunk(candidates, WRITE_CHUNK)) {
         const values = keyChunk.map(
             c =>
-                Prisma.sql`(${c.key}::text, ${c.site}::text, ${c.row.code.toLowerCase()}::text)`,
+                Prisma.sql`(${c.row.id}::text, ${c.site}::text, ${c.row.code.toLowerCase()}::text)`,
         )
-        const found = await tx.$queryRaw<Array<{ key: string; id: string }>>(
+        const found = await tx.$queryRaw<Array<{ pushed_id: string }>>(
             Prisma.sql`
-                SELECT v.key, c.id
-                FROM (VALUES ${Prisma.join(values)}) AS v(key, site, code_key)
+                SELECT DISTINCT v.pushed_id
+                FROM (VALUES ${Prisma.join(values)}) AS v(pushed_id, site, code_key)
                 JOIN coupons c ON c.site = v.site AND lower(c.code) = v.code_key
-                ORDER BY c.id
             `,
         )
-        for (const { key, id } of found) {
-            const list = holders.get(key) ?? []
-            list.push(id)
-            holders.set(key, list)
-        }
+        for (const { pushed_id } of found) listed.add(pushed_id)
     }
 
-    // Index into toInsert of the first row of each coupon; a later row of the
-    // same coupon in this push maps to that row's new id once it is minted.
-    const firstOfCoupon = new Map<string, number>()
-    const toInsert: Array<{ row: IngestCoupon; key: string }> = []
-    const sameCouponAgain: Array<{ row: IngestCoupon; key: string }> = []
+    const insertedCoupons = new Set<string>()
+    const toInsert: IngestCoupon[] = []
     for (const c of candidates) {
-        const held = holders.get(c.key) ?? []
-        const earlier = held.find(isReassignedCouponId)
-        if (earlier !== undefined) {
-            counts.skippedExisting++
-            counts.reassignedIds.push({ id: c.row.id, catalogId: earlier })
-            continue
-        }
-        if (held.length > 0) {
+        const coupon = `${c.site}\u0000${c.row.code.toLowerCase()}`
+        if (listed.has(c.row.id) || insertedCoupons.has(coupon)) {
             counts.skippedIdMismatch++
             counts.skippedIdMismatchIds.push(c.row.id)
             continue
         }
-        if (firstOfCoupon.has(c.key)) {
-            sameCouponAgain.push(c)
-            continue
-        }
-        firstOfCoupon.set(c.key, toInsert.length)
-        toInsert.push(c)
+        insertedCoupons.add(coupon)
+        toInsert.push(c.row)
     }
-    const pending = toInsert.length
-    if (pending === 0) return
+    if (toInsert.length === 0) return
 
     const minted = await tx.$queryRaw<Array<{ id: string }>>(
-        Prisma.sql`SELECT nextval(${REASSIGNED_COUPON_ID_SEQUENCE}::regclass)::text AS id FROM generate_series(1, ${pending}::int)`,
+        Prisma.sql`SELECT nextval(${REASSIGNED_COUPON_ID_SEQUENCE}::regclass)::text AS id FROM generate_series(1, ${toInsert.length}::int)`,
     )
-    if (minted.length !== pending) {
-        throw new Error(
-            `reassignCollidingCoupons: asked ${REASSIGNED_COUPON_ID_SEQUENCE} for ${pending} ids, got ${minted.length}`,
-        )
-    }
-    const newIds = minted.map(m => m.id)
-    const outside = newIds.filter(id => !isReassignedCouponId(id))
-    if (outside.length > 0) {
-        throw new Error(
-            `reassignCollidingCoupons: ${REASSIGNED_COUPON_ID_SEQUENCE} returned ids outside the reserved range: ${outside.slice(0, 5).join(',')}`,
-        )
+    const inserts: Array<{ row: IngestCoupon; catalogId: string }> = []
+    for (const [i, row] of toInsert.entries()) {
+        const catalogId = minted[i]?.id
+        if (catalogId === undefined || !isReassignedCouponId(catalogId)) {
+            throw new Error(
+                `reassignCollidingCoupons: ${REASSIGNED_COUPON_ID_SEQUENCE} gave ${minted.length} id(s) for ${toInsert.length} row(s), or an id outside the reserved range (${String(catalogId)})`,
+            )
+        }
+        inserts.push({ row, catalogId })
     }
 
-    const inserts = toInsert.map((c, i) => ({
-        ...c,
-        catalogId: newIds[i] ?? '',
-    }))
     for (const insertChunk of chunk(inserts, WRITE_CHUNK)) {
         await tx.$executeRaw(
             Prisma.sql`
-                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only)
-                VALUES ${Prisma.join(insertChunk.map(c => couponTuple(c.row, c.catalogId)))}
+                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, supplier_id)
+                VALUES ${Prisma.join(insertChunk.map(c => rekeyedTuple(c.row, c.catalogId)))}
             `,
         )
     }
@@ -637,16 +634,6 @@ async function reassignCollidingCoupons(
         counts.inserted++
         counts.reassigned++
         counts.reassignedIds.push({ id: c.row.id, catalogId: c.catalogId })
-    }
-    for (const c of sameCouponAgain) {
-        const first = inserts[firstOfCoupon.get(c.key) ?? -1]
-        if (!first) {
-            throw new Error(
-                `reassignCollidingCoupons: no inserted row for a repeated coupon (pushed id ${c.row.id})`,
-            )
-        }
-        counts.skippedExisting++
-        counts.reassignedIds.push({ id: c.row.id, catalogId: first.catalogId })
     }
 }
 
@@ -666,12 +653,31 @@ export async function applyCatalogRows(
         const result = await prisma.$transaction(
             async tx => {
                 // ---- coupons -------------------------------------------------
+                // A pushed id the catalog re-keyed earlier is applied to its
+                // catalog id (readRekeyedIds); `pushedIdOf` keeps the pushed id
+                // for everything reported back to the producer.
+                const rekeyed =
+                    payload.coupons.length > 0
+                        ? await readRekeyedIds(
+                              tx,
+                              payload.coupons.map(c => c.id),
+                          )
+                        : new Map<string, string>()
+                const pushedIdOf = new Map<string, string>()
                 const coupons = dedupeByKey(
-                    payload.coupons,
+                    payload.coupons.map(c => {
+                        const catalogId = rekeyed.get(c.id)
+                        if (catalogId === undefined) return c
+                        pushedIdOf.set(catalogId, c.id)
+                        return { ...c, id: catalogId }
+                    }),
                     c => c.id,
                     c => c.updated_at,
                 )
                 const couponCounts = emptyCatalogCounts()
+                for (const [catalogId, id] of pushedIdOf) {
+                    couponCounts.reassignedIds.push({ id, catalogId })
+                }
 
                 if (coupons.length > 0) {
                     // Current state of every pushed id (chunked so a huge push
@@ -735,13 +741,19 @@ export async function applyCatalogRows(
                         // touched, whatever its timestamps or referral wording.
                         if (cur && !isSameCatalogCoupon(cur, pushed)) {
                             // Re-keying: the stored row stays as it is; the
-                            // pushed coupon may get its own id below.
-                            if (reassignCollidingIds) {
+                            // pushed coupon may get its own id below. A row
+                            // already routed to a re-keyed id never is again.
+                            if (
+                                reassignCollidingIds &&
+                                !pushedIdOf.has(pushed.id)
+                            ) {
                                 toReassign.push(pushed)
                                 continue
                             }
                             couponCounts.skippedIdMismatch++
-                            couponCounts.skippedIdMismatchIds.push(pushed.id)
+                            couponCounts.skippedIdMismatchIds.push(
+                                pushedIdOf.get(pushed.id) ?? pushed.id,
+                            )
                             continue
                         }
                         // Insert-only: a stored coupon is never touched, so a
