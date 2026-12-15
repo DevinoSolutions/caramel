@@ -712,24 +712,25 @@ jobs:
         if: steps.filter.outputs.run == 'true'
         run: curl -fsS -o /dev/null -w 'homepage HTTP %{http_code}\n' http://127.0.0.1:28000/
 
-      # next.config.mjs experimental.inlineCss: the production build must ship
-      # its CSS in a <style> in the HTML, not a render-blocking <link> (a
-      # whole extra round trip before first paint on mobile). `next dev`
-      # never inlines, so the hermetic e2e lane cannot see this; this is the
-      # PR-time check on a real production build (e2e/inline-css.spec.ts
-      # covers deployed builds).
-      - name: Assert CSS is inlined (no render-blocking stylesheet)
+      # next.config.mjs no longer sets experimental.inlineCss (2026-12-03 SEO plan, C5): inlining
+      # put the same 125 KB stylesheet in the HTML three times (head + two RSC
+      # flight chunks), 380 of 538 KB on a store page. The stylesheet is one
+      # cacheable <link> again, and a store page must stay under the budget.
+      - name: Assert one stylesheet link and the store-page HTML budget
         if: steps.filter.outputs.run == 'true'
         run: |
-          page="$RUNNER_TEMP/supported-stores.html"
-          curl -fsS -o "$page" http://127.0.0.1:28000/supported-stores
-          if grep -Eq '<link[^>]*rel="stylesheet"' "$page"; then
-            echo '::error::/supported-stores still links a stylesheet; experimental.inlineCss is not in effect'
+          page="$RUNNER_TEMP/store.html"
+          curl -fsS -o "$page" http://127.0.0.1:28000/coupons/codecademy.com
+          size=$(wc -c < "$page")
+          echo "store page HTML: ${size} bytes"
+          [ "${size}" -le 250000 ] || { echo "::error::store page HTML is ${size} bytes (budget 250000); is the stylesheet being inlined again?"; exit 1; }
+          links=$(grep -Eo '<link[^>]*rel="stylesheet"' "$page" | wc -l)
+          [ "${links}" -ge 1 ] || { echo '::error::no <link rel="stylesheet"> on the store page'; exit 1; }
+          if grep -Eq '<style[^>]*data-precedence="next"' "$page"; then
+            echo '::error::Next-inlined <style> found; experimental.inlineCss is back on'
             exit 1
           fi
-          # Next's inlined stylesheet carries data-precedence="next".
-          grep -Eq '<style[^>]*data-precedence="next"' "$page" || { echo '::error::no Next-inlined <style> in /supported-stores'; exit 1; }
-          echo 'CSS inlined: no <link rel="stylesheet">, Next-inlined <style> present'
+          echo "OK: ${links} stylesheet link(s), no inlined Next stylesheet"
 
       - name: Tear down (clean volumes)
         if: ${{ always() && steps.filter.outputs.run == 'true' }}

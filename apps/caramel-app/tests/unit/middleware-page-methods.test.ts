@@ -1,4 +1,4 @@
-import { refusesPageMethod, SENTRY_TUNNEL_PATH } from '@/lib/pageMethods'
+import { refusesPageMethod } from '@/lib/pageMethods'
 import { middleware } from '@/middleware'
 import { NextRequest } from 'next/server'
 import { readFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 // response, then threw "Invariant: Expected RSC response, got text/plain"
 // into Sentry. The app has no server actions, so the middleware now answers a
 // write to a page with 405 before Next renders anything. The paths that take
-// writes (the API, the PostHog prefix, the Sentry tunnel) keep every method.
+// writes (the API, the PostHog prefix) keep every method.
 
 function request(method: string, path: string): NextRequest {
     return new NextRequest(`https://grabcaramel.com${path}`, {
@@ -36,6 +36,11 @@ describe('middleware — a write to a page is a 405', () => {
         // (CARAMEL-2S again, 2026-10-27, after the first guard shipped).
         ['POST', '/api'],
         ['POST', '/monitoringx'],
+        // The old Sentry tunnel path: nothing serves it since the app dropped
+        // `tunnelRoute`, so leaving it open would hand a crawler's POST to
+        // /_not-found again (CARAMEL-2S).
+        ['POST', '/monitoring'],
+        ['POST', '/monitoring?o=1&p=5'],
     ])('%s %s -> 405 with Allow', (method, path) => {
         const res = middleware(request(method, path))
         expect(res.status).toBe(405)
@@ -50,8 +55,6 @@ describe('middleware — a write to a page is a 405', () => {
         ['POST', '/api/account/savings'],
         ['DELETE', '/api/account'],
         ['POST', '/_t/k3v/i/v0/e/'],
-        ['POST', '/monitoring'],
-        ['POST', '/monitoring?o=1&p=5'],
     ])('%s %s is served', (method, path) => {
         const res = middleware(request(method, path))
         expect(res.status).not.toBe(405)
@@ -63,13 +66,17 @@ describe('middleware — a write to a page is a 405', () => {
     })
 })
 
-describe('the Sentry tunnel the guard keeps open', () => {
-    it('is the tunnelRoute next.config.mjs gives the Sentry SDK', () => {
+describe('the app has no Sentry tunnel', () => {
+    // Since @sentry/nextjs 11.20 a tunnelRoute forwards every browser envelope
+    // server-side with the browser's cf-connecting-ip header, and Cloudflare
+    // answers that request to the (Cloudflare-fronted) DSN host with 403
+    // Error 1000: client errors stopped reaching Sentry (2026-12-02). A tunnel
+    // coming back must first stop that header reaching the forward.
+    it('next.config.mjs sets no tunnelRoute', () => {
         const nextConfig = readFileSync(
             new URL('../../next.config.mjs', import.meta.url),
             'utf8',
         )
-        const route = /tunnelRoute:\s*'([^']+)'/.exec(nextConfig)?.[1]
-        expect(route).toBe(SENTRY_TUNNEL_PATH)
+        expect(nextConfig).not.toMatch(/^\s*tunnelRoute\s*:/m)
     })
 })

@@ -74,17 +74,7 @@ const nextConfig = {
     // outputFileTracingRoot below (monorepo root) so the trace resolves
     // workspace deps correctly.
     output: 'standalone',
-    // Inline the (Tailwind, ~13 KB gzipped) stylesheet into the HTML <head>
-    // instead of a render-blocking <link>. Lighthouse mobile with APPLIED
-    // throttling (2026-09-25, store page): the HTML had fully arrived at
-    // 252 ms, but the one stylesheet cost its own round trip (requested at
-    // 51 ms, first byte at 645 ms), so nothing — the hero text included —
-    // could paint until ~980 ms. Most visits are first-time landings from
-    // search, which have no cached stylesheet to reuse. Production builds only
-    // (next dev always uses <link>): the compose-build CI job and
-    // e2e/inline-css.spec.ts assert it on a real production build.
     experimental: {
-        inlineCss: true,
         // src/middleware.ts matches every path, so Next copies each request
         // body for it and holds up to this many bytes in memory before any
         // route runs (default 10 MB). Past it Next TRUNCATES the body the
@@ -200,7 +190,15 @@ const sentryConfig =
               sentryUrl: 'https://sentry.devino.ca',
               silent: !process.env.CI,
               widenClientFileUpload: true,
-              tunnelRoute: '/monitoring',
+              // No `tunnelRoute`: the browser posts envelopes straight to the
+              // self-hosted DSN host. Since @sentry/nextjs 11.20 the tunnel
+              // forwards every envelope server-side and copies the browser's
+              // `cf-connecting-ip` header onto that request; this site is
+              // behind Cloudflare and so is the DSN host, and Cloudflare
+              // answers a request that already carries `CF-Connecting-IP`
+              // with 403 Error 1000, so no client error reached Sentry.
+              // Measured from the prod container: the same envelope gets 200
+              // without the header and 403 with it.
               // Strips the SDK's own debug logger from the bundle (v11 name of
               // the old `disableLogger`; works on Turbopack and webpack).
               bundleSizeOptimizations: { excludeDebugStatements: true },

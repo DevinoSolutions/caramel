@@ -466,6 +466,8 @@ describe('POST /api/coupons/[id]/report — app-owned trust signal (W1)', () => 
     })
 
     describe('storeReason redaction (T-9959)', () => {
+        // Fixtures avoid "can't be combined" wording: a stack refusal is
+        // dropped before redaction ever runs (see the stack-refusal block).
         /** The reason bound into the stored coupon_signals write. */
         async function storedReasonFor(storeReason: string): Promise<unknown> {
             const res = await POST(
@@ -483,26 +485,22 @@ describe('POST /api/coupons/[id]/report — app-owned trust signal (W1)', () => 
             catalogCodes.set(KNOWN_COUPON, 'FALL20')
 
             expect(
-                await storedReasonFor(
-                    'Code FALL20 cannot be combined with MYCODE5',
-                ),
-            ).toBe('Code FALL20 cannot be combined with [code]')
+                await storedReasonFor('Code FALL20 does not apply to MYCODE5'),
+            ).toBe('Code FALL20 does not apply to [code]')
         })
 
         it('matches the catalog code case-insensitively', async () => {
             catalogCodes.set(KNOWN_COUPON, 'fall20')
 
             expect(
-                await storedReasonFor('FALL20 cannot be combined with Mine7'),
-            ).toBe('FALL20 cannot be combined with [code]')
+                await storedReasonFor('FALL20 does not apply to Mine7'),
+            ).toBe('FALL20 does not apply to [code]')
         })
 
         it('redacts every code-shaped token when the coupon has no catalog code to keep', async () => {
             expect(
-                await storedReasonFor(
-                    'Code FALL20 cannot be combined with X9Y',
-                ),
-            ).toBe('Code [code] cannot be combined with [code]')
+                await storedReasonFor('Code FALL20 does not apply to X9Y'),
+            ).toBe('Code [code] does not apply to [code]')
         })
 
         it('stores a plain-English reason untouched and never looks up the code', async () => {
@@ -518,7 +516,7 @@ describe('POST /api/coupons/[id]/report — app-owned trust signal (W1)', () => 
 
         it('a code-shaped reason whose catalog lookup REJECTS is a 500, writes nothing, and the retry succeeds', async () => {
             catalogCodes.set(KNOWN_COUPON, 'FALL20')
-            const reason = 'FALL20 cannot be combined with MYCODE5'
+            const reason = 'FALL20 does not apply to MYCODE5'
             txMock.$queryRaw.mockRejectedValueOnce(new Error('db down'))
 
             const failed = await POST(
@@ -538,7 +536,7 @@ describe('POST /api/coupons/[id]/report — app-owned trust signal (W1)', () => 
 
             // The dedupe slot was given back, so the retry counts and is redacted.
             expect(await storedReasonFor(reason)).toBe(
-                'FALL20 cannot be combined with [code]',
+                'FALL20 does not apply to [code]',
             )
         })
 
@@ -1302,5 +1300,87 @@ describe('POST /api/coupons/[id]/report — per-coupon velocity cap and account 
     it('an anonymous failure is the anonymous-network weight', async () => {
         await POST(reportRequest(KNOWN_COUPON, { outcome: 'failed' }))
         expect(reporterWeightWritten()).toBe(1)
+    })
+})
+
+describe('POST /api/coupons/[id]/report — a stack refusal is not a code failure', () => {
+    const STACK_REFUSAL =
+        "SAVE20 couldn't be used with your existing discounts."
+
+    it('an anonymous stack refusal → 200 and writes nothing at all', async () => {
+        const res = await POST(
+            reportRequest(KNOWN_COUPON, {
+                outcome: 'failed',
+                storeReason: STACK_REFUSAL,
+            }),
+        )
+
+        expect(res.status).toBe(200)
+        expect(await res.json()).toEqual({ ok: true })
+        expect(prismaMock.$transaction).not.toHaveBeenCalled()
+        expect(txMock.$queryRaw).not.toHaveBeenCalled()
+        expect(txMock.couponSignalReporter.upsert).not.toHaveBeenCalled()
+    })
+
+    it('a signed-in stack refusal writes no attributed row either', async () => {
+        signedInAs('user-1')
+
+        const res = await POST(
+            reportRequest(
+                KNOWN_COUPON,
+                { outcome: 'failed', storeReason: STACK_REFUSAL },
+                'Bearer good',
+            ),
+        )
+
+        expect(res.status).toBe(200)
+        expect(reportRows).toEqual([])
+        expect(txMock.$queryRaw).not.toHaveBeenCalled()
+    })
+
+    it('takes no dedupe slot: a real failure from the same reporter right after still counts', async () => {
+        await POST(
+            reportRequest(KNOWN_COUPON, {
+                outcome: 'failed',
+                storeReason: STACK_REFUSAL,
+            }),
+        )
+        const res = await POST(
+            reportRequest(KNOWN_COUPON, {
+                outcome: 'failed',
+                storeReason: 'This code is invalid.',
+            }),
+        )
+
+        expect(res.status).toBe(200)
+        expect(await res.json()).toEqual({ ok: true })
+        expect(txMock.$queryRaw).toHaveBeenCalledTimes(1)
+        expect(txMock.$queryRaw.mock.calls[0]![0].sql).toContain(
+            'fail_count = coupon_signals.fail_count + 1',
+        )
+    })
+
+    it('a store that says the code is invalid AND mentions combining still counts as a failure', async () => {
+        await POST(
+            reportRequest(KNOWN_COUPON, {
+                outcome: 'failed',
+                storeReason:
+                    'Invalid code. Cannot be combined with other offers.',
+            }),
+        )
+
+        expect(txMock.$queryRaw).toHaveBeenCalledTimes(1)
+    })
+
+    it('a "worked" report with the same text is still recorded (the guard is failures only)', async () => {
+        const res = await POST(
+            reportRequest(KNOWN_COUPON, {
+                outcome: 'worked',
+                storeReason: STACK_REFUSAL,
+            }),
+        )
+
+        expect(res.status).toBe(200)
+        expect(txMock.$queryRaw).toHaveBeenCalledTimes(1)
     })
 })

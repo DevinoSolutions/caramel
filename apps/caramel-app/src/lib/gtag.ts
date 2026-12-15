@@ -2,13 +2,32 @@ import { clientEnv } from '@/lib/env.client'
 
 export const GA_TRACKING_ID = clientEnv.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID
 
-// Both helpers are no-ops without a measurement id: providers.tsx then
-// renders no GA scripts, so window.gtag does not exist.
+// GA must only see real production traffic. dev.grabcaramel.com is built from
+// the same code with the same NEXT_PUBLIC_GOOGLE_ANALYTICS_ID, so without a
+// host check it pollutes the production GA4 property (20-60% of events on some
+// days). NEXT_PUBLIC_* values are baked in at build time and nothing in the
+// env tells dev from prod, so the browser's own hostname is the reliable
+// signal. Exact match only: previews, localhost and other subdomains are out.
+export const GA_ALLOWED_HOSTS: readonly string[] = [
+    'grabcaramel.com',
+    'www.grabcaramel.com',
+]
+
+export const isGaHost = (hostname: string): boolean =>
+    GA_ALLOWED_HOSTS.includes(hostname.toLowerCase())
+
+const canSendToGa = () =>
+    typeof window !== 'undefined' &&
+    isGaHost(window.location.hostname) &&
+    typeof window.gtag === 'function'
+
+// Both helpers are no-ops without a measurement id or off the production host:
+// providers.tsx then renders no GA scripts, so window.gtag does not exist.
 export const pageView = (url: string) => {
     if (
         GA_TRACKING_ID &&
         process.env.NODE_ENV === 'production' &&
-        typeof window !== 'undefined'
+        canSendToGa()
     ) {
         window.gtag('config', GA_TRACKING_ID, {
             page_path: url,
@@ -31,7 +50,7 @@ export const event = ({
     if (
         GA_TRACKING_ID &&
         process.env.NODE_ENV === 'production' &&
-        typeof window !== 'undefined'
+        canSendToGa()
     ) {
         window.gtag('event', action, {
             event_category,

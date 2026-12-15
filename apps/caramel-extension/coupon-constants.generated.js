@@ -20,6 +20,12 @@ export const CaramelCoupons = {
         'seller_specific',
         'pending',
         'retry',
+        'running',
+        'unknown',
+        'failed',
+        'auth_required',
+        'session_required',
+        'minimum_order_not_met',
         'invalid',
         'expired',
     ],
@@ -31,6 +37,12 @@ export const CaramelCoupons = {
         'seller_specific',
         'pending',
         'retry',
+        'running',
+        'unknown',
+        'failed',
+        'auth_required',
+        'session_required',
+        'minimum_order_not_met',
     ],
     RESTRICTED_STATUSES: [
         'valid_with_warning',
@@ -64,6 +76,30 @@ export const CaramelCoupons = {
             tier: 'grey',
         },
         retry: {
+            label: 'Unverified',
+            tier: 'grey',
+        },
+        running: {
+            label: 'Unverified',
+            tier: 'grey',
+        },
+        unknown: {
+            label: 'Unverified',
+            tier: 'grey',
+        },
+        failed: {
+            label: 'Unverified',
+            tier: 'grey',
+        },
+        auth_required: {
+            label: 'Unverified',
+            tier: 'grey',
+        },
+        session_required: {
+            label: 'Unverified',
+            tier: 'grey',
+        },
+        minimum_order_not_met: {
             label: 'Unverified',
             tier: 'grey',
         },

@@ -48,6 +48,8 @@ const NON_GATED = {
         tombstoned: 0,
         skippedReferral: 0,
         skippedIdMismatch: 0,
+        skippedExisting: 0,
+        skippedIdMismatchIds: [],
     },
     storeConfigs: { upserted: 0, skippedOlder: 0, skippedOlderStoreNames: [] },
     sources: { upserted: 0 },
@@ -104,6 +106,47 @@ describe('POST /api/ingest/catalog — auth (apiKey:ingest bearer)', () => {
         expect(res.status).toBe(200)
         expect(await res.json()).toEqual({ ok: true, applied: NON_GATED })
         expect(applyCatalogRows).toHaveBeenCalledOnce()
+    })
+
+    it('an old payload with no insertOnly key reaches applyCatalogRows without one (unchanged upsert)', async () => {
+        await POST(authed({ coupons: [VALID_COUPON] }))
+        const payload = vi.mocked(applyCatalogRows).mock.calls[0]?.[0]
+        expect(payload?.insertOnly).toBeUndefined()
+        expect(payload?.force).toBe(false)
+    })
+
+    it('insertOnly:true is forwarded to applyCatalogRows', async () => {
+        await POST(authed({ coupons: [VALID_COUPON], insertOnly: true }))
+        const payload = vi.mocked(applyCatalogRows).mock.calls[0]?.[0]
+        expect(payload?.insertOnly).toBe(true)
+    })
+
+    it('a non-boolean insertOnly → 422, applyCatalogRows not called', async () => {
+        const res = await POST(
+            authed({ coupons: [VALID_COUPON], insertOnly: 'yes' }),
+        )
+        expect(res.status).toBe(422)
+        expect(applyCatalogRows).not.toHaveBeenCalled()
+    })
+
+    it('the ids skipped for an id mismatch are in the 200 body, so the producer knows they were not delivered', async () => {
+        const applied = {
+            ...NON_GATED,
+            coupons: {
+                ...NON_GATED.coupons,
+                inserted: 0,
+                skippedIdMismatch: 2,
+                skippedIdMismatchIds: ['103346', '87959'],
+            },
+        }
+        vi.mocked(applyCatalogRows).mockResolvedValue(applied)
+        const res = await POST(authed({ coupons: [VALID_COUPON] }))
+        expect(res.status).toBe(200)
+        const json = await res.json()
+        expect(json.applied.coupons.skippedIdMismatchIds).toEqual([
+            '103346',
+            '87959',
+        ])
     })
 
     it('a store config kept out by only-if-newer → still 200, and the body names it so the pipeline can resend', async () => {
@@ -169,6 +212,8 @@ describe('POST /api/ingest/catalog — body validation + gate mapping', () => {
                 tombstoned: 0,
                 skippedReferral: 0,
                 skippedIdMismatch: 0,
+                skippedExisting: 0,
+                skippedIdMismatchIds: [],
             },
             storeConfigs: {
                 upserted: 0,

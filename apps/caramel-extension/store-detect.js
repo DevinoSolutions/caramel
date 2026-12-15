@@ -52,6 +52,7 @@ import {
     startApplyingCoupons,
 } from './coupon-runner.js'
 import {
+    caramelAwaitStoreHost,
     caramelBaselineFor,
     caramelClaimRunHop,
     caramelCouponAnchors,
@@ -59,6 +60,7 @@ import {
     caramelDisclosureFor,
     caramelEndRun,
     caramelSetCurrencySymbol,
+    caramelStoreHost,
     caramelTakeAppliedWin,
     caramelTakeLinkRun,
     caramelTakePendingSubmit,
@@ -716,7 +718,7 @@ export function caramelConfiglessRecord(hostname) {
 // tests/cart-host-intent.test.mjs and tests/disclosure-reveal.test.mjs, which
 // pin this gate directly.
 export async function isCheckout() {
-    const rec = await getDomainRecord(location.hostname)
+    const rec = await getDomainRecord(caramelStoreHost())
     /* No config row is not the same as nothing we can do.
      *
      * _platformCartUsable already exists for configured stores whose selectors
@@ -749,7 +751,7 @@ export async function isCheckout() {
     if (!rec)
         return (
             (await _platformCartUsable()) ||
-            (await _finderMayOffer(location.hostname))
+            (await _finderMayOffer(caramelStoreHost()))
         )
     // VISIBLE, not merely present: themes ship hidden coupon markup on
     // non-checkout pages, and some configs point showInput at site-wide
@@ -903,8 +905,8 @@ export async function tryInitialize() {
     // could have is the platform-cart capability check, so a stand-in record is
     // enough to fetch codes and run the link path — no second probe needed.
     const rec =
-        (await getDomainRecord(location.hostname)) ??
-        caramelConfiglessRecord(location.hostname)
+        (await getDomainRecord(caramelStoreHost())) ??
+        caramelConfiglessRecord(caramelStoreHost())
     // Don't intercept a checkout we have no codes for — only show the prompt
     // when there's actually something to apply ("checkout without code → why the
     // intercept?"). The fetched list is cached for the apply step.
@@ -957,7 +959,7 @@ async function _caramelContinueRun(rec, finder = false) {
     // again); a store with no config row runs on the stand-in record the first
     // click ran on.
     const runRec =
-        rec ?? (finder ? caramelConfiglessRecord(location.hostname) : null)
+        rec ?? (finder ? caramelConfiglessRecord(caramelStoreHost()) : null)
     // Every refusal says which bound stopped the chain: on a form-POST cart the
     // shopper then gets one code per click, and which of these it was is the
     // whole diagnosis.
@@ -1019,7 +1021,7 @@ async function _caramelTotalOnceDrawn(read, waitMs = 6000) {
 async function _resumePendingSubmit() {
     const pending = await caramelTakePendingSubmit()
     if (!pending) return false
-    const rec = await getDomainRecord(location.hostname)
+    const rec = await getDomainRecord(caramelStoreHost())
     // A finder attempt's baseline came from the finder's total row; reading a
     // config's priceContainer here would compare two different numbers.
     // A finder that does not load reads no total, so no saving is measured.
@@ -1089,7 +1091,7 @@ async function _resumePendingSubmit() {
         await caramelEndRun()
         reportOutcome(pending.id, 'worked')
         caramelRecordSaving({
-            domain: location.hostname,
+            domain: caramelStoreHost(),
             code: pending.code,
             amount: saved,
             currency: caramelCurrencyCode(),
@@ -1112,7 +1114,9 @@ async function _resumePendingSubmit() {
         // record; its codes are still worth handing over.
         const codesRec =
             rec ??
-            (pending.finder ? caramelConfiglessRecord(location.hostname) : null)
+            (pending.finder
+                ? caramelConfiglessRecord(caramelStoreHost())
+                : null)
         if (codesRec) others = await getCachedCodes(codesRec)
     } catch {
         /* no code list to offer — the message below still stands on its own */
@@ -1234,12 +1238,12 @@ async function _caramelSecondLook() {
     const look = async () => {
         if (location.href !== href) return stop()
         const offer =
-            !_caramelPromptUp() && (await _finderMayOffer(location.hostname))
+            !_caramelPromptUp() && (await _finderMayOffer(caramelStoreHost()))
         if (done) return
         if (!offer && !_caramelPromptUp()) return
         stop()
         if (!offer) return
-        const rec = caramelConfiglessRecord(location.hostname)
+        const rec = caramelConfiglessRecord(caramelStoreHost())
         if ((await getCachedCodes(rec)).length && !_caramelPromptUp())
             await insertCaramelPrompt(rec)
     }
@@ -1288,8 +1292,8 @@ async function _caramelResumeLinkRun() {
         return false
     }
     const rec =
-        (await getDomainRecord(location.hostname)) ??
-        caramelConfiglessRecord(location.hostname)
+        (await getDomainRecord(caramelStoreHost())) ??
+        caramelConfiglessRecord(caramelStoreHost())
     log('AUTO_INSERT_LINK_RUN_RESUMES', {
         next: carry.next,
         of: carry.planned.length,
@@ -1308,6 +1312,16 @@ async function _caramelResumeLinkRun() {
 }
 
 export async function startCheckoutDetection() {
+    // On a Shop Pay checkout the store is named by the page's header, which can
+    // render after we start: resolve it before anything keys on the store.
+    await caramelAwaitStoreHost()
+    // A platform-hosted checkout (Shop Pay, Stripe) resolved to its merchant:
+    // say which, since every code lookup below keys on it.
+    if (caramelStoreHost() !== location.hostname)
+        log('STORE_FROM_HOSTED_CHECKOUT', {
+            page: location.hostname,
+            store: caramelStoreHost(),
+        })
     // Our own apply loop is running on this document (its overlay is up): a
     // re-detection now (the address bar moved, coupon-runner.js) must not take
     // the attempt it is in the middle of as if a reload had ended it. What the
@@ -1325,7 +1339,7 @@ export async function startCheckoutDetection() {
                 // recorded — record it here, on the fresh document, from the
                 // handoff the background held for this tab.
                 caramelRecordSaving({
-                    domain: location.hostname,
+                    domain: caramelStoreHost(),
                     code: st.code,
                     amount: st.saved || 0,
                     currency: st.currency || 'USD',
@@ -1382,12 +1396,12 @@ export async function startCheckoutDetection() {
         // trusted shopper input only, silent while our overlay is up): it never
         // re-prompts, never applies, and cannot judge the resumed verdict above.
         // tryInitialize and the re-detection observer below stay skipped.
-        const resumedRec = await getDomainRecord(location.hostname)
+        const resumedRec = await getDomainRecord(caramelStoreHost())
         if (resumedRec) armCodeCapture(resumedRec)
         return
     }
     await tryInitialize()
-    const rec = await getDomainRecord(location.hostname)
+    const rec = await getDomainRecord(caramelStoreHost())
     // Shopper-typed code capture (idempotent; needs the store's own selectors,
     // so an unsupported store has nothing to watch). Armed BEFORE the observer
     // guard below: that guard returns early on every later detection pass.

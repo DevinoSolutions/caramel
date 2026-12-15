@@ -1431,10 +1431,44 @@ export function initBackground() {
                         // (found live on eBay iOS, 2026-08-09). Pinned by
                         // tests/popup-tab-url-contract.test.mjs, which runs THIS
                         // handler against the popup's real guard.
-                        sendResponse({
-                            domainRecord: null,
-                            url: tabs[0].url || null,
-                        })
+                        const tabUrl = tabs[0].url || null
+                        // A Shop Pay checkout (shop.app/checkout/...) or a
+                        // Stripe-hosted one (buy./checkout.stripe.com) is a
+                        // merchant's checkout on the platform's host: only the
+                        // page knows which store it is (dom-utils.js
+                        // caramelStoreHost), so ask it. `url` stays the tab's
+                        // own URL; `storeHost` is extra, and its absence (no
+                        // content script, no answer) leaves the popup exactly
+                        // as before.
+                        if (
+                            !/^https:\/\/(shop\.app\/checkout\/|(buy|checkout)\.stripe\.com\/)/i.test(
+                                tabUrl || '',
+                            )
+                        ) {
+                            sendResponse({ domainRecord: null, url: tabUrl })
+                            return
+                        }
+                        currentBrowser.tabs.sendMessage(
+                            tabs[0].id,
+                            { action: 'caramelStoreHost' },
+                            reply => {
+                                const lastError =
+                                    currentBrowser.runtime.lastError
+                                if (lastError)
+                                    logError(
+                                        'storeHostUnanswered',
+                                        lastError.message,
+                                    )
+                                sendResponse({
+                                    domainRecord: null,
+                                    url: tabUrl,
+                                    storeHost:
+                                        typeof reply?.host === 'string'
+                                            ? reply.host
+                                            : null,
+                                })
+                            },
+                        )
                     },
                 )
 

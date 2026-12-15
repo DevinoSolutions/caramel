@@ -139,6 +139,8 @@ describe('applyCatalogRows - referral guard', () => {
             tombstoned: 0,
             skippedReferral: 1,
             skippedIdMismatch: 0,
+            skippedExisting: 0,
+            skippedIdMismatchIds: [],
         })
         expect(writtenCoupons()).toEqual([
             { id: '800000202', expired: false, status: 'valid' },
@@ -174,6 +176,8 @@ describe('applyCatalogRows - referral guard', () => {
             tombstoned: 1,
             skippedReferral: 0,
             skippedIdMismatch: 0,
+            skippedExisting: 0,
+            skippedIdMismatchIds: [],
         })
         expect(writtenCoupons()).toEqual([
             { id: '800000221', expired: true, status: 'valid' },
@@ -240,6 +244,8 @@ describe('applyCatalogRows - referral guard', () => {
             tombstoned: 1,
             skippedReferral: 0,
             skippedIdMismatch: 0,
+            skippedExisting: 0,
+            skippedIdMismatchIds: [],
         })
         expect(writtenCoupons()).toEqual([
             { id: '800000261', expired: false, status: 'valid' },

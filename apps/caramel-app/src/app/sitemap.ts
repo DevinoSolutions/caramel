@@ -7,13 +7,13 @@ import { BASE_URL } from '@/lib/env.client'
 import { DOCS_PATH } from '@/lib/marketing/docsContent'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
-import { isPrunedFromSitemap } from '@/lib/seo/sitemapStorePrune'
 import {
     STORE_SITEMAP_ROW_LIMIT,
     collapseStoreRows,
     storeLastModified,
 } from '@/lib/seo/sitemapStores'
 import { bucketStoresByLetter, directoryPath } from '@/lib/seo/storeDirectory'
+import * as Sentry from '@sentry/nextjs'
 import type { MetadataRoute } from 'next'
 
 // The store half of this sitemap reads the coupon catalog from Postgres, and
@@ -79,6 +79,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         listStoreSitemapEntries(STORE_SITEMAP_ROW_LIMIT),
         listActiveSources(),
     ])
+    // The read is capped (STORE_SITEMAP_ROW_LIMIT grouped `site` rows, ordered
+    // by site). Hitting the cap means every store sorted after the last row is
+    // silently missing from the sitemap, so say so loudly instead of serving a
+    // quietly truncated file (CLAUDE.md: no silent failures).
+    if (storeRows.length >= STORE_SITEMAP_ROW_LIMIT) {
+        Sentry.captureException(
+            new Error(
+                `sitemap: ${storeRows.length} grouped store rows reached STORE_SITEMAP_ROW_LIMIT (${STORE_SITEMAP_ROW_LIMIT}); stores after "${storeRows[storeRows.length - 1]?.site}" are missing. Replace the cap with a sitemap index.`,
+            ),
+        )
+    }
     const stores = collapseStoreRows(storeRows)
 
     const staticRoutes: StaticRoute[] =
@@ -114,17 +125,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             changeFrequency: route.changeFrequency,
             priority: route.priority,
         })),
-        // Store `<loc>`s only: the zero-impression stores are left out here
-        // (sitemapStorePrune.ts). The letter pages above are bucketed from ALL
-        // `stores`, so the directory still links every pruned page, and the
-        // pages themselves are untouched (indexable, no noindex).
-        ...stores
-            .filter(store => !isPrunedFromSitemap(store))
-            .map(store => ({
-                url: `${origin}/coupons/${encodeURIComponent(store.base)}`,
-                lastModified: storeLastModified(store.lastModified),
-                changeFrequency: 'daily' as const,
-                priority: 0.7,
-            })),
+        ...stores.map(store => ({
+            url: `${origin}/coupons/${encodeURIComponent(store.base)}`,
+            lastModified: storeLastModified(store.lastModified),
+            changeFrequency: 'daily' as const,
+            priority: 0.7,
+        })),
     ]
 }

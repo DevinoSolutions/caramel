@@ -362,3 +362,74 @@ describe('a code that changed nothing on a discounted cart says so plainly', () 
         expect(message).not.toMatch(/already has a discount/i)
     })
 })
+
+// The snapshot taken before the run can miss the discount: an automatic offer
+// drawn outside the applied-row markup, or a row that renders late. The store
+// then refuses every code in so many words ("couldn't be used with your
+// existing discounts"), and that sentence is the same fact the snapshot
+// missed, so the cart gets the same treatment.
+describe('the store saying the cart already has a discount counts as seeing it', () => {
+    const STACK_REFUSAL =
+        "This code couldn't be used with your existing discounts."
+
+    beforeEach(() => {
+        stubs.applyCoupon = async () => ({
+            success: false,
+            newTotal: 80,
+            committed: true,
+            errorMsg: STACK_REFUSAL,
+            errorIsNew: true,
+        })
+    })
+
+    it('sends no failure verdict for any code', async () => {
+        await startApplyingCoupons(REC)
+
+        expect(reportedOutcomes).toEqual([])
+    })
+
+    it('warns about the live discount instead of advising a paste', async () => {
+        await startApplyingCoupons(REC)
+
+        const message = finalModalCalls[0][2] ?? ''
+        expect(message).toMatch(/existing discounts/)
+        expect(message).toMatch(/already has a discount/i)
+        expect(message).toMatch(/may replace/i)
+        expect(message).not.toMatch(/copy a code below to try it manually/i)
+    })
+
+    it('one such refusal is enough: no other code in the run is reported either', async () => {
+        stubs.applyCoupon = async code => ({
+            success: false,
+            newTotal: 80,
+            committed: true,
+            errorMsg:
+                code === 'ORME' ? STACK_REFUSAL : 'Not valid for these items',
+            errorIsNew: true,
+        })
+
+        await startApplyingCoupons(REC)
+
+        expect(reportedOutcomes).toEqual([])
+    })
+
+    it('a store that also calls the code invalid is still a failure', async () => {
+        stubs.applyCoupon = async () => ({
+            success: false,
+            newTotal: 80,
+            committed: true,
+            errorMsg: 'Invalid code. Cannot be combined with other offers.',
+            errorIsNew: true,
+        })
+
+        await startApplyingCoupons(REC)
+
+        expect(reportedOutcomes.map(r => r.outcome)).toEqual([
+            'failed',
+            'failed',
+        ])
+        expect(finalModalCalls[0][2] ?? '').not.toMatch(
+            /already has a discount/i,
+        )
+    })
+})

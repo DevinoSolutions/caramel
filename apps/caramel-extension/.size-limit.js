@@ -291,7 +291,30 @@ module.exports = [
         // says the choice syncs across the browser profile, and the sentence
         // is one shared constant the popup reads too (code-sharing-consent.js).
         // Measured 116.76 kB (+0.31 kB).
-        limit: '116.9 KB',
+        // 2026-12-05, raised 116.9 -> 117.5 kB: at most two codes shoppers
+        // keep reporting as failing are tried per run (never a proven one),
+        // and Amazon's seller codes are shown to copy instead of tried, with
+        // the card that says why (coupon-fetch.js caramelCapKeepsFailing /
+        // caramelIsCodesOnlyStore). Measured 117.32 kB (+0.56 kB).
+        // 2026-12-05, raised 117.5 -> 118 kB: a Shop Pay checkout on shop.app
+        // is keyed on the merchant its header names, not on shop.app, so its
+        // shoppers get that store's codes (dom-utils.js caramelStoreHost).
+        // Measured 117.76 kB (+0.44 kB).
+        // 2026-12-05, raised 118 -> 118.6 kB: Stripe-hosted checkouts
+        // (buy./checkout.stripe.com) are keyed on the store the shopper came
+        // from (dom-utils.js caramelStripeMerchantHost, with its list of
+        // referrers that are not stores). Measured 118.46 kB (+0.70 kB).
+        // 2026-12-06, raised 118.6 -> 118.9 kB: when a store's list holds a
+        // proven code, at most two unproven codes are tried behind it; the
+        // rest stay in the copy list (coupon-fetch.js
+        // caramelCapUnprovenBehindProof). Measured 118.74 kB (+0.15 kB).
+        // 2026-12-14, raised 118.9 -> 119.4 kB: the generated coupon
+        // constants carry the 6 inconclusive pipeline statuses (running,
+        // unknown, failed, auth_required, session_required,
+        // minimum_order_not_met) in STATUSES, VISIBLE_STATUSES and
+        // STATUS_META, so the popup badges them "Unverified" like pending
+        // (caramel#817). Data, not code. Measured 119.19 kB (+0.45 kB).
+        limit: '119.4 KB',
         brotli: false,
     },
     {
@@ -437,7 +460,11 @@ module.exports = [
         // outlineScrub.ts, imported from the app, never copied) run here on
         // the cart rows, the box-pick outline and a store's refusal before
         // they leave the browser. Measured 25.34 kB.
-        limit: '25.6 KB',
+        // 2026-12-05, raised 25.6 -> 25.9 kB: on a Shop Pay checkout tab
+        // (shop.app/checkout/...) the popup's store comes from the page, which
+        // the worker asks (getActiveTabDomainRecord storeHost). Measured
+        // 25.61 kB (+0.27 kB).
+        limit: '25.9 KB',
         brotli: false,
     },
     {

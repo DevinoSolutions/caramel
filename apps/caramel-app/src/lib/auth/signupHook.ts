@@ -30,11 +30,16 @@
 // navigation does carry Lax cookies, so the user is created on a request that
 // has the cookie.
 import {
+    GA_SIGN_UP_COOKIE_NAME,
+    GA_SIGN_UP_MAX_AGE_SECONDS,
+} from '@/lib/analytics/gaSignUp'
+import {
     parseSignupIntent,
     SIGNUP_INTENT_COOKIE_NAME,
 } from '@/lib/analytics/signupIntent'
 import {
     isSignupMethod,
+    type SignupMethod,
     type SignupSurface,
 } from '@/lib/analytics/signupVocabulary'
 import type { RecordedSignupMethod } from '@/lib/auth/signupCapture'
@@ -58,6 +63,42 @@ export interface SignupHookContext {
     path?: string
     params?: Record<string, unknown> | null
     body?: unknown
+    /**
+     * better-auth's per-request auth context. dispatchAuthEndpoint builds a
+     * fresh one for every endpoint call and hands the SAME object to the
+     * endpoint (where `user.create.after` reads it through
+     * getCurrentAuthContext) and to `hooks.after`, so it identifies "this
+     * request" across the two hooks (see accountCreatedOnRequest).
+     */
+    context?: object | null
+}
+
+/**
+ * The web sign-up method of the account created on a request, keyed by that
+ * request's auth context (SignupHookContext.context). Written by
+ * handleUserCreated, read and removed by handleSignupFlowFinished on the same
+ * request; a WeakMap, so a request that never reaches the after-hook leaks
+ * nothing. Only a request that CREATED a user gets an entry: a sign-in to an
+ * existing account, or an email sign-up for an address that already has an
+ * account, never does.
+ */
+const accountCreatedOnRequest = new WeakMap<object, SignupMethod>()
+
+/**
+ * Remember that this request created a WEB account with `method`, so the
+ * response tells the browser to send GA4 `sign_up` once (gaSignUp.ts). An
+ * extension sign-up is left out: its browser session is not the website's GA
+ * session. `unknown` methods are left out: GA gets email | google | apple only.
+ */
+function markAccountCreatedOnRequest(
+    context: SignupHookContext | null,
+    method: RecordedSignupMethod,
+): void {
+    const requestContext = context?.context
+    if (!requestContext || typeof requestContext !== 'object') return
+    if (!isSignupMethod(method)) return
+    if (classifySignupSurface(context) !== 'web') return
+    accountCreatedOnRequest.set(requestContext, method)
 }
 
 // Origins whose requests come from inside the browser extension.
@@ -245,6 +286,7 @@ export async function handleUserCreated(
                 },
             )
         }
+        markAccountCreatedOnRequest(context, method)
         return await recordSignup({
             user,
             headers: context?.headers ?? null,
@@ -275,38 +317,69 @@ export interface SignupFinishedContext extends SignupHookContext {
             maxAge?: number
             sameSite?: 'lax' | 'Lax'
             secure?: boolean
+            httpOnly?: boolean
         },
     ) => void
     context?: { baseURL?: string } | null
 }
 
 /**
- * better-auth `hooks.after` handler: once an account has CONSUMED the sign-up
- * intent in this request (recordSignup does that before the response), expire
- * the `cm_signup_intent` cookie on that very response. The cookie then cannot
- * be replayed by the browser, so a process restart (which empties the
- * in-memory ledger) cannot make a spent intent valid again and hand a later
- * account the first one's start. A request that did not create an account
- * with this intent (Apple's cross-site POST that only redirects to the GET
- * callback, a sign-in, a failed callback) leaves the cookie alone.
+ * better-auth `hooks.after` handler, on the response of every auth request:
+ *
+ * 1. once an account has CONSUMED the sign-up intent in this request
+ *    (recordSignup does that before the response), expire the
+ *    `cm_signup_intent` cookie on that very response. The cookie then cannot
+ *    be replayed by the browser, so a process restart (which empties the
+ *    in-memory ledger) cannot make a spent intent valid again and hand a later
+ *    account the first one's start. A request that did not create an account
+ *    with this intent (Apple's cross-site POST that only redirects to the GET
+ *    callback, a sign-in, a failed callback) leaves the cookie alone.
+ * 2. when this request CREATED a web account (handleUserCreated marked it),
+ *    set the one-shot `cm_ga_signup=<method>` cookie: the next page with GA
+ *    sends GA4 `sign_up` once and clears it (gaSignUp.ts). Not httpOnly: the
+ *    browser reads it. It carries the method only.
+ *
  * Never throws.
  */
 export function handleSignupFlowFinished(
     context: SignupFinishedContext | null,
 ): void {
+    const secure = context?.context?.baseURL?.startsWith('https:') ?? false
     try {
         const intent = parseSignupIntent(context?.headers?.get('cookie'))
-        if (!intent || !signupIntentConsumed(intent.id)) return
-        context?.setCookie?.(SIGNUP_INTENT_COOKIE_NAME, '', {
-            path: '/',
-            maxAge: 0,
-            sameSite: 'lax',
-            secure: context.context?.baseURL?.startsWith('https:') ?? false,
-        })
+        if (intent && signupIntentConsumed(intent.id)) {
+            context?.setCookie?.(SIGNUP_INTENT_COOKIE_NAME, '', {
+                path: '/',
+                maxAge: 0,
+                sameSite: 'lax',
+                secure,
+            })
+        }
     } catch (error) {
         console.error('[signup] expiring the intent cookie failed', error)
         Sentry.captureException(error, {
             tags: { operation: 'signup_capture', step: 'after_hook' },
+        })
+    }
+    try {
+        const requestContext = context?.context
+        const createdMethod = requestContext
+            ? accountCreatedOnRequest.get(requestContext)
+            : undefined
+        if (requestContext && createdMethod) {
+            accountCreatedOnRequest.delete(requestContext)
+            context?.setCookie?.(GA_SIGN_UP_COOKIE_NAME, createdMethod, {
+                path: '/',
+                maxAge: GA_SIGN_UP_MAX_AGE_SECONDS,
+                sameSite: 'lax',
+                secure,
+                httpOnly: false,
+            })
+        }
+    } catch (error) {
+        console.error('[signup] setting the GA sign-up cookie failed', error)
+        Sentry.captureException(error, {
+            tags: { operation: 'signup_capture', step: 'ga_sign_up_cookie' },
         })
     }
 }

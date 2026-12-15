@@ -49,6 +49,9 @@ import {
 } from './coupon-cart-discount.js'
 import {
     _caramelCleanCodes,
+    caramelCapKeepsFailing,
+    caramelCapUnprovenBehindProof,
+    caramelIsCodesOnlyStore,
     caramelRankByValue,
     fetchCoupons,
     getCoupons,
@@ -67,6 +70,7 @@ import {
     caramelHoldLinkRun,
     caramelIsForbiddenControl,
     caramelMarkPendingSubmit,
+    caramelStoreHost,
     caramelWatchPageLeaving,
     getPrice,
     pickBestMatch,
@@ -373,7 +377,7 @@ export async function startApplyingCoupons(rec, options) {
         let held = []
         try {
             held = _caramelCleanCodes(
-                await fetchCoupons(location.hostname, '', ''),
+                await fetchCoupons(caramelStoreHost(), '', ''),
             )
         } catch {
             // Offline or the API is down. Nothing to hand over, and no reason
@@ -422,6 +426,25 @@ export async function startApplyingCoupons(rec, options) {
             0,
             null,
             "No codes for this store just yet — we're working on it.",
+        )
+        return
+    }
+
+    // A store whose codes we show but never try (caramelIsCodesOnlyStore:
+    // Amazon's seller/product codes, which never won a shopper try). The shopper
+    // gets the list to copy straight away instead of a minute of failed tries.
+    if (caramelIsCodesOnlyStore(rec.domain || caramelStoreHost())) {
+        log('AUTO_INSERT_STOP', {
+            result: 'codes-only-store',
+            heldCodes: coupons.length,
+            t: performance.now(),
+        })
+        showFinalModal(
+            0,
+            null,
+            "Codes on this store only work for specific products, so we don't try them automatically. Copy one below if it matches your item.",
+            false,
+            coupons,
         )
         return
     }
@@ -499,7 +522,11 @@ export async function startApplyingCoupons(rec, options) {
              */
             const linkCodes = carry
                 ? carry.planned
-                : caramelRankByValue(coupons, _cart0.total_price).slice(0, 8)
+                : caramelCapUnprovenBehindProof(
+                      caramelCapKeepsFailing(
+                          caramelRankByValue(coupons, _cart0.total_price),
+                      ),
+                  ).slice(0, 8)
             const arrivedWith = carry
                 ? carry.arrivedWith
                 : _existingCartDiscount(_cart0)
@@ -1108,9 +1135,17 @@ export async function startApplyingCoupons(rec, options) {
     // costs 8-10 s, so the order decides the saving: franklinplanner kept
     // SAVE10 (-$1.95) and never tried FPBDAY (-$3.90) served after it
     // (T-13318). The figure the shopper sees is still measured off their cart.
-    coupons = caramelRankByValue(
-        coupons,
-        Number.isFinite(original) ? Math.round(original * 100) : NaN,
+    // Then at most MAX_KEEPS_FAILING_TRIES of the codes shoppers keep reporting
+    // as failing (never a proven one); the rest stay in allCoupons for the
+    // copy list (caramelCapKeepsFailing). And when a proven code leads, at most
+    // MAX_UNPROVEN_TRIES_BEHIND_PROOF unproven ones (caramelCapUnprovenBehindProof).
+    coupons = caramelCapUnprovenBehindProof(
+        caramelCapKeepsFailing(
+            caramelRankByValue(
+                coupons,
+                Number.isFinite(original) ? Math.round(original * 100) : NaN,
+            ),
+        ),
     )
     if (coupons.length > MAX_ATTEMPTS) coupons = coupons.slice(0, MAX_ATTEMPTS)
 
@@ -1815,7 +1850,7 @@ export async function startApplyingCoupons(rec, options) {
             // as dollars made the popup's lifetime total disagree with the
             // figure the same user had just been shown.
             caramelRecordSaving({
-                domain: location.hostname,
+                domain: caramelStoreHost(),
                 code: bestCode,
                 amount: bestSave,
                 currency: caramelCurrencyCode(),
@@ -1903,12 +1938,23 @@ export async function startApplyingCoupons(rec, options) {
         // Withheld rather than softened: the endpoint takes {worked, failed}
         // and nothing else, so there is no neutral verdict to send, and a false
         // 'failed' down-ranks a working code for every future shopper.
+        // The snapshot above can miss the discount (an automatic offer drawn
+        // outside the applied-row markup, a row that renders late). The store
+        // refusing a code BECAUSE of an existing discount ("couldn't be used
+        // with your existing discounts") is the same fact, in its own words,
+        // so that cart gets the same treatment: no verdicts, and the warning.
+        const storeNamedDiscount =
+            !preExistingDiscount &&
+            [...storeRejections.values()].some(({ reason }) =>
+                caramelRefusedForExistingDiscount(reason),
+            )
+        const cartHasDiscount = preExistingDiscount || storeNamedDiscount
         for (const [failId, { code: failCode, reason }] of storeRejections) {
-            if (preExistingDiscount) {
+            if (cartHasDiscount) {
                 log('AUTO_INSERT_VERDICT_WITHHELD', {
                     id: failId,
                     storeReason: reason,
-                    reason: 'the cart arrived with a discount, so this rejection is not evidence about the code',
+                    reason: 'the cart has a discount on it, so this rejection is not evidence about the code',
                 })
             } else if (
                 rec.caramelFound === true &&
@@ -1941,7 +1987,7 @@ export async function startApplyingCoupons(rec, options) {
             ? `The store said: “${String(lastStoreReason).slice(0, 140)}”`
             : null
         let noWinMessage = null
-        if (preExistingDiscount) {
+        if (cartHasDiscount) {
             // The warning outranks the usual "copy a code and paste it" advice
             // even when the store gave a reason — that advice is the thing that
             // costs the money here, so it must never appear over a live
@@ -2057,13 +2103,19 @@ export function initCouponRunner() {
                 // `true`), so Chrome would close the channel before a
                 // post-await send(). Reply immediately and run the long apply
                 // flow detached.
-                getDomainRecord(location.hostname)
+                getDomainRecord(caramelStoreHost())
                     .then(rec => startApplyingCoupons(rec))
                     .catch(err => {
                         logError('apply flow error', err)
                         hideTestingModal()
                     })
                 send({ success: true })
+                return false
+            }
+            // The popup asks which store a Shop Pay checkout belongs to
+            // (background.js getActiveTabDomainRecord).
+            if (req.action === 'caramelStoreHost') {
+                send({ host: caramelStoreHost() })
                 return false
             }
             if (req.action === 'caramelUrlChanged') {

@@ -35,10 +35,11 @@ describe('describeAuthError', () => {
         }
     })
 
-    it('an unverified password account blocking Google/Apple sends the shopper to verify it', () => {
+    it('a provider that does not vouch for the email is told so (Google/Apple link by the provider-verified email, so the local account being unverified is no longer the reason)', () => {
         const notice = describeAuthError('account_not_linked')
-        expect(notice?.title).toBe('Verify your email first')
-        expect(notice?.action?.href).toBe('/verify')
+        expect(notice?.title).toBe("We couldn't confirm this email")
+        expect(notice?.body).not.toMatch(/has not been verified yet/)
+        expect(notice?.action).toBeNull()
     })
 
     it('a lost or forged OAuth state reads as an interrupted sign-in, with the retry buttons as the next step', () => {

@@ -34,7 +34,7 @@ import {
 // showFinalModal back from here. The cycle is fine: neither side READS the
 // other's binding during module evaluation, only inside functions.
 import { startApplyingCoupons } from './coupon-runner.js'
-import { caramelCancelRun } from './dom-utils.js'
+import { caramelCancelRun, caramelStoreHost } from './dom-utils.js'
 import {
     CARAMEL_PROMPT_BASE_TOP,
     caramelPromptTopFor,
@@ -190,7 +190,7 @@ export async function insertCaramelPrompt(domainRecord) {
         try {
             if (typeof log !== 'undefined')
                 log('AUTO_INSERT_TRIGGERED_BY_UI', {
-                    domain: domainRecord?.domain || location.hostname,
+                    domain: domainRecord?.domain || caramelStoreHost(),
                     t: performance.now(),
                 })
         } catch {

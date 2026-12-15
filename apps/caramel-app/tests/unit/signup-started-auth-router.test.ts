@@ -1,3 +1,4 @@
+import { GA_SIGN_UP_COOKIE_NAME } from '@/lib/analytics/gaSignUp'
 import { SIGNUP_INTENT_COOKIE_NAME } from '@/lib/analytics/signupIntent'
 import { signupAuthHooks, signupDatabaseHooks } from '@/lib/auth/signupHook'
 import { resetSignupStartLedger } from '@/lib/auth/signupStartLedger'
@@ -35,7 +36,7 @@ vi.mock('@sentry/nextjs', () => ({
 const TOKEN = 'phc_router_test'
 const INTENT = '3f2b8c1e-5a47-4d6b-9e10-7c2d4a8b9f01'
 
-function makeAuth() {
+function makeAuth(options: { requireEmailVerification?: boolean } = {}) {
     return betterAuth({
         baseURL: 'http://localhost:3000',
         secret: 'router-test-secret-router-test-secret-1234',
@@ -45,7 +46,10 @@ function makeAuth() {
             account: [],
             verification: [],
         }),
-        emailAndPassword: { enabled: true, requireEmailVerification: false },
+        emailAndPassword: {
+            enabled: true,
+            requireEmailVerification: options.requireEmailVerification ?? false,
+        },
         hooks: signupAuthHooks,
         databaseHooks: signupDatabaseHooks,
         // Google with a stubbed id-token check and profile: the account is
@@ -276,5 +280,94 @@ describe('real better-auth router: social account creation and the intent cookie
         const started = eventsNamed('signup_started')
         expect(started).toHaveLength(1)
         expect(started[0].properties.start_kind).toBe('implicit')
+    })
+})
+
+describe('real better-auth router: the GA4 sign_up cookie (once per NEW web account)', () => {
+    function gaSignUpCookies(response: Response) {
+        return response.headers
+            .getSetCookie()
+            .filter(c => c.startsWith(`${GA_SIGN_UP_COOKIE_NAME}=`))
+    }
+
+    function idTokenSignIn(
+        auth: ReturnType<typeof makeAuth>,
+        origin = 'http://localhost:3000',
+    ) {
+        return auth.handler(
+            new Request('http://localhost:3000/api/auth/sign-in/social', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', origin },
+                body: JSON.stringify({
+                    provider: 'google',
+                    idToken: { token: 'a.b.c' },
+                }),
+            }),
+        )
+    }
+
+    it('the email sign-up that creates the account sets cm_ga_signup=email, readable by the browser, carrying the method only', async () => {
+        const response = await signUp(makeAuth(), 'shopper@example.com')
+        expect(response.status).toBe(200)
+        const cookies = gaSignUpCookies(response)
+        expect(cookies).toHaveLength(1)
+        expect(cookies[0]).toMatch(
+            new RegExp(`^${GA_SIGN_UP_COOKIE_NAME}=email;`),
+        )
+        expect(cookies[0]).toMatch(/Path=\//)
+        expect(cookies[0]).toMatch(/Max-Age=86400/)
+        expect(cookies[0]).not.toMatch(/HttpOnly/i)
+        expect(cookies[0]).not.toContain('shopper')
+    })
+
+    it('a second sign-up with an address that already has an account gets no cookie (verification on: better-auth answers it like a success)', async () => {
+        const auth = makeAuth({ requireEmailVerification: true })
+        const first = await signUp(auth, 'shopper@example.com')
+        expect(gaSignUpCookies(first)).toHaveLength(1)
+        const again = await signUp(auth, 'shopper@example.com')
+        expect(gaSignUpCookies(again)).toHaveLength(0)
+    })
+
+    it('the social sign-in that creates the account sets cm_ga_signup=google; a later sign-in to the same account sets nothing', async () => {
+        const auth = makeAuth()
+        const created = await idTokenSignIn(auth)
+        expect(created.status).toBe(200)
+        const cookies = gaSignUpCookies(created)
+        expect(cookies).toHaveLength(1)
+        expect(cookies[0]).toMatch(
+            new RegExp(`^${GA_SIGN_UP_COOKIE_NAME}=google;`),
+        )
+
+        const signedInAgain = await idTokenSignIn(auth)
+        expect(signedInAgain.status).toBe(200)
+        expect(gaSignUpCookies(signedInAgain)).toHaveLength(0)
+    })
+
+    it('an account created from the browser extension gets no GA cookie (not a website GA session)', async () => {
+        const response = await idTokenSignIn(
+            makeAuth(),
+            'chrome-extension://abcdefghijklmnop',
+        )
+        expect(gaSignUpCookies(response)).toHaveLength(0)
+    })
+
+    it('a sign-in with email and password to an existing account sets nothing', async () => {
+        const auth = makeAuth()
+        await signUp(auth, 'shopper@example.com')
+        const signIn = await auth.handler(
+            new Request('http://localhost:3000/api/auth/sign-in/email', {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                    origin: 'http://localhost:3000',
+                },
+                body: JSON.stringify({
+                    email: 'shopper@example.com',
+                    password: 'Correct-horse-battery-9',
+                }),
+            }),
+        )
+        expect(signIn.status).toBe(200)
+        expect(gaSignUpCookies(signIn)).toHaveLength(0)
     })
 })

@@ -66,6 +66,11 @@ export const COUPONS_BODY = {
         "The open-source and privacy-first alternative to Honey. Automatically finds and applies the best coupon codes at checkout — without selling your data or hijacking creators' commissions.",
     emptyHeading: 'No coupons found',
     emptyBody: 'Try adjusting your filters',
+    // A store page with no codes at all (no filter active): tell the shopper
+    // how to add one instead of "adjust your filters".
+    noCodesBody:
+        'Know a working code? Add it below and help the next shopper save.',
+    noCodesCta: 'Add a code',
     endHeading: "You've seen all available coupons.",
     endBody: 'Check back soon for more deals',
     browserHeading: 'Available on Your Favorite Browser',

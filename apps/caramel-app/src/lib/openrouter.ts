@@ -1,5 +1,9 @@
+import { fastFailFetch, isAiUnavailableError } from '@/lib/ai-fast-fail'
 import { env } from '@/lib/env'
-import { fetchWithoutRedirects } from '@/lib/proxy-fallback-headers'
+import {
+    fetchWithoutRedirects,
+    isDevinoProxyUrl,
+} from '@/lib/proxy-fallback-headers'
 import * as Sentry from '@sentry/nextjs'
 
 const DEFAULT_MODEL = env.OPENROUTER_MODEL
@@ -33,17 +37,82 @@ export class OpenRouterError extends Error {
     readonly timedOut: boolean
     /** The underlying error (the tsconfig lib predates ES2022 `Error.cause`). */
     readonly cause?: unknown
+    /** True when the upstream answered 200 with no usable text (empty or
+     * whitespace content, e.g. a reply cut off at max_tokens before it wrote
+     * anything). A caller may retry once; it is never a silent success. */
+    readonly emptyReply: boolean
+    /** The upstream's finish_reason on an empty reply, when it sent one. */
+    readonly finishReason?: string
     constructor(
         message: string,
         status?: number,
-        options: { timedOut?: boolean; cause?: unknown } = {},
+        options: {
+            timedOut?: boolean
+            cause?: unknown
+            emptyReply?: boolean
+            finishReason?: string
+        } = {},
     ) {
         super(message)
         this.name = 'OpenRouterError'
         this.status = status
         this.timedOut = options.timedOut ?? false
         this.cause = options.cause
+        this.emptyReply = options.emptyReply ?? false
+        this.finishReason = options.finishReason
     }
+}
+
+/** The Devino proxy's routing report on a reply: which path answered
+ * (`X-ORF-Fallback`, e.g. `paid` or `free_second_model`) and how a
+ * requested free second model fared (`X-ORF-Free-Second-Model`, e.g.
+ * `served; model=…; reason=slow`). Absent headers stay undefined. */
+export function proxyRouteAttributes(headers: Headers): Record<string, string> {
+    const attrs: Record<string, string> = {}
+    const fallback = headers.get('x-orf-fallback')
+    const freeSecond = headers.get('x-orf-free-second-model')
+    const modelFallback = headers.get('x-orf-model-fallback')
+    if (fallback) attrs['orf.fallback'] = fallback
+    if (freeSecond) attrs['orf.free_second_model'] = freeSecond
+    if (modelFallback) attrs['orf.model_fallback'] = modelFallback
+    return attrs
+}
+
+/**
+ * Fast-fail bounds for a call through the Devino proxy (T-17816, rule C4g).
+ * Every chat() call is non-streamed, so the canonical non-streamed bounds
+ * apply (50 s first byte, 55 s for all attempts: the proxy holds a
+ * non-streamed reply up to 40 s before committing it), each capped at the
+ * caller's own timeoutMs, which stays the real budget of the call.
+ */
+export const NON_STREAMED_FIRST_BYTE_MS = 50_000
+export const NON_STREAMED_DEADLINE_MS = 55_000
+
+/** The global fetch, read at call time, that never follows a redirect. */
+const noRedirectFetch: typeof fetch = (input, init) =>
+    fetch(input, { ...init, redirect: 'error' })
+
+/**
+ * How one chat() call is sent.
+ *
+ * On the Devino proxy: fast-fail (ai-fast-fail.ts, the fleet copy). A dropped
+ * connection, a first-byte timeout or a 429/502/503/504 is retried at most
+ * twice, only while the call's budget leaves room; the paid-fallback headers
+ * ride the first attempt only; and no attempt follows a redirect, which would
+ * hand the key (and the paid key) to whatever host it names. That replaces
+ * fetchWithoutRedirects there, whose connect-only retry fast-fail covers.
+ *
+ * Anywhere else (OpenRouter direct): exactly what it was. One attempt; with
+ * the paid key, no redirect followed.
+ */
+function sendFor(timeoutMs: number, carriesFallbackKey: boolean): typeof fetch {
+    if (isDevinoProxyUrl(env.OPENROUTER_API_URL)) {
+        return fastFailFetch(noRedirectFetch, {
+            firstByteMs: Math.min(NON_STREAMED_FIRST_BYTE_MS, timeoutMs),
+            deadlineMs: Math.min(NON_STREAMED_DEADLINE_MS, timeoutMs),
+        })
+    }
+    return carriesFallbackKey ? fetchWithoutRedirects : fetch
 }
 
 export async function chat(
@@ -63,8 +132,9 @@ export async function chat(
     // their dashboard) — both stashed on the active span below.
     const requestId = crypto.randomUUID()
 
+    const timeoutMs = opts.timeoutMs ?? 8000
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 8000)
+    const timeout = setTimeout(() => controller.abort(), timeoutMs)
     try {
         const body: Record<string, unknown> = {
             model: opts.model || DEFAULT_MODEL,
@@ -77,17 +147,17 @@ export async function chat(
         }
         if (opts.reasoningEffort) body.reasoning_effort = opts.reasoningEffort
 
-        // env.OPENROUTER_API_URL defaults to https://openrouter.ai/api/v1 (no
-        // trailing slash), so with it unset this is exactly the URL this file
-        // used to hardcode; set, it points at an OpenAI-compatible relay such
-        // as the Devino proxy (https://proxyai.devino.ca/v1).
+        // env.OPENROUTER_API_URL defaults to the Devino proxy
+        // (https://proxyai.devino.ca/v1, no trailing slash); boot refuses an
+        // openrouter.ai URL and a paid sk-or key, so no call reaches
+        // OpenRouter directly (T-19010).
         // A request carrying the paid-fallback key follows no redirect: fetch
         // strips only Authorization and cookies on a cross-origin redirect,
         // so a plain fetch would hand X-ORF-Fallback-Key to the new host.
         const carriesFallbackKey = Object.keys(opts.headers ?? {}).some(
             name => name.toLowerCase() === 'x-orf-fallback-key',
         )
-        const send = carriesFallbackKey ? fetchWithoutRedirects : fetch
+        const send = sendFor(timeoutMs, carriesFallbackKey)
         const res = await send(`${env.OPENROUTER_API_URL}/chat/completions`, {
             method: 'POST',
             signal: controller.signal,
@@ -100,6 +170,19 @@ export async function chat(
                 'X-Request-Id': requestId,
             },
             body: JSON.stringify(body),
+        }).catch((error: unknown) => {
+            // Fast-fail gave up (the proxy stayed unreachable, or sent no reply
+            // headers within the budget): the same OpenRouterError a failed
+            // status is, with timedOut set so the callers report a slow
+            // upstream as a warning, as they do for their own abort.
+            if (isAiUnavailableError(error)) {
+                throw new OpenRouterError(
+                    `openrouter unavailable: ${error.detail}`,
+                    error.status,
+                    { timedOut: error.kind === 'timeout', cause: error },
+                )
+            }
+            throw error
         })
         if (!res.ok) {
             const detail = await res.text().catch(() => '')
@@ -110,7 +193,10 @@ export async function chat(
         }
         const json = (await res.json()) as {
             id?: string
-            choices?: { message?: { content?: string } }[]
+            choices?: {
+                message?: { content?: string | null }
+                finish_reason?: string | null
+            }[]
         }
 
         // No-op outside prod: Sentry.init only runs there (see
@@ -121,11 +207,26 @@ export async function chat(
             ...(typeof json?.id === 'string'
                 ? { 'openrouter.generation_id': json.id }
                 : {}),
+            ...proxyRouteAttributes(res.headers),
         })
 
-        const content = json?.choices?.[0]?.message?.content
-        if (typeof content !== 'string')
-            throw new OpenRouterError('empty response')
+        // A 200 with no usable text is a failure, never a result: an empty
+        // string (a reasoning model that spent max_tokens thinking, or an
+        // upstream that cut the reply) used to pass as success and every
+        // caller then read it as "the model said nothing" (T-19233).
+        const choice = json?.choices?.[0]
+        const content = choice?.message?.content
+        if (typeof content !== 'string' || content.trim() === '') {
+            const finishReason =
+                typeof choice?.finish_reason === 'string'
+                    ? choice.finish_reason
+                    : undefined
+            throw new OpenRouterError(
+                `empty response${finishReason ? ` (finish_reason=${finishReason})` : ''}`,
+                res.status,
+                { emptyReply: true, finishReason },
+            )
+        }
         return content
     } finally {
         clearTimeout(timeout)
