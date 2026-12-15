@@ -165,6 +165,10 @@ export const IngestCatalogPayloadSchema = z
             .max(INGEST_SOURCES_MAX)
             .default([]),
         force: z.boolean().default(false),
+        // Coupons only: never write a coupon whose id is already stored (see
+        // applyCatalogRows). Optional, so an older producer's payload parses
+        // and applies exactly as before.
+        insertOnly: z.boolean().optional(),
     })
     .refine(
         payload =>

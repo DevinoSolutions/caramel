@@ -166,6 +166,8 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
             tombstoned: 0,
             skippedReferral: 0,
             skippedIdMismatch: 1,
+            skippedExisting: 0,
+            skippedIdMismatchIds: ['103346'],
         })
         expect(captured).toHaveLength(0)
     })
@@ -209,6 +211,8 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
             tombstoned: 0,
             skippedReferral: 0,
             skippedIdMismatch: 1,
+            skippedExisting: 0,
+            skippedIdMismatchIds: ['103346'],
         })
         expect(captured).toHaveLength(0)
     })
@@ -298,6 +302,8 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
             tombstoned: 0,
             skippedReferral: 0,
             skippedIdMismatch: 1,
+            skippedExisting: 0,
+            skippedIdMismatchIds: ['103346'],
         })
         expect(writtenCoupons().map(w => w.id)).toEqual(['700', '701'])
     })
@@ -319,6 +325,11 @@ describe('applyCatalogRows - a pushed id that holds a different coupon is never 
         expect(result.gated).toBe(false)
         expect(result.coupons.tombstoned).toBe(0)
         expect(result.coupons.skippedIdMismatch).toBe(3)
+        expect(result.coupons.skippedIdMismatchIds).toEqual([
+            '801',
+            '802',
+            '803',
+        ])
     })
 
     it('keeps the 20% gate for real tombstones', async () => {

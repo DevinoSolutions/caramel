@@ -163,6 +163,66 @@ describe('applyCatalogRows — an id that holds a different coupon is never over
     })
 })
 
+describe('applyCatalogRows — insertOnly never touches a stored coupon (real pg)', () => {
+    // Prod 2026-12-14: the pipeline's listed-pending push carried a fresh scrape
+    // updated_at, so the plain upsert turned Verified codes into pending.
+    it('keeps a stored verdict byte-for-byte, inserts the new id, and names the mismatched id', async () => {
+        const kept = '800000201'
+        const clash = '800000202'
+        const fresh = '800000203'
+        await applyCatalogRows(
+            push([
+                coupon(kept, '2026-07-26T18:15:26.000Z', {
+                    site: 'fwrd.com',
+                    code: 'CANDY',
+                    status: 'valid',
+                    verification_message: 'Discount code applied successfully',
+                }),
+                coupon(clash, '2026-08-03T02:33:07.000Z', {
+                    site: 'vitabiotics.com',
+                    code: 'GPN10',
+                    status: 'pending',
+                }),
+            ]),
+        )
+        const keptBefore = await prisma.coupon.findUnique({
+            where: { id: kept },
+        })
+
+        const r = await applyCatalogRows({
+            ...push([
+                coupon(kept, '2026-12-14T20:29:21.000Z', {
+                    site: 'fwrd.com',
+                    code: 'CANDY',
+                    status: 'pending',
+                    title: 'scraped wording',
+                }),
+                coupon(clash, '2026-12-14T20:29:21.000Z', {
+                    site: 'splashwines.com',
+                    code: 'ADCCJ',
+                    status: 'pending',
+                }),
+                coupon(fresh, '2026-12-14T20:29:21.000Z', {
+                    status: 'pending',
+                }),
+            ]),
+            insertOnly: true,
+        })
+        expect(r.gated).toBe(false)
+        if (r.gated) return
+        expect(r.coupons.inserted).toBe(1)
+        expect(r.coupons.updated).toBe(0)
+        expect(r.coupons.skippedExisting).toBe(1)
+        expect(r.coupons.skippedIdMismatchIds).toEqual([clash])
+        expect(await prisma.coupon.findUnique({ where: { id: kept } })).toEqual(
+            keptBefore,
+        )
+        expect(
+            (await prisma.coupon.findUnique({ where: { id: fresh } }))?.status,
+        ).toBe('pending')
+    })
+})
+
 describe('applyCatalogRows — new_customers_only survives a push that omits it (real pg)', () => {
     // Owner decision 2026-10-19 (T-2956): the app labels kept referral codes
     // "New customers only". The pipeline does not send the flag, so its pushes

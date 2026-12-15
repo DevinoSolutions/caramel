@@ -62,6 +62,16 @@
 // currently-visible catalog is REFUSED (409, `gated`) unless `force: true`.
 // This guards against a broken producer wiping the catalog with one bad push;
 // a genuinely large expiry is still possible by resending with force.
+//
+// Insert-only (`insertOnly: true`, coupons only): a coupon whose id is already
+// stored is never written, whatever its `updated_at` (counted
+// `skippedExisting`), and the upsert becomes ON CONFLICT DO NOTHING. A producer
+// sends it when it offers rows it has no verdict for (the pipeline's listed but
+// untested codes): its scrape bumps `updated_at`, so the only-if-newer rule let
+// such a push overwrite a stored verdict with `pending` (2026-12-14: 3 Verified
+// codes went Unverified, 8 `invalid` ones were shown again). Nothing stored can
+// change, so an insert-only push never tombstones. Absent or false, the push is
+// the delta upsert described above, unchanged.
 import { Prisma } from '@/generated/prisma/client'
 import type { IngestCatalogPayload } from '@/lib/catalog/ingestSchemas'
 import { couponInputNamesOtherField } from '@/lib/catalog/storeConfigSanity'
@@ -84,7 +94,9 @@ export interface CatalogGate {
  * skippedReferral are personal referral codes (isReferralCoupon) that were not
  * in the catalog yet and so were never inserted; skippedIdMismatch are rows
  * whose id is stored with a DIFFERENT coupon (isSameCatalogCoupon), never
- * written. */
+ * written, and `skippedIdMismatchIds` names every one of them so the producer
+ * knows they were not delivered; skippedExisting are rows an insert-only push
+ * found already stored (always 0 without `insertOnly`). */
 export interface CatalogCounts {
     inserted: number
     updated: number
@@ -92,6 +104,21 @@ export interface CatalogCounts {
     tombstoned: number
     skippedReferral: number
     skippedIdMismatch: number
+    skippedExisting: number
+    skippedIdMismatchIds: string[]
+}
+
+function emptyCatalogCounts(): CatalogCounts {
+    return {
+        inserted: 0,
+        updated: 0,
+        skippedOlder: 0,
+        tombstoned: 0,
+        skippedReferral: 0,
+        skippedIdMismatch: 0,
+        skippedExisting: 0,
+        skippedIdMismatchIds: [],
+    }
 }
 
 /** store_configs outcome. `upserted` is the number of rows offered after
@@ -215,9 +242,10 @@ const MISMATCH_LOG_ID_LIMIT = 50
  * One summary line per applied push, plus a warning naming the mismatched ids
  * (never codes) when any were skipped. Counts and ids only.
  */
-function logCouponOutcome(counts: CatalogCounts, mismatchedIds: string[]) {
+function logCouponOutcome(counts: CatalogCounts) {
+    const mismatchedIds = counts.skippedIdMismatchIds
     console.info(
-        `[ingest/catalog] coupons inserted=${counts.inserted} updated=${counts.updated} skippedOlder=${counts.skippedOlder} tombstoned=${counts.tombstoned} skippedReferral=${counts.skippedReferral} skippedIdMismatch=${counts.skippedIdMismatch}`,
+        `[ingest/catalog] coupons inserted=${counts.inserted} updated=${counts.updated} skippedOlder=${counts.skippedOlder} tombstoned=${counts.tombstoned} skippedReferral=${counts.skippedReferral} skippedIdMismatch=${counts.skippedIdMismatch} skippedExisting=${counts.skippedExisting}`,
     )
     if (mismatchedIds.length === 0) return
     const named = mismatchedIds.slice(0, MISMATCH_LOG_ID_LIMIT).join(',')
@@ -440,8 +468,8 @@ export async function applyCatalogRows(
     payload: IngestCatalogPayload,
 ): Promise<ApplyResult> {
     const { force } = payload
+    const insertOnly = payload.insertOnly === true
     // Filled inside the transaction, logged only once it commits.
-    const mismatchedIds: string[] = []
     const skippedStoreConfigNames: string[] = []
 
     try {
@@ -453,14 +481,7 @@ export async function applyCatalogRows(
                     c => c.id,
                     c => c.updated_at,
                 )
-                const couponCounts: CatalogCounts = {
-                    inserted: 0,
-                    updated: 0,
-                    skippedOlder: 0,
-                    tombstoned: 0,
-                    skippedReferral: 0,
-                    skippedIdMismatch: 0,
-                }
+                const couponCounts = emptyCatalogCounts()
 
                 if (coupons.length > 0) {
                     // Current state of every pushed id (chunked so a huge push
@@ -523,7 +544,13 @@ export async function applyCatalogRows(
                         // touched, whatever its timestamps or referral wording.
                         if (cur && !isSameCatalogCoupon(cur, pushed)) {
                             couponCounts.skippedIdMismatch++
-                            mismatchedIds.push(pushed.id)
+                            couponCounts.skippedIdMismatchIds.push(pushed.id)
+                            continue
+                        }
+                        // Insert-only: a stored coupon is never touched, so a
+                        // row with no verdict cannot overwrite one.
+                        if (insertOnly && cur) {
+                            couponCounts.skippedExisting++
                             continue
                         }
                         const isReferral =
@@ -588,6 +615,18 @@ export async function applyCatalogRows(
                             r =>
                                 Prisma.sql`(${r.id}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null})`,
                         )
+                        if (insertOnly) {
+                            // A row stored by a concurrent write since the
+                            // snapshot read stays as it is.
+                            await tx.$executeRaw(
+                                Prisma.sql`
+                                    INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only)
+                                    VALUES ${Prisma.join(tuples)}
+                                    ON CONFLICT (id) DO NOTHING
+                                `,
+                            )
+                            continue
+                        }
                         await tx.$executeRaw(
                             Prisma.sql`
                                 INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only)
@@ -710,7 +749,7 @@ export async function applyCatalogRows(
                 timeout: 120_000,
             },
         )
-        logCouponOutcome(result.coupons, mismatchedIds)
+        logCouponOutcome(result.coupons)
         logUnservedStoreConfigs(payload.storeConfigs)
         logStoreConfigsSkippedOlder(skippedStoreConfigNames)
         return result
@@ -719,14 +758,7 @@ export async function applyCatalogRows(
             return {
                 gated: true,
                 gate: error.gate,
-                coupons: {
-                    inserted: 0,
-                    updated: 0,
-                    skippedOlder: 0,
-                    tombstoned: 0,
-                    skippedReferral: 0,
-                    skippedIdMismatch: 0,
-                },
+                coupons: emptyCatalogCounts(),
                 storeConfigs: {
                     upserted: 0,
                     skippedOlder: 0,
