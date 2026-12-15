@@ -36,6 +36,14 @@
 //   4,314 stores with live codes (sitemap /coupons/<store> URLs) from PROD on
 //   2026-09-11, rounded DOWN. Never round up, and never derive the catalog
 //   size from /api/coupons/stats (a valid-only trust census that undercounts).
+// - no-coupons answer (2026-12-15, the support desk's most repeated question
+//   that month): both quoted headings are the popup's own strings in
+//   apps/caramel-extension/entrypoints/popup/views/UnsupportedView.tsx (the
+//   covered-but-dry body ends "We'll keep looking."; the supplier pipeline
+//   keeps pushing catalog deltas to /api/ingest/catalog); "Request Support" is
+//   the button on a /coupons/<store> page for a store Caramel does not cover
+//   (SuggestionForm, `unknownStore` branch). Pinned by
+//   tests/unit/faq-items-no-coupons-claims.test.ts.
 export const faqItems: ReadonlyArray<{ question: string; answer: string }> = [
     {
         question: 'Does Caramel replace or hijack creator affiliate links?',
@@ -80,5 +88,9 @@ export const faqItems: ReadonlyArray<{ question: string; answer: string }> = [
     {
         question: 'Can I share a coupon code with Caramel?',
         answer: "Yes. Sign in, open the store's page on Caramel and use Add a code — it shows to other shoppers as Unverified until someone reports it worked. The extension can also share a code for you, but only if you agree: this is off by default, and it turns on only when you accept the extension's own prompt or switch on the extension setting \"Share codes I enter at checkout\". Once it is on, it sends a code you typed yourself once the store accepts it, and you can turn that off at any time in the extension's settings. Either way we store only the code, the store, and your account (to limit abuse), never your cart, order or payment details, and shared codes appear to other shoppers without your name.",
+    },
+    {
+        question: 'What if Caramel has no coupons for a store?',
+        answer: 'The extension tells you which case it is. "No coupons for this site yet" means Caramel doesn\'t cover that store yet. "No working codes right now" means Caramel covers the store, but none of its codes are working at the moment, and it keeps looking. To ask us to add a store, open the store\'s page on Caramel and use Request Support.',
     },
 ]
