@@ -127,14 +127,226 @@ describe('storeDisplayName', () => {
         ['wolfandbadger.com', 'Wolf & Badger'],
     ]
 
-    it.each(BRAND_CASING_SWEEP)('%s is shown as %s', (base, brand) => {
+    // 2026-12-15: stores whose Search Console queries (28 days to 2026-12-12)
+    // spell the brand apart from the mashed domain ("humble bundle promo code"
+    // for humblebundle.com), ranked by impressions, each spelling read from
+    // the store's own site. Domain = the store's page with the most
+    // impressions.
+    const BRAND_NAME_SWEEP_2026_12: Array<[string, string]> = [
+        ['1800contacts.com', '1-800 Contacts'],
+        ['1800flowers.ca', '1-800-Flowers'],
+        ['1800gotjunk.com', '1-800-GOT-JUNK'],
+        ['1800petmeds.com', '1800PetMeds'],
+        ['1upnutrition.com', '1 Up Nutrition'],
+        ['23andme.com', '23andMe'],
+        ['32degrees.com', '32 Degrees'],
+        ['7amenfant.com', '7AM Enfant'],
+        ['7forallmankind.com', '7 For All Mankind'],
+        ['abbottlyon.com', 'Abbott Lyon'],
+        ['abebooks.com', 'AbeBooks'],
+        ['acehardware.com', 'Ace Hardware'],
+        ['acmetools.com', 'Acme Tools'],
+        ['airportparkingreservations.com', 'Airport Parking Reservations'],
+        ['alexandani.com', 'Alex and Ani'],
+        ['americangirl.com', 'American Girl'],
+        ['americangolf.co.uk', 'American Golf'],
+        ['applebees.com', "Applebee's"],
+        ['appliancesdirect.co.uk', 'AppliancesDirect'],
+        ['aspinaloflondon.com', 'Aspinal of London'],
+        ['att.com', 'AT&T'],
+        ['avantitravelinsurance.co.uk', 'Avanti Travel Insurance'],
+        ['backmarket.com', 'Back Market'],
+        ['bakedbymelissa.com', 'Baked by Melissa'],
+        ['bakemeawish.com', 'Bake Me A Wish'],
+        ['bambulab.com', 'Bambu Lab'],
+        ['bananarepublic.com', 'Banana Republic'],
+        ['barenecessities.com', 'Bare Necessities'],
+        ['barnesandnoble.com', 'Barnes & Noble'],
+        ['basspro.com', 'Bass Pro'],
+        ['beautybay.com', 'Beauty Bay'],
+        ['bedbathandbeyond.com', 'Bed Bath & Beyond'],
+        ['betterhelp.com', 'BetterHelp'],
+        ['betterworld.com', 'Better World'],
+        ['bhphotovideo.com', 'B&H Photo Video'],
+        ['big5sportinggoods.com', 'Big 5 Sporting Goods'],
+        ['birchlane.com', 'Birch Lane'],
+        ['blenderseyewear.com', 'Blenders Eyewear'],
+        ['bodenusa.com', 'Boden USA'],
+        ['boscovs.com', "Boscov's"],
+        ['bostonproper.com', 'Boston Proper'],
+        ['brooksrunning.com', 'Brooks Running'],
+        ['brusselsairlines.com', 'Brussels Airlines'],
+        ['buildabear.com', 'Build-A-Bear'],
+        ['burtsbeesbaby.com', "Burt's Bees Baby"],
+        ['butcherbox.com', 'ButcherBox'],
+        ['canvasprints.com', 'Canvas Prints'],
+        ['carphonewarehouse.com', 'Carphone Warehouse'],
+        ['catfootwear.com', 'CAT Footwear'],
+        ['chalktalksports.com', 'ChalkTalk Sports'],
+        ['champssports.com', 'Champs Sports'],
+        ['charlestyrwhitt.com', 'Charles Tyrwhitt'],
+        ['charlotterusse.com', 'Charlotte Russe'],
+        ['contactsdirect.com', 'ContactsDirect'],
+        ['coxandcox.co.uk', 'Cox & Cox'],
+        ['crewclothing.co.uk', 'Crew Clothing'],
+        ['cricketwireless.com', 'Cricket Wireless'],
+        ['currentcatalog.com', 'Current Catalog'],
+        ['customink.com', 'Custom Ink'],
+        ['cutsclothing.com', 'Cuts Clothing'],
+        ['cyberghostvpn.com', 'CyberGhost VPN'],
+        ['cyclegear.com', 'Cycle Gear'],
+        ['davidsbridal.com', "David's Bridal"],
+        ['davidstea.com', 'DAVIDsTEA'],
+        ['dealdash.com', 'DealDash'],
+        ['deepdiscount.com', 'Deep Discount'],
+        ['dillards.com', "Dillard's"],
+        ['disneystore.com', 'Disney Store'],
+        ['dollskill.com', 'Dolls Kill'],
+        ['easeus.com', 'EaseUS'],
+        ['eatnpark.com', "Eat'n Park"],
+        ['ediblearrangements.ca', 'Edible Arrangements'],
+        ['ejuiceconnect.com', 'E-Juice Connect'],
+        ['elementvape.com', 'Element Vape'],
+        ['ernestjones.co.uk', 'Ernest Jones'],
+        ['expressvpn.com', 'ExpressVPN'],
+        ['fahertybrand.com', 'Faherty Brand'],
+        ['famousfootwear.com', 'Famous Footwear'],
+        ['fashionnova.com', 'Fashion Nova'],
+        ['fcpeuro.com', 'FCP Euro'],
+        ['fentybeauty.com', 'Fenty Beauty'],
+        ['fineartamerica.com', 'Fine Art America'],
+        ['finishline.com', 'Finish Line'],
+        ['footlocker.ca', 'Foot Locker'],
+        ['forever21.com', 'Forever 21'],
+        ['fossilfarms.com', 'Fossil Farms'],
+        ['fredericks.com', "Frederick's"],
+        ['fromyouflowers.com', 'FromYouFlowers'],
+        ['funkypigeon.com', 'Funky Pigeon'],
+        ['gapfactory.com', 'Gap Factory'],
+        ['garageclothing.com', 'Garage Clothing'],
+        ['gardeningexpress.co.uk', 'Gardening Express'],
+        ['gerberchildrenswear.com', 'Gerber Childrenswear'],
+        ['gnc.com', 'GNC'],
+        ['gocity.com', 'Go City'],
+        ['golfgeardirect.co.uk', 'Golf Gear Direct'],
+        ['gourmetgiftbaskets.com', 'Gourmet Gift Baskets'],
+        ['grandinroad.com', 'Grandin Road'],
+        ['greatwolf.com', 'Great Wolf'],
+        ['gundrymd.com', 'Gundry MD'],
+        ['harmankardon.com', 'Harman Kardon'],
+        ['harveynichols.com', 'Harvey Nichols'],
+        ['hellobello.com', 'Hello Bello'],
+        ['hellomolly.com', 'Hello Molly'],
+        ['hickoryfarms.com', 'Hickory Farms'],
+        ['homechef.com', 'Home Chef'],
+        ['homedepot.ca', 'Home Depot'],
+        ['humblebundle.com', 'Humble Bundle'],
+        ['itcosmetics.com', 'IT Cosmetics'],
+        ['jimmyjohns.com', "Jimmy John's"],
+        ['joebrowns.co.uk', 'Joe Browns'],
+        ['johnlewis.com', 'John Lewis'],
+        ['jossandmain.com', 'Joss & Main'],
+        ['katespadeoutlet.com', 'Kate Spade Outlet'],
+        ['legalzoom.com', 'LegalZoom'],
+        ['lifeisgood.com', 'Life is Good'],
+        ['linenchest.com', 'Linen Chest'],
+        ['llbean.com', 'L.L.Bean'],
+        ['loopearplugs.com', 'Loop Earplugs'],
+        ['lovelyskin.com', 'LovelySkin'],
+        ['macys.com', "Macy's"],
+        ['mangooutlet.com', 'Mango Outlet'],
+        ['marks.com', "Mark's"],
+        ['mcafee.com', 'McAfee'],
+        ['mcgeeandco.com', 'McGee & Co.'],
+        ['menswearhouse.com', "Men's Wearhouse"],
+        ['midwayusa.com', 'MidwayUSA'],
+        ['misfitsmarket.com', 'Misfits Market'],
+        ['neimanmarcus.com', 'Neiman Marcus'],
+        ['newyorkpass.com', 'New York Pass'],
+        ['nfl.com', 'NFL'],
+        ['officedepot.com', 'Office Depot'],
+        ['oralb.com', 'Oral-B'],
+        ['oreilly.com', "O'Reilly"],
+        ['orientaltrading.com', 'Oriental Trading'],
+        ['pandaexpress.com', 'Panda Express'],
+        ['peachyairportparking.com', 'Peachy Airport Parking'],
+        ['penhaligons.com', "Penhaligon's"],
+        ['perryellis.com', 'Perry Ellis'],
+        ['petdrugsonline.co.uk', 'Pet Drugs Online'],
+        ['pharmacyonline.com.au', 'Pharmacy Online'],
+        ['pier1.com', 'Pier 1'],
+        ['pinklily.com', 'Pink Lily'],
+        ['playbaseball.com', 'Play Baseball'],
+        ['prodirectsoccer.com', 'Pro:Direct Soccer'],
+        ['publicdesire.com', 'Public Desire'],
+        ['radissonhotels.com', 'Radisson Hotels'],
+        ['revolutionbeauty.com', 'Revolution Beauty'],
+        ['royalcanin.com', 'Royal Canin'],
+        ['rugsusa.com', 'Rugs USA'],
+        ['saxxunderwear.com', 'SAXX Underwear'],
+        ['searspartsdirect.com', 'Sears PartsDirect'],
+        ['shoecarnival.com', 'Shoe Carnival'],
+        ['shoestation.com', 'Shoe Station'],
+        ['sierralivingconcepts.com', 'Sierra Living Concepts'],
+        ['sleepnumber.com', 'Sleep Number'],
+        ['slipcovershop.com', 'Slipcover Shop'],
+        ['smokecartel.com', 'Smoke Cartel'],
+        ['softsurroundings.com', 'Soft Surroundings'],
+        ['sparkpaws.com', 'Spark Paws'],
+        ['spirithalloween.com', 'Spirit Halloween'],
+        ['spoonfulofcomfort.com', 'Spoonful of Comfort'],
+        ['sportsdirect.com', 'Sports Direct'],
+        ['sportsmansguide.com', "Sportsman's Guide"],
+        ['stanley1913.com', 'Stanley 1913'],
+        ['stickermule.com', 'Sticker Mule'],
+        ['stockx.com', 'StockX'],
+        ['stuckonyou.com.au', 'Stuck On You'],
+        ['suitdirect.co.uk', 'Suit Direct'],
+        ['swansonvitamins.com', 'Swanson Vitamins'],
+        ['tartecosmetics.com', 'Tarte Cosmetics'],
+        ['tedbaker.com', 'Ted Baker'],
+        ['thegamecollection.net', 'The Game Collection'],
+        ['theiconic.com.au', 'The Iconic'],
+        ['theluxurycloset.com', 'The Luxury Closet'],
+        ['thenorthface.com', 'The North Face'],
+        ['theordinary.com', 'The Ordinary'],
+        ['theoutnet.com', 'The Outnet'],
+        ['therealreal.com', 'The RealReal'],
+        ['theworks.co.uk', 'The Works'],
+        ['thisworks.com', 'This Works'],
+        ['thriftbooks.com', 'ThriftBooks'],
+        ['thrivecausemetics.com', 'Thrive Causemetics'],
+        ['thrivemarket.com', 'Thrive Market'],
+        ['tourradar.com', 'TourRadar'],
+        ['toysrus.com', 'Toys"R"Us'],
+        ['tractorsupply.com', 'Tractor Supply'],
+        ['turtlebeach.com', 'Turtle Beach'],
+        ['urbandecay.com', 'Urban Decay'],
+        ['vicicollection.com', 'VICI Collection'],
+        ['victorianplumbing.co.uk', 'Victorian Plumbing'],
+        ['victoriassecret.com', "Victoria's Secret"],
+        ['visiondirect.co.uk', 'Vision Direct'],
+        ['viviennewestwood.com', 'Vivienne Westwood'],
+        ['weightwatchers.com', 'WeightWatchers'],
+        ['weirdfish.co.uk', 'Weird Fish'],
+        ['whitefoxboutique.com.au', 'White Fox Boutique'],
+        ['whitehouseblackmarket.com', 'White House Black Market'],
+        ['whitestuff.com', 'White Stuff'],
+        ['womanwithin.com', 'Woman Within'],
+        ['worldmarket.com', 'World Market'],
+        ['xfinitymobile.com', 'Xfinity Mobile'],
+    ]
+
+    const ALL_SPELLINGS = [...BRAND_CASING_SWEEP, ...BRAND_NAME_SWEEP_2026_12]
+
+    it.each(ALL_SPELLINGS)('%s is shown as %s', (base, brand) => {
         expect(storeDisplayName(base)).toBe(brand)
     })
 
     // A spelling only re-cases, re-spaces or re-punctuates the domain label
     // ("&" may stand for "and" or for nothing): it never renames the store,
     // so the title still names exactly what the shopper searched.
-    it.each(BRAND_CASING_SWEEP)(
+    it.each(ALL_SPELLINGS)(
         '%s: the spelling is the domain label, re-cased',
         (base, brand) => {
             const letters = (text: string) =>
@@ -147,7 +359,7 @@ describe('storeDisplayName', () => {
         },
     )
 
-    it.each(BRAND_CASING_SWEEP)(
+    it.each(ALL_SPELLINGS)(
         '%s: every title stays within 60 characters',
         base => {
             for (const uk of [false, true]) {
@@ -167,6 +379,46 @@ describe('storeDisplayName', () => {
             }
         },
     )
+
+    it('a label on every suffix of the store takes the same spelling', () => {
+        expect(storeDisplayName('1800flowers.com')).toBe('1-800-Flowers')
+        expect(storeDisplayName('thenorthface.co.uk')).toBe('The North Face')
+        expect(storeDisplayName('ediblearrangements.com')).toBe(
+            'Edible Arrangements',
+        )
+    })
+
+    it('a mashed domain with no verified spelling keeps the title-cased label', () => {
+        // teacherspayteachers.com calls itself "TPT" on its own site, so no
+        // spelling was added; 4imprint.com is already the brand's spelling.
+        expect(storeDisplayName('teacherspayteachers.com')).toBe(
+            'Teacherspayteachers',
+        )
+        expect(storeDisplayName('4imprint.com')).toBe('4imprint')
+        expect(storeDisplayName('countrymusichalloffame.org')).toBe(
+            'Countrymusichalloffame',
+        )
+    })
+
+    it('the searched brand leads the store titles the sweep targeted', () => {
+        const title = (base: string, uk: boolean, total: number) =>
+            buildStoreTitle({
+                base,
+                total,
+                facts: facts({ lastUpdated: new Date('2026-10-01T00:00:00Z') }),
+                uk,
+                now: NOW,
+            })
+        expect(title('humblebundle.com', false, 30)).toBe(
+            'Humble Bundle Promo Codes & Coupons: 30 Codes, October 2026',
+        )
+        expect(title('joebrowns.co.uk', true, 12)).toBe(
+            'Joe Browns Discount Codes & Vouchers: 12 Codes, October 2026',
+        )
+        expect(title('1800flowers.ca', false, 9)).toBe(
+            '1-800-Flowers Promo Codes & Coupons: 9 Codes, October 2026',
+        )
+    })
 })
 
 describe('buildStoreTitle', () => {
