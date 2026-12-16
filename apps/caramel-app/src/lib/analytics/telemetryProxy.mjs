@@ -45,6 +45,64 @@ function isPlaceholderHost(hostname) {
 }
 
 /**
+ * Pure: the PostHog origin the telemetry path proxies to, or `null` when no
+ * proxy is wanted (dataset not `production`, no host, `.invalid` placeholder).
+ * A set-but-malformed host THROWS (see buildTelemetryRewrites).
+ *
+ * @param {{ dataset?: string, host?: string }} input
+ * @returns {string | null}
+ */
+export function resolveTelemetryOrigin(input) {
+    if (input.dataset !== 'production') return null
+    const raw = input.host?.trim()
+    if (!raw) return null
+
+    let target
+    try {
+        target = new URL(raw)
+    } catch (cause) {
+        throw new Error(
+            `NEXT_PUBLIC_POSTHOG_HOST is not a valid URL ("${raw}"): cannot build the ${TELEMETRY_PATH} PostHog proxy rewrites`,
+            { cause },
+        )
+    }
+    if (target.protocol !== 'https:' && target.protocol !== 'http:') {
+        throw new Error(
+            `NEXT_PUBLIC_POSTHOG_HOST must be http(s) ("${raw}"): cannot build the ${TELEMETRY_PATH} PostHog proxy rewrites`,
+        )
+    }
+    if (isPlaceholderHost(target.hostname)) return null
+
+    return target.origin
+}
+
+/** The internal route that stamps the visitor IP on capture POSTs. */
+export const TELEMETRY_CAPTURE_ROUTE = '/api/telemetry-capture'
+
+/**
+ * Pure: the `beforeFiles` rewrites that send the event-capture POSTs
+ * (`/e`, `/i/v0/e`, with or without the trailing slash) to
+ * TELEMETRY_CAPTURE_ROUTE instead of straight to PostHog. Self-hosted PostHog
+ * ignores X-Forwarded-For from our hop and would record the server's IP on
+ * every browser event; the route stamps `properties.$ip` first. Same
+ * emptiness/throw rules as buildTelemetryRewrites. Every other telemetry path
+ * (flags, static, /s recordings) keeps the plain afterFiles rewrites.
+ *
+ * @param {{ dataset?: string, host?: string }} input
+ * @returns {{ source: string, destination: string }[]}
+ */
+export function buildTelemetryCaptureRewrites(input) {
+    if (resolveTelemetryOrigin(input) === null) return []
+    return [
+        {
+            source: `${TELEMETRY_PATH}/i/v0/e`,
+            destination: TELEMETRY_CAPTURE_ROUTE,
+        },
+        { source: `${TELEMETRY_PATH}/e`, destination: TELEMETRY_CAPTURE_ROUTE },
+    ]
+}
+
+/**
  * Pure: the `rewrites()` entries that proxy `TELEMETRY_PATH` to PostHog.
  *
  * - Only the `production` dataset is proxied. The browser init (posthogHosts.ts)
@@ -74,27 +132,8 @@ function isPlaceholderHost(hostname) {
  * @returns {{ source: string, destination: string }[]}
  */
 export function buildTelemetryRewrites(input) {
-    if (input.dataset !== 'production') return []
-    const raw = input.host?.trim()
-    if (!raw) return []
-
-    let target
-    try {
-        target = new URL(raw)
-    } catch (cause) {
-        throw new Error(
-            `NEXT_PUBLIC_POSTHOG_HOST is not a valid URL ("${raw}"): cannot build the ${TELEMETRY_PATH} PostHog proxy rewrites`,
-            { cause },
-        )
-    }
-    if (target.protocol !== 'https:' && target.protocol !== 'http:') {
-        throw new Error(
-            `NEXT_PUBLIC_POSTHOG_HOST must be http(s) ("${raw}"): cannot build the ${TELEMETRY_PATH} PostHog proxy rewrites`,
-        )
-    }
-    if (isPlaceholderHost(target.hostname)) return []
-
-    const origin = target.origin
+    const origin = resolveTelemetryOrigin(input)
+    if (origin === null) return []
     return [
         {
             source: `${TELEMETRY_PATH}/static/:path*`,
