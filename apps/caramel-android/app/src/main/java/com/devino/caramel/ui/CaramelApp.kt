@@ -77,7 +77,7 @@ private fun ShellTab.icon(): ImageVector = when (this) {
 /**
  * The app shell: grabcaramel.com in a WebView under four tabs, plus the native sign-in sheet (the
  * only native screen left; Google refuses OAuth inside a WebView). Google signs in through
- * Credential Manager ([onStartGoogleSignIn]); Apple through the browser tab ([onStartSignIn]). The session store and the
+ * Credential Manager ([onStartGoogleSignIn]); Apple through the browser tab ([onStartSignIn]); email and password through [EmailSignInDialog]. The session store and the
  * Keystore-backed token live in [AppContainer].
  *
  * [requestedUrl] is an AppLinkGuard-approved URL from an intent (or null); the shell loads it and
@@ -108,6 +108,7 @@ fun CaramelApp(
     var selectedTab by remember { mutableStateOf(ShellTab.DEALS) }
     var canGoBack by remember { mutableStateOf(false) }
     var showSignIn by remember { mutableStateOf(false) }
+    var showEmailSignIn by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -191,6 +192,23 @@ fun CaramelApp(
                 OAuthProvider.GOOGLE -> onStartGoogleSignIn(hadToken)
                 OAuthProvider.APPLE -> container.session.beginSignIn(provider, keepError = hadToken)?.let(onStartSignIn)
             }
+        }
+    }
+
+    // Email and password: same ending as Google. The old token (if any) is signed out first, then the credentials are
+    // traded for a bearer, and the token change links the web tabs like any sign-in. The dialog stays open while the
+    // server answers and closes on success; a refusal stays on screen next to the fields.
+    val signInWithEmail: (String, String) -> Unit = { email, password ->
+        shopperTapped()
+        scope.launch {
+            val hadToken = container.session.token != null
+            if (hadToken) {
+                container.webSession.reset()
+                container.session.signOut()
+            }
+            container.session.beginNativeSignIn(keepError = hadToken)
+            container.session.completeEmailSignIn(email.trim(), password)
+            if (container.session.token != null) showEmailSignIn = false
         }
     }
 
@@ -419,9 +437,26 @@ fun CaramelApp(
                         enabled = !session.isSigningIn,
                         onClick = { signInWith(OAuthProvider.GOOGLE) },
                     ) { Text("Continue with Google") }
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !session.isSigningIn,
+                        onClick = {
+                            showSignIn = false
+                            showEmailSignIn = true
+                        },
+                    ) { Text("Continue with email") }
                 }
             },
             confirmButton = { TextButton(onClick = { showSignIn = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (showEmailSignIn) {
+        EmailSignInDialog(
+            isSigningIn = session.isSigningIn,
+            errorMessage = session.errorMessage,
+            onSubmit = { email, password -> signInWithEmail(email, password) },
+            onDismiss = { showEmailSignIn = false },
         )
     }
 

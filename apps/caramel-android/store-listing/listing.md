@@ -54,7 +54,7 @@ wanted, `Caramel: Coupon Finder & Promo Codes` is the existing Safari name, EXT 
 > - No data selling: Caramel doesn't sell your data. You can browse Deals and Search without an account.
 > - Open source: the full code is public under the AGPL-3.0 license at github.com/DevinoSolutions/caramel.
 >
-> Sign in with Apple or Google (optional) to sync your saved stores and see what Caramel has saved you. You can sign out or delete your account from inside the app.
+> Sign in with Apple, Google or email and password (optional) to sync your saved stores and see what Caramel has saved you. You can sign out or delete your account from inside the app.
 >
 > Questions or something not working? See the Support page at grabcaramel.com/support: a human replies within 1 business day.
 
@@ -66,7 +66,7 @@ Claim trace:
   "Only talks to grabcaramel.com" was dropped: the WebView can follow a link out to a retailer, and `ExternalLinkPolicy` then opens
   it in the browser, so the app itself does not browse other sites, but the claim is not worth the risk.
 - "Open source ... AGPL-3.0 ... github.com/DevinoSolutions/caramel": EXT bullet.
-- Sign in with Apple or Google: SHELL `ui/CaramelApp.kt` (sign-in sheet) and `core/SessionStore.kt`. Sync and savings: WEB `/profile`
+- Sign in with Apple, Google or email: SHELL `ui/CaramelApp.kt` (sign-in sheet) and `core/SessionStore.kt`. Sync and savings: WEB `/profile`
   through the web session handoff (T-7852, `web/WebSessionHandoff.kt`; **wired but never run on a device: do a real sign-in on a device
   and confirm Saved and Account show a signed-in `/profile` before submitting**).
 - Support sentence: SUP, "a human replies within 1 business day".

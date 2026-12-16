@@ -223,6 +223,45 @@ class SessionStoreTest {
     }
 
     @Test
+    fun emailSignInStoresTheBearerLikeGoogle() = runBlocking {
+        val (api, transport) = routed { _, path ->
+            if (path == "/api/extension/login") ok("""{"token":"bearer-e","username":"erin"}""") else null
+        }
+        val tokens = MemoryTokenStore()
+        val store = SessionStore(api, tokens) { pkce }
+
+        store.beginNativeSignIn()
+        store.completeEmailSignIn("erin@example.test", "pw-1")
+
+        assertEquals("bearer-e", tokens.token)
+        assertEquals("erin", store.state.value.username)
+        assertTrue(store.state.value.isSignedIn)
+        assertFalse(store.state.value.isSigningIn)
+        assertNull(store.state.value.errorMessage)
+        assertEquals("""{"email":"erin@example.test","password":"pw-1"}""", transport.requests.single().body)
+    }
+
+    @Test
+    fun emailSignInRefusedByTheServerShowsWhyAndSignsNobodyIn() = runBlocking {
+        val (api, _) = routed { _, path ->
+            if (path == "/api/extension/login") {
+                HttpResponse(401, """{"error":"Please verify your email first. Check your inbox for the verification link."}""")
+            } else {
+                null
+            }
+        }
+        val tokens = MemoryTokenStore()
+        val store = SessionStore(api, tokens) { pkce }
+        store.beginNativeSignIn()
+        store.completeEmailSignIn("erin@example.test", "pw-1")
+
+        assertNull(tokens.token)
+        assertFalse(store.state.value.isSignedIn)
+        assertFalse(store.state.value.isSigningIn)
+        assertTrue(store.state.value.errorMessage!!.contains("Please verify your email first"))
+    }
+
+    @Test
     fun cancellingTheNativeSheetIsNotAnError() {
         val (api, _) = routed()
         val store = SessionStore(api, MemoryTokenStore()) { pkce }
