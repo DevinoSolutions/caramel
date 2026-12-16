@@ -9,6 +9,19 @@ plugins {
 // is left UNSIGNED and the workflow's own secret check is what fails loudly.
 val releaseKeystorePath: String? = System.getenv("CARAMEL_KEYSTORE_PATH")
 
+// Store lane. Default (no property) is the Play build, exactly what ships to Play. -PCARAMEL_STORE=amazon is the Amazon
+// Appstore (Fire OS) build, which has no Google Play services: it compiles src/storeAmazon instead of src/storePlay
+// (a stub of the native Google sign-in that sends the shopper to the browser sign-in), leaves out Credential Manager, its
+// Play Services provider and googleid, and does not apply proguard-rules-play.pro. A Gradle property and not a product
+// flavor on purpose: a flavor would rename the release tasks and outputs (assembleRelease, outputs/apk/release,
+// outputs/bundle/release) that release-android-app.yml calls by name. Used by .github/workflows/amazon-package.yml and,
+// as an unsigned build, by the verify job of release-android-app.yml on every PR.
+val caramelStore: String = (findProperty("CARAMEL_STORE") as String?) ?: "play"
+if (caramelStore != "play" && caramelStore != "amazon") {
+    throw GradleException("CARAMEL_STORE must be 'play' or 'amazon', got '$caramelStore'")
+}
+val isAmazonStore = caramelStore == "amazon"
+
 android {
     namespace = "com.devino.caramel"
     compileSdk = 37
@@ -52,6 +65,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (!isAmazonStore) proguardFiles("proguard-rules-play.pro")
             if (releaseKeystorePath != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -93,6 +107,46 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = false
     }
+
+    sourceSets {
+        getByName("main") {
+            kotlin.directories.add(if (isAmazonStore) "src/storeAmazon/java" else "src/storePlay/java")
+        }
+    }
+}
+
+// StoreLaneTest needs to know which lane it runs in (it asserts the Amazon classpath has no Google classes).
+tasks.withType<Test>().configureEach { systemProperty("caramel.store", caramelStore) }
+
+// The Amazon lane must never resolve Google Play services, Firebase or Play Billing, directly or transitively. Fails
+// the build (before anything compiles) the day a new dependency drags one in, instead of leaving it to the APK asserts.
+if (isAmazonStore) {
+    val forbiddenGroups = listOf(
+        "com.google.android.gms",
+        "com.google.firebase",
+        "com.android.billingclient",
+        "com.google.android.libraries.identity.googleid",
+    )
+    val verifyAmazonClasspath = tasks.register("verifyAmazonStoreClasspath") {
+        doLast {
+            val offenders = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath").flatMap { name ->
+                configurations.getByName(name).incoming.resolutionResult.allComponents.mapNotNull { component ->
+                    val id = component.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier
+                        ?: return@mapNotNull null
+                    val bad = forbiddenGroups.any { id.group == it || id.group.startsWith("$it.") } ||
+                        (id.group == "androidx.credentials" && id.module.contains("play-services"))
+                    if (bad) "${id.group}:${id.module} (in $name)" else null
+                }
+            }.distinct()
+            if (offenders.isNotEmpty()) {
+                throw GradleException(
+                    "CARAMEL_STORE=amazon but the classpath still resolves Google Play services libraries: " +
+                        offenders.joinToString(),
+                )
+            }
+        }
+    }
+    tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyAmazonClasspath) }
 }
 
 // The devproof build type is built and shrunk, not unit-tested: the unit tests pin the production origin literally.
@@ -113,9 +167,13 @@ dependencies {
     implementation(libs.androidx.browser)
     // Pins the transitive androidx.fragment (old, via Play services) past 1.3.0: AGP 9 lint InvalidFragmentVersionForActivityResult.
     implementation(libs.androidx.fragment)
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services.auth)
-    implementation(libs.googleid)
+    // Native Google sign-in (src/storePlay/.../GoogleCredentialSignIn.kt). Play build only: Credential Manager reaches
+    // Google through Play Services, which Fire OS does not have (CARAMEL_STORE=amazon signs in through the browser).
+    if (!isAmazonStore) {
+        implementation(libs.androidx.credentials)
+        implementation(libs.androidx.credentials.play.services.auth)
+        implementation(libs.googleid)
+    }
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)

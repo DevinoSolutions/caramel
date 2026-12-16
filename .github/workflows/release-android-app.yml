@@ -14,8 +14,10 @@ name: Release – Android App (Kotlin + Compose, com.devino.caramel)
 #     false) lets a dispatch FROM main past the T-7852 gate for an INTERNAL-only build; see below.
 #
 # INTERNAL track only: nothing here promotes a build to closed/open/production. The universal APK
-# (app-release.apk) is attached as a workflow artifact for the Amazon Appstore; it is the same
-# signed build, so it needs no GMS and no extra secret.
+# (app-release.apk) is the PLAY build: it carries Credential Manager and its Play Services provider
+# (native Google sign-in), so it is not the Amazon Appstore package. The Amazon (Fire OS, no GMS)
+# package is built by amazon-package.yml (-PCARAMEL_STORE=amazon), and the verify job below proves
+# that configuration GMS-free on every PR.
 #
 # Secrets (names only; this workflow never prints them). The first four mirror the shared
 # Devino Android convention (marka / superbooks / dodomain use ANDROID_KEYSTORE_B64 and
@@ -70,6 +72,8 @@ on:
     paths:
       - 'apps/caramel-android/**'
       - '.github/workflows/release-android-app.yml'
+      - '.github/workflows/amazon-package.yml'
+      - '.github/workflows/scripts/amazon-apk-asserts.sh'
 
 concurrency:
   group: release-android-app-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
@@ -116,6 +120,22 @@ jobs:
       # APK + AAB in the release job, before the Play upload).
       - name: Verify the store build holds no dev-only code
         run: bash .github/workflows/scripts/android-release-dex-clean.sh
+
+      # The Amazon Appstore lane (-PCARAMEL_STORE=amazon, no Google Play services; see build.gradle.kts and
+      # amazon-package.yml) on every PR, in this job and not a new one: its unit tests (StoreLaneTest also asserts
+      # the classpath holds no Google class) and an unsigned R8 release build, then the APK asserts that prove
+      # that APK carries no Play Services, Firebase, Play Billing, Credential Manager or googleid. It runs last
+      # because it overwrites apk/release; the Play outputs above were already checked, and the release job below
+      # builds on its own runner.
+      - name: Amazon lane unit tests + unsigned release build
+        working-directory: ${{ env.ANDROID_DIR }}
+        run: ./gradlew --no-daemon -PCARAMEL_STORE=amazon testDebugUnitTest assembleRelease
+
+      - name: Assert the Amazon APK is Google Play services free
+        run: |
+          version_name="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' "$ANDROID_DIR/app/build.gradle.kts")"
+          test -n "$version_name" || { echo "::error::Could not read versionName from build.gradle.kts."; exit 1; }
+          bash .github/workflows/scripts/amazon-apk-asserts.sh "$ANDROID_DIR/app/build/outputs/apk/release/app-release-unsigned.apk" --unsigned "$version_name"
 
       # Evidence, not a gate: the build and test steps above are what fail the job, and `release`
       # needs it. A store blip must not red a run that passed them, so this is continue-on-error;
