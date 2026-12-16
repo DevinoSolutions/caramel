@@ -217,6 +217,20 @@ class CaramelApi(
         return decode(send("POST", path, body = body), "POST", path)
     }
 
+    /**
+     * POST /api/extension/login. Email and password sign-in: the same route the extension uses, answering
+     * the same bearer as the OAuth routes. A 401 carries the server's own reason (wrong password, or
+     * "Please verify your email first"). The password travels only in this request body and is never logged.
+     */
+    suspend fun emailSignIn(email: String, password: String): OAuthSessionResult {
+        val path = "/api/extension/login"
+        val body = buildJsonObject {
+            put("email", email)
+            put("password", password)
+        }.toString()
+        return decode(send("POST", path, body = body), "POST", path)
+    }
+
     // endregion
 
     private companion object {

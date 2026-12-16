@@ -111,4 +111,17 @@ class CaramelApiTest {
         assertEquals("https://example.test/api/extension/oauth/google-id-token", request.url)
         assertEquals("""{"idToken":"id-token-1"}""", request.body)
     }
+
+    @Test
+    fun emailSignInPostsTheCredentialsToTheExtensionLoginRoute() = runBlocking {
+        val (api, transport) = testApi { ok("""{"token":"bearer-e","username":"erin","image":null}""") }
+        val session = api.emailSignIn("appreview@example.test", "pw-1")
+        assertEquals("bearer-e", session.token)
+        assertEquals("erin", session.username)
+        val request = transport.requests.single()
+        assertEquals("POST", request.method)
+        assertEquals("https://example.test/api/extension/login", request.url)
+        assertEquals("""{"email":"appreview@example.test","password":"pw-1"}""", request.body)
+        assertEquals("application/json", request.headers["Content-Type"])
+    }
 }
