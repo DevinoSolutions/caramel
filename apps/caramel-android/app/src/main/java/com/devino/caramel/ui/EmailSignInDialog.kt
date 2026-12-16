@@ -24,9 +24,9 @@ import androidx.compose.ui.unit.dp
 /**
  * Email and password sign-in, for shoppers (and Play's reviewers) without a Google or Apple account. The credentials go to
  * the same server route as the extension's sign-in ([com.devino.caramel.core.CaramelApi.emailSignIn]) and come back as the
- * same bearer the other sign-ins store. The password lives only in a plain `remember`ed [TextFieldState]: never `rememberTextFieldState` or `rememberSaveable`
- * (both write into the saved-instance-state Bundle), never stored, never logged; the
- * server's refusal ([errorMessage], e.g. "Please verify your email first") is shown under the fields.
+ * same bearer the other sign-ins store. The password lives only in a plain `remember`ed [TextFieldState]: never
+ * `rememberTextFieldState` or `rememberSaveable` (both write into the saved-instance-state Bundle), never stored, never
+ * logged. The server's refusal ([errorMessage], e.g. "Please verify your email first") is shown under the fields.
  * Creating an account and resetting a password stay on the web (grabcaramel.com/signup and /forgot-password).
  */
 @Composable
