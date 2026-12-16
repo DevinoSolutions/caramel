@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
@@ -24,7 +24,8 @@ import androidx.compose.ui.unit.dp
 /**
  * Email and password sign-in, for shoppers (and Play's reviewers) without a Google or Apple account. The credentials go to
  * the same server route as the extension's sign-in ([com.devino.caramel.core.CaramelApi.emailSignIn]) and come back as the
- * same bearer the other sign-ins store. The password lives only in this dialog's state (never saved, never logged); the
+ * same bearer the other sign-ins store. The password lives only in a plain `remember`ed [TextFieldState]: never `rememberTextFieldState` or `rememberSaveable`
+ * (both write into the saved-instance-state Bundle), never stored, never logged; the
  * server's refusal ([errorMessage], e.g. "Please verify your email first") is shown under the fields.
  * Creating an account and resetting a password stay on the web (grabcaramel.com/signup and /forgot-password).
  */
@@ -36,7 +37,7 @@ fun EmailSignInDialog(
     onDismiss: () -> Unit,
 ) {
     var email by remember { mutableStateOf("") }
-    val passwordState = rememberTextFieldState()
+    val passwordState = remember { TextFieldState() }
     val canSubmit = !isSigningIn && email.isNotBlank() && passwordState.text.isNotEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
