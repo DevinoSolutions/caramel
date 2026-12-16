@@ -1,5 +1,11 @@
 # Fire OS / no-GMS check of the staged release build
 
+> **Amazon package lane (2026-12-15):** the Play release APK is NOT the Amazon package. It carries Credential Manager, its
+> Play Services provider and googleid (native Google sign-in), which put `com/google/android/gms` and `androidx/credentials`
+> in the dex. The Amazon (Fire OS) package is `-PCARAMEL_STORE=amazon`, built by `.github/workflows/amazon-package.yml`; it
+> signs in to Google through the browser, and `.github/workflows/scripts/amazon-apk-asserts.sh` proves it carries no Google
+> Play services on every PR (verify job of `release-android-app.yml`) and on every package run.
+
 > **1.6.0 note (T-7842, 2026-10-24):** everything below was checked on the staged **1.5.0** build and stays true for those bytes.
 > The 1.6.0 WebView shell keeps the property: it adds no dependency (the shell uses the framework `android.webkit.WebView`, not
 > `androidx.webkit` or any Google component; `navigation-compose` was removed), no permission (still only `INTERNET`), and no

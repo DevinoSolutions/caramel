@@ -1,0 +1,127 @@
+# Amazon Appstore package - BUILD ONLY.
+#
+# Fire-tablet twin of the Play build (com.devino.caramel, same versionName, same upload key) as a signed release APK
+# stored on the org's MinIO via DevinoSolutions/artifact. Copied from the fleet's amazon-package.yml
+# (safemeet-pwa-android, publify-pwa-android; from getitdone-pwa-android T-3781) and adapted to this repo: a native
+# Kotlin app (no Node, no cap sync), GitHub-hosted ubuntu-latest like every other workflow here (the Android SDK is
+# preinstalled, so no SDK bootstrap), and the signing variables release-android-app.yml already uses.
+#
+# Differences from the Play binary: Fire OS has no Google Play services, and the Play build signs in to Google through
+# Credential Manager (androidx.credentials + credentials-play-services-auth + googleid). -PCARAMEL_STORE=amazon
+# (apps/caramel-android/app/build.gradle.kts) leaves those three out and compiles src/storeAmazon instead of
+# src/storePlay, whose GoogleCredentialSignIn answers "unavailable", so the app opens the browser sign-in (Google through
+# the system browser still works on Fire). The Play lane reads none of this. There is no push, billing or Firebase in the
+# app to begin with. .github/workflows/scripts/amazon-apk-asserts.sh proves the APK is Play-services-free on every run,
+# next to the signed / non-debuggable / package id asserts below; the same script also runs, unsigned, on every PR in the
+# verify job of release-android-app.yml. Amazon strips the upload signature and re-signs with the account's own key.
+# Manual only: no tag trigger, never uploads to a store (the Developer Console step is the owner's).
+#
+# versionCode = 100 + this workflow's run number (the convention of release-android-app.yml, with its own counter, since
+# Amazon's versionCodes only have to increase within Amazon's own listing); versionName comes from build.gradle.kts.
+#
+# Signing: app/build.gradle.kts reads the environment variables CARAMEL_KEYSTORE_PATH, CARAMEL_KEYSTORE_PASSWORD,
+# CARAMEL_KEY_ALIAS and CARAMEL_KEY_PASSWORD, which this workflow sets on the build step only (nothing on disk beyond the
+# keystore file, which is scrubbed at the end).
+#
+# Secrets, by name (the same four release-android-app.yml uses; this lane never touches PLAY_SERVICE_ACCOUNT_JSON):
+#   ANDROID_KEYSTORE_B64, CARAMEL_KEYSTORE_PASSWORD, CARAMEL_KEY_ALIAS, CARAMEL_KEY_PASSWORD
+name: Amazon Appstore package (build only)
+on:
+  workflow_dispatch:
+concurrency:
+  group: amazon-package-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+  # DevinoSolutions/artifact authenticates to MinIO with the job's GitHub OIDC token.
+  id-token: write
+jobs:
+  package:
+    name: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APP_ID: com.devino.caramel
+      ANDROID_DIR: apps/caramel-android
+      KEYSTORE_FILENAME: caramel-upload.keystore
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      # gradle.properties is committed (no secrets). Fail if signing material lands in it.
+      - name: Assert gradle.properties carries no signing material
+        run: |
+          set -euo pipefail
+          grep -q '^android.useAndroidX=true' "$ANDROID_DIR/gradle.properties" || { echo "::error::android.useAndroidX=true missing from gradle.properties"; exit 1; }
+          if grep -vE '^[[:space:]]*#' "$ANDROID_DIR/gradle.properties" | grep -qiE 'password|store_?file|key_?alias|keystore_?path'; then
+            echo "::error::signing material found in gradle.properties"; exit 1; fi
+
+      - name: Materialize the upload keystore (never echoed)
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          CARAMEL_KEYSTORE_PASSWORD: ${{ secrets.CARAMEL_KEYSTORE_PASSWORD }}
+          CARAMEL_KEY_ALIAS: ${{ secrets.CARAMEL_KEY_ALIAS }}
+          CARAMEL_KEY_PASSWORD: ${{ secrets.CARAMEL_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in ANDROID_KEYSTORE_B64 CARAMEL_KEYSTORE_PASSWORD CARAMEL_KEY_ALIAS CARAMEL_KEY_PASSWORD; do
+            [ -n "${!v:-}" ] || { echo "::error::secret $v is missing or empty - a release must not be signed with an empty value"; exit 1; }
+          done
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/$KEYSTORE_FILENAME"
+          test -s "$RUNNER_TEMP/$KEYSTORE_FILENAME" || { echo "::error::ANDROID_KEYSTORE_B64 did not decode to a keystore."; exit 1; }
+
+      - name: Build signed release APK (Amazon store configuration)
+        env:
+          CARAMEL_KEYSTORE_PASSWORD: ${{ secrets.CARAMEL_KEYSTORE_PASSWORD }}
+          CARAMEL_KEY_ALIAS: ${{ secrets.CARAMEL_KEY_ALIAS }}
+          CARAMEL_KEY_PASSWORD: ${{ secrets.CARAMEL_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export CARAMEL_KEYSTORE_PATH="$RUNNER_TEMP/$KEYSTORE_FILENAME"
+          # -PCARAMEL_STORE=amazon: compile src/storeAmazon, leave out Credential Manager, its Play Services provider and
+          # googleid, and fail the build if the classpath still resolves a Google Play services library. The Play lane
+          # passes nothing.
+          cd "$ANDROID_DIR" && chmod +x gradlew && ./gradlew assembleRelease --no-daemon -PCARAMEL_STORE=amazon -PcaramelVersionCode=$((100 + ${{ github.run_number }}))
+
+      - name: Assert the APK is signed, non-debuggable and Google Play services free
+        run: |
+          set -euo pipefail
+          APK="$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
+          [ -f "$APK" ] || { echo "::error::APK not found at $APK (unsigned builds are named app-release-unsigned.apk)"; exit 1; }
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1 || true)
+          [ -n "$BT" ] && [ -x "$BT/apksigner" ] && [ -x "$BT/aapt2" ] \
+            || { echo "::error::no build-tools with apksigner + aapt2 under $ANDROID_HOME/build-tools"; exit 1; }
+          SIG=$("$BT/apksigner" verify --verbose --print-certs "$APK") || { echo "::error::APK is NOT signed"; exit 1; }
+          grep -Eq 'Verified using v[23] scheme \(APK Signature Scheme v[23]\): true' <<<"$SIG" \
+            || { echo "::error::APK is not verified by signature scheme v2 or v3"; exit 1; }
+          BADGING=$("$BT/aapt2" dump badging "$APK")
+          grep -q "package: name='$APP_ID'" <<<"$BADGING" || { echo "::error::APK package is not $APP_ID"; exit 1; }
+          if grep -q 'application-debuggable' <<<"$BADGING"; then echo "::error::APK is debuggable"; exit 1; fi
+          VERSION_NAME="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' "$ANDROID_DIR/app/build.gradle.kts")"
+          test -n "$VERSION_NAME" || { echo "::error::Could not read versionName from build.gradle.kts."; exit 1; }
+          bash .github/workflows/scripts/amazon-apk-asserts.sh "$APK" --signed "$VERSION_NAME"
+          VC=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<<"$BADGING")
+          [ -n "$VC" ] || { echo "::error::could not read versionCode from aapt2 badging"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/amazon"
+          cp "$APK" "$RUNNER_TEMP/amazon/caramel-amazon-vc$VC.apk"
+          ( cd "$RUNNER_TEMP/amazon" && sha256sum *.apk | tee SHA256SUMS )
+          echo "AMAZON_VC=$VC" >> "$GITHUB_ENV"
+          echo "$APP_ID versionCode=$VC - signed release APK built (NOT uploaded to any store)"
+
+      - name: Store the package on MinIO
+        uses: DevinoSolutions/artifact/upload@v1
+        with:
+          name: amazon-appstore-${{ env.APP_ID }}-vc${{ env.AMAZON_VC }}
+          path: ${{ runner.temp }}/amazon/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Scrub the keystore (always)
+        if: always()
+        run: rm -f "$RUNNER_TEMP/$KEYSTORE_FILENAME"
