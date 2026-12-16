@@ -13,7 +13,7 @@
             "undici": "7.30.1",
             "effect": "3.22.1",
             "vitest>picomatch": "4.0.4",
-            "vite": "8.1.6",
+            "vite": "8.1.7",
             "postcss": "8.5.31",
             "sharp": "0.35.5",
             "fast-uri": "3.1.9",
