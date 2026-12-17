@@ -97,6 +97,8 @@ export const NOT_EXPOSED: Readonly<Record<string, string>> = {
     'POST /api/classify-cart':
         'Extension-internal LLM page classifier, not a user action.',
     'POST /api/ext/installed': 'Extension install telemetry.',
+    'POST /api/telemetry-capture':
+        'First-party PostHog capture proxy that stamps the visitor IP on browser analytics events, not a user action.',
     'POST /api/extension/coupon-box-pick':
         'Extension-only: the shopper points at the coupon box on a live checkout page.',
     'POST /api/extension/coupon-box-save':

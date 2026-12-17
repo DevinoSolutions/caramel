@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveBuildSha } from './scripts/build-sha.mjs'
-import { buildTelemetryRewrites } from './src/lib/analytics/telemetryProxy.mjs'
+import {
+    buildTelemetryCaptureRewrites,
+    buildTelemetryRewrites,
+} from './src/lib/analytics/telemetryProxy.mjs'
 import {
     buildMarkdownHeaders,
     buildMarkdownRewrites,
@@ -156,7 +159,16 @@ const nextConfig = {
     // when the dataset is not `production` or no host is baked into the build.
     async rewrites() {
         return {
-            beforeFiles: buildMarkdownRewrites(),
+            // Event-capture POSTs go through the IP-stamping route first (see
+            // buildTelemetryCaptureRewrites); the rest of the telemetry path
+            // stays a plain afterFiles proxy.
+            beforeFiles: [
+                ...buildMarkdownRewrites(),
+                ...buildTelemetryCaptureRewrites({
+                    dataset: process.env.NEXT_PUBLIC_POSTHOG_DATASET,
+                    host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+                }),
+            ],
             afterFiles: buildTelemetryRewrites({
                 dataset: process.env.NEXT_PUBLIC_POSTHOG_DATASET,
                 host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
