@@ -6,9 +6,9 @@ name: Release – Extension
 # the built manifests are cross-checked against it rather than maintained
 # beside it.
 
-# Firefox/AMO IS automated now — `package` builds the Firefox variant and
-# `publish_firefox` signs and submits it to addons.mozilla.org — but the job is
-# DORMANT until the owner creates two repository secrets:
+# Firefox/AMO IS automated — `package` builds the Firefox variant and
+# `publish_firefox` signs and submits it to addons.mozilla.org. It needs two
+# repository secrets:
 #
 #   AMO_JWT_ISSUER   ("JWT issuer")
 #   AMO_JWT_SECRET   ("JWT secret")
@@ -16,20 +16,30 @@ name: Release – Extension
 # both minted at https://addons.mozilla.org/en-US/developers/addon/api/key/
 # (one pair per AMO account; the secret is shown exactly once).
 #
-# Until they exist, publish_firefox's FIRST step notices they are empty, writes
-# a ::warning:: plus a run-summary block saying Firefox was not published and
-# why, and every later step in that job is gated off — the release stays green
-# and Chrome/Safari are untouched. That gate is the whole reason the Firefox leg
-# was missing here: a job referencing unset secrets resolves them to empty
-# strings and fails deep inside the upload instead of up front. The cost of
-# leaving it out was real — the AMO listing (public slug `grabcaramel`) served
-# 1.0.3, reviewed 2025-07-12, to ~829 daily users while Chrome and Safari moved
-# on.
+# If they are ever missing, publish_firefox's FIRST step notices they are empty,
+# writes a ::warning:: plus a run-summary block saying Firefox was not published
+# and why, and every later step in that job is gated off — the release stays
+# green and Chrome/Safari are untouched. That is the ONLY green no-op in the
+# job. That gate is the whole reason the Firefox leg was once missing here: a job
+# referencing unset secrets resolves them to empty strings and fails deep inside
+# the upload instead of up front. The cost of leaving it out was real — the AMO
+# listing (public slug `grabcaramel`) served 1.0.3, reviewed 2025-07-12, to ~829
+# daily users while Chrome and Safari moved on.
 #
-# Once the secrets exist the job runs for real: it proves the credentials
-# against the AMO API, refuses to ship a version AMO already lists, and fails
-# loudly on any upload or validation error. It never degrades to a silent pass.
+# With the secrets present the job runs for real. Before anything is sent it
+# proves the credentials against the AMO API, confirms the build to sign is the
+# add-on `caramel@devino.ca` at the released version, runs `web-ext lint` on that
+# same directory, and refuses a version that is not newer than the one AMO
+# already lists (or when the listing cannot be read). Each of those refusals is
+# a red job with nothing submitted. `web-ext` comes from the lockfile (never
+# `npx`), installed without install scripts and without the secrets in scope.
 # Still manual afterwards: Mozilla's human review of the submitted version.
+#
+# TODO (owner decision): the secrets are repository-level and this job also runs
+# on tags, so any ref that can run this workflow can read them. The house
+# standard is a GitHub Environment `amo-release` restricted to `main`, holding
+# the secrets instead; that needs the secrets moved first and a decision on how
+# tag releases satisfy a main-only rule.
 #
 # Microsoft Edge follows the SAME dormant-until-secrets pattern (`publish_edge`),
 # reusing the Chrome store zip untouched — Edge is Chromium. It stays skipped
@@ -572,6 +582,7 @@ jobs:
     # DevinoSolutions/artifact/download@v1 authenticates to the self-hosted store with a
     # GitHub OIDC token, so this job needs `id-token: write`. A job-level block
     # REPLACES the workflow-level one, hence `contents: read` is restated here.
+    # Nothing else is granted: no write, no other scope.
     permissions:
       id-token: write
       contents: read
@@ -585,10 +596,15 @@ jobs:
       # a boolean every later step keys off. The job still ends GREEN when the
       # secrets are absent — that is the point: an unconfigured Firefox leg must
       # never redden a Chrome/Safari release — but it is impossible to miss,
-      # because it writes both an annotation and a run-summary block.
+      # because it writes both an annotation and a run-summary block. It is the
+      # ONLY green no-op in this job: every other refusal below is a red job.
       #
       # What it deliberately does NOT do: guess, retry, or continue with empty
       # credentials. Every publishing step below is gated on configured=true.
+      #
+      # Secrets are never job-level env: each step that needs them names them in
+      # its own `env:`, and nothing that installs or builds does. No step prints
+      # them or passes them as an argument.
       - name: Detect AMO credentials
         id: credentials
         env:
@@ -616,11 +632,11 @@ jobs:
           fi
 
           echo "configured=false" >> "$GITHUB_OUTPUT"
-          echo "::warning::Firefox was NOT published to addons.mozilla.org: repository secret(s) ${missing} are unset, so this run cannot authenticate to AMO. Chrome and Safari were unaffected."
+          echo "::warning::Firefox was NOT published to addons.mozilla.org: repository secret(s) ${missing} are unset, so this run cannot authenticate to AMO. Nothing was submitted. Chrome and Safari were unaffected."
           {
             echo "### Firefox Add-ons (AMO) — NOT PUBLISHED"
             echo ""
-            echo "Version \`${RELEASE_VERSION}\` was **not** submitted to addons.mozilla.org."
+            echo "Nothing was submitted. Version \`${RELEASE_VERSION}\` was **not** sent to addons.mozilla.org."
             echo ""
             echo "Why: repository secret(s) **${missing}** are unset, so nothing could authenticate to the AMO API."
             echo "Firefox users stay on whatever version the listing already serves; Chrome and Safari were unaffected by this."
@@ -641,6 +657,10 @@ jobs:
       # lifetime at 5 minutes; 60s is plenty). accounts/profile is the cheapest
       # authenticated read there is: it answers 401 both unauthenticated and
       # with a bad token, so a 200 is real proof the pair is live.
+      #
+      # The token is derived from the secret, so it is masked, and it reaches
+      # curl as a header line on stdin (`-K -`), not as an argument: a process
+      # listing never shows it.
       - name: Assert AMO credentials are live
         if: steps.credentials.outputs.configured == 'true'
         env:
@@ -683,119 +703,28 @@ jobs:
           # The token is derived from a secret, so it is not masked automatically.
           echo "::add-mask::${token}"
 
-          http=$(curl -sS -o /tmp/amo-profile.json -w '%{http_code}' \
-            -H "Authorization: JWT ${token}" \
+          http=$(printf 'header = "Authorization: JWT %s"\n' "$token" | curl -sS -K - \
+            -o /tmp/amo-profile.json -w '%{http_code}' \
             "https://addons.mozilla.org/api/v5/accounts/profile/")
           if [ "$http" != "200" ]; then
-            echo "::error::addons.mozilla.org accounts/profile returned HTTP $http — the AMO API key pair is wrong, revoked or expired."
+            echo "::error::addons.mozilla.org accounts/profile returned HTTP $http — the AMO API key pair is wrong, revoked or expired. Nothing was submitted."
             cat /tmp/amo-profile.json
             exit 1
           fi
           echo "AMO credentials verified as $(jq -er '.username' /tmp/amo-profile.json)."
 
-      # FREEZE-GUARD — refuse to ship a version AMO already lists.
-      #
-      # The add-on slug `grabcaramel` is PUBLIC (it is literally the store URL,
-      # https://addons.mozilla.org/en-US/firefox/addon/grabcaramel/), not a
-      # secret, so this read needs no authentication and no extra repository
-      # variable. `current_version.version` is the version AMO currently serves
-      # to installed users; the job fails unless the manifest version is
-      # strictly greater.
-      #
-      # It lives HERE, not in the guard job, on purpose: an AMO-side freeze must
-      # not be able to fail a Chrome/Safari release, and it is meaningless on a
-      # run that is skipping Firefox anyway.
-      #
-      # NOT guaranteed by this guard:
-      #   * A version already submitted and awaiting Mozilla review is invisible
-      #     — the listing keeps reporting the approved one, so two tags pushed
-      #     back to back can both pass (the Chrome guard has the same blind
-      #     spot, for the same reason).
-      #   * Unlisted/self-distributed versions are not represented here at all.
-      #   * A delisted or disabled add-on makes the endpoint 404, which fails
-      #     the job rather than passing an unverifiable release.
-      # Any transport error, unparseable body, missing field or non-numeric
-      # version is a hard failure: this guard never degrades to a pass.
-      - name: AMO publish freeze-guard
-        if: steps.credentials.outputs.configured == 'true'
-        env:
-          MANIFEST_VERSION: ${{ needs.guard.outputs.version }}
-        run: |
-          set -euo pipefail
-          curl -sS --fail-with-body -o /tmp/amo-addon.json \
-            -H 'Accept: application/json' \
-            "https://addons.mozilla.org/api/v5/addons/addon/grabcaramel/"
-          python3 - <<'PY'
-          import json
-          import os
-          import sys
-
-
-          def fail(message):
-              print(f"::error::{message}")
-              sys.exit(1)
-
-
-          def parse(version, label):
-              parts = version.split(".")
-              if not all(part.isdigit() for part in parts):
-                  fail(f"{label} version {version!r} is not numeric-dotted; cannot compare.")
-              return [int(part) for part in parts]
-
-
-          try:
-              with open("/tmp/amo-addon.json", encoding="utf-8") as handle:
-                  addon = json.load(handle)
-          except (OSError, ValueError) as exc:
-              fail(f"addons.mozilla.org returned an unreadable add-on detail response: {exc}")
-
-          listed = (addon.get("current_version") or {}).get("version")
-          if not listed:
-              fail(
-                  "addons.mozilla.org add-on detail carried no current_version.version. "
-                  "Either the slug is wrong or the listing has no approved version, so "
-                  "the published version cannot be verified."
-              )
-
-          manifest = os.environ["MANIFEST_VERSION"]
-          listed_parts = parse(listed, "listed")
-          manifest_parts = parse(manifest, "manifest")
-          width = max(len(listed_parts), len(manifest_parts))
-          listed_parts += [0] * (width - len(listed_parts))
-          manifest_parts += [0] * (width - len(manifest_parts))
-
-          print(f"AMO currently lists {listed}; manifest is {manifest}")
-          if manifest_parts <= listed_parts:
-              fail(
-                  f"Version {manifest} is not greater than the version "
-                  f"addons.mozilla.org already lists ({listed}). Bump the "
-                  '"version" field in apps/caramel-extension/package.json before tagging.'
-              )
-
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write(f"\nAMO listed version: `{listed}` → submitting `{manifest}`\n")
-          PY
-
       # Checkout before download-artifact, never after: actions/checkout cleans
       # the workspace and would delete a downloaded artifact. Nothing is rebuilt
-      # here — the checkout exists so the web-ext version comes from the repo's
-      # own pin instead of a second copy of the number living in this file.
+      # here — the checkout exists for the lockfile (web-ext is installed from
+      # it) and for the guard script. `persist-credentials: false` leaves no
+      # GITHUB_TOKEN in .git/config for any later step to read. This job sets no
+      # `defaults.run.working-directory`, so no step depends on a directory that
+      # only exists after this one.
       - name: Checkout code
         uses: actions/checkout@v7.0.1
         if: steps.credentials.outputs.configured == 'true'
-
-      - name: Resolve the pinned web-ext version
-        id: webext
-        if: steps.credentials.outputs.configured == 'true'
-        run: |
-          set -euo pipefail
-          version=$(jq -er '.devDependencies["web-ext"]' "${WORKING_DIRECTORY}/package.json")
-          if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<<"$version"; then
-            echo "::error::web-ext is pinned as '$version' in ${WORKING_DIRECTORY}/package.json — an exact X.Y.Z pin is required (no ranges, no @latest)."
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Signing with web-ext@$version (pinned by the extension package)."
+        with:
+          persist-credentials: false
 
       - name: Download Firefox build artifact
         if: steps.credentials.outputs.configured == 'true'
@@ -811,11 +740,83 @@ jobs:
           name: extension-firefox-zips
           path: firefox-zips
 
+      # No `version:` — pnpm/action-setup reads packageManager from package.json,
+      # the same pin the package job installs with.
+      - name: Setup pnpm
+        if: steps.credentials.outputs.configured == 'true'
+        uses: pnpm/action-setup@v6
+
+      # No dependency cache: nothing restored from a cache key may reach a job
+      # that goes on to hold the AMO secrets.
       - name: Setup Node.js
         if: steps.credentials.outputs.configured == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: 24
+          package-manager-cache: false
+
+      # web-ext comes from the lockfile and nowhere else: apps/caramel-extension
+      # pins it as an exact devDependency, so this frozen install is the only way
+      # it (and its dependency tree) arrives — no `npx`, no `dlx`, nothing fetched
+      # at the moment the secrets are in play. The install runs with NO secrets
+      # in its environment (they are step-scoped, see above) and with
+      # `--ignore-scripts`, so no dependency's install script runs here at all;
+      # web-ext needs none. Only the extension and its workspace dependencies
+      # are installed, not the whole monorepo.
+      - name: Install web-ext from the lockfile (frozen, no install scripts)
+        if: steps.credentials.outputs.configured == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter caramel-extension...
+
+      # `web-ext sign --source-dir` packages this directory itself, so this
+      # directory IS what is signed: it is what the next two steps check and
+      # lint, and what the sign step submits. The id must be the existing
+      # listing's (web-ext sign would otherwise create a NEW add-on for any
+      # other id) and the version must be the one the guard job cleared and the
+      # package job stamped.
+      - name: Confirm the build to sign is caramel@devino.ca at the release version
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          FIREFOX_SRC: ${{ github.workspace }}/firefox-src
+          EXPECTED_GECKO_ID: caramel@devino.ca
+          EXPECTED_VERSION: ${{ needs.guard.outputs.version }}
+        run: node "${WORKING_DIRECTORY}/scripts/amo-version-guard.mjs" identity "$FIREFOX_SRC"
+
+      # `web-ext lint` must pass on that same directory: errors fail the job
+      # (nothing is submitted), warnings and notices print and do not.
+      - name: Lint the Firefox build to be signed (web-ext)
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          FIREFOX_SRC: ${{ github.workspace }}/firefox-src
+        run: pnpm --filter caramel-extension exec web-ext lint --source-dir "$FIREFOX_SRC"
+
+      # FREEZE-GUARD — refuse to ship a version AMO already lists.
+      #
+      # apps/caramel-extension/scripts/amo-version-guard.mjs reads the gecko id
+      # and version from the build's own manifest and asks the PUBLIC add-on
+      # endpoint (https://addons.mozilla.org/api/v5/addons/addon/caramel@devino.ca/,
+      # no authentication) for `current_version.version`, the version AMO serves
+      # to installed users. The job fails (red, nothing submitted) unless the
+      # manifest version is strictly greater, and equally when the listing cannot
+      # be read: a 404, no approved version, a non-numeric version or a transport
+      # error all fail rather than pass. A 429 or a 5xx is retried first (3
+      # attempts). A re-run of a version that is already public fails here
+      # instead of submitting twice.
+      #
+      # It lives HERE, not in the guard job, on purpose: an AMO-side freeze must
+      # not be able to fail a Chrome/Safari release, and it is meaningless on a
+      # run that is skipping Firefox anyway.
+      #
+      # NOT guaranteed by this guard:
+      #   * A version already submitted and awaiting Mozilla review is invisible
+      #     — the listing keeps reporting the approved one, so two tags pushed
+      #     back to back can both pass (the Chrome guard has the same blind
+      #     spot, for the same reason). AMO itself refuses a duplicate number.
+      #   * Unlisted/self-distributed versions are not represented here at all.
+      - name: Check the version is newer than the one public on AMO
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          FIREFOX_SRC: ${{ github.workspace }}/firefox-src
+        run: node "${WORKING_DIRECTORY}/scripts/amo-version-guard.mjs" newer "$FIREFOX_SRC"
 
       # `--channel=listed` submits the version to the public AMO listing, which
       # is what the 829 daily users on that listing actually receive.
@@ -836,35 +837,39 @@ jobs:
       #
       # Credentials go through WEB_EXT_API_KEY/WEB_EXT_API_SECRET (web-ext maps
       # WEB_EXT_* env vars onto the current command's options) rather than CLI
-      # flags, so they never appear in a process command line.
+      # flags, so they never appear in a process command line. Paths are absolute
+      # because `pnpm --filter ... exec` runs from the package directory.
       - name: Sign and submit to addons.mozilla.org
         if: steps.credentials.outputs.configured == 'true'
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
-          WEB_EXT_VERSION: ${{ steps.webext.outputs.version }}
+          FIREFOX_SRC: ${{ github.workspace }}/firefox-src
+          ARTIFACTS_DIR: ${{ runner.temp }}/firefox-artifacts
           RELEASE_VERSION: ${{ needs.guard.outputs.version }}
         run: |
           set -euo pipefail
-          sources="firefox-zips/caramel-extension-${RELEASE_VERSION}-sources.zip"
+          sources="${GITHUB_WORKSPACE}/firefox-zips/caramel-extension-${RELEASE_VERSION}-sources.zip"
           if [ ! -f "$sources" ]; then
             echo "::error::Expected $sources from the package job — refusing to submit a generated bundle to AMO without the source archive its reviewers require."
             exit 1
           fi
-          npx --yes "web-ext@${WEB_EXT_VERSION}" sign \
-            --source-dir=firefox-src \
-            --artifacts-dir=firefox-artifacts \
+          pnpm --filter caramel-extension exec web-ext sign \
+            --source-dir="$FIREFOX_SRC" \
+            --artifacts-dir="$ARTIFACTS_DIR" \
             --upload-source-code="$sources" \
             --channel=listed \
             --approval-timeout=0
 
       - name: Note that the version is queued for Mozilla review
         if: steps.credentials.outputs.configured == 'true'
+        env:
+          RELEASE_VERSION: ${{ needs.guard.outputs.version }}
         run: |
           {
             echo "### Firefox Add-ons (AMO)"
             echo ""
-            echo "Version \`${{ needs.guard.outputs.version }}\` was **submitted** to the \`listed\` channel of <https://addons.mozilla.org/en-US/firefox/addon/grabcaramel/>."
+            echo "Version \`${RELEASE_VERSION}\` was **submitted** to the \`listed\` channel of <https://addons.mozilla.org/en-US/firefox/addon/grabcaramel/>."
             echo "No manual upload is needed — but **Mozilla review still gates it**: until the version is approved the listing keeps serving the previous one, and the next release's freeze-guard will still compare against that older version."
           } >> "$GITHUB_STEP_SUMMARY"
 
