@@ -134,7 +134,12 @@ const PrivacyPolicy = () => {
                                 worked or failed at a store, and the
                                 store&apos;s error message when a code is
                                 rejected (for example, &quot;This code has
-                                expired&quot;).
+                                expired&quot;). We also count each result as an
+                                event in our self-hosted analytics, not tied to
+                                you or your account: whether it worked, the
+                                store&apos;s name and whether the code came from
+                                our catalog or was shared by shoppers, never the
+                                code itself.
                             </>,
                             <>
                                 <strong>Your settings.</strong> Whether

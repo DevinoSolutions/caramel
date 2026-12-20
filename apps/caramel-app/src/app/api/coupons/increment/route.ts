@@ -1,3 +1,4 @@
+import { scheduleCouponApplyResult } from '@/lib/analytics/couponApplyResult'
 import { withRoute } from '@/lib/api/withRoute'
 import {
     admitReport,
@@ -105,6 +106,13 @@ export const POST = withRoute(
             releaseReport('used', reporter, idRaw)
             throw error
         }
+        // The use landed: count it for analytics after the response (the
+        // verdict itself arrives on coupons/[id]/report, so `worked` is null).
+        scheduleCouponApplyResult({
+            via: 'increment',
+            worked: null,
+            couponId: idRaw,
+        })
         return NextResponse.json({ ok: true })
     },
 )

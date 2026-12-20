@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@/generated/prisma/client'
 import { isEstablishedAccount } from '@/lib/accountReputation'
+import { scheduleCouponApplyResult } from '@/lib/analytics/couponApplyResult'
 import { withRoute } from '@/lib/api/withRoute'
 import { workedStampCapSpent } from '@/lib/checkoutWorkedStamp'
 import {
@@ -196,6 +197,11 @@ export const POST = withRoute(
                 // awaited: the response never waits for retention, and the sweep
                 // never rejects (a failure is captured to Sentry and retried).
                 void sweepExpiredReporters()
+                scheduleCouponApplyResult({
+                    via: 'report',
+                    worked: body.outcome === 'worked',
+                    couponId: id,
+                })
                 return NextResponse.json({ ok: true })
             }
 
@@ -258,6 +264,13 @@ export const POST = withRoute(
             })
             if (!recorded) return unknownCoupon()
             void sweepExpiredReporters()
+            // After the write committed, never before: an unknown id or a
+            // failed transaction counts nothing. Deferred to after() inside.
+            scheduleCouponApplyResult({
+                via: 'report',
+                worked: body.outcome === 'worked',
+                couponId: id,
+            })
 
             return NextResponse.json({ ok: true })
         } catch (error) {

@@ -57,6 +57,7 @@ import {
     CouponIdRowSchema,
     type CouponListRow,
     CouponListRowSchema,
+    CouponMerchantRowSchema,
     CouponSignalWriteRowSchema,
     type DiscountTypeRow,
     DiscountTypeRowSchema,
@@ -1189,6 +1190,34 @@ export async function readCatalogCode(
         'coupon-signal.read-catalog-code',
     )
     return rows[0]?.code ?? null
+}
+
+/**
+ * The store and the kind of coupon `couponId` is, for the `coupon_apply_result`
+ * analytics event (analytics/couponApplyResult.ts): `merchantId` is the catalog's
+ * store domain (`site`), `source` is 'shared' for a shopper-submitted row
+ * (`submission_source` set) and 'catalog' for a supplier row. Null when `couponId`
+ * is not a catalog row or has no store. Status-agnostic, like the signal writers,
+ * and read AFTER the response, so it costs the request nothing.
+ */
+export async function readCouponMerchant(
+    couponId: string,
+    client: CouponSignalSqlClient = prisma,
+): Promise<{ merchantId: string; source: 'catalog' | 'shared' } | null> {
+    const rows = parseCouponRows(
+        CouponMerchantRowSchema,
+        await client.$queryRaw(Prisma.sql`
+            SELECT site AS "merchantId", (submission_source IS NOT NULL) AS shared
+            FROM coupons WHERE id = ${couponId}::text
+        `),
+        'coupon-analytics.read-merchant',
+    )
+    const row = rows[0]
+    if (!row?.merchantId) return null
+    return {
+        merchantId: row.merchantId,
+        source: row.shared ? 'shared' : 'catalog',
+    }
 }
 
 /**
