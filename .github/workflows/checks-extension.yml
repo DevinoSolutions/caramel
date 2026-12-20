@@ -66,6 +66,13 @@ jobs:
       # systems. Every migration phase must keep this green.
       - name: Run WXT parity harness
         run: pnpm run test:parity
+      # Mozilla's own linter (addons-linter, through the lockfile's web-ext) over
+      # the Firefox production build the parity harness just left in
+      # .output/firefox-mv3. Errors fail the job; warnings and notices print and
+      # do not. Before this step nothing in CI linted the Firefox package, so a
+      # manifest AMO would refuse was found by Mozilla's validator at release.
+      - name: Lint the Firefox build (web-ext)
+        run: pnpm run lint:firefox
       # TypeScript gate for the WXT surfaces (wxt.config.ts, entrypoints/) —
       # strict tsc, no any; `wxt prepare` generates .wxt/ types first.
       - name: Type-check WXT surfaces
