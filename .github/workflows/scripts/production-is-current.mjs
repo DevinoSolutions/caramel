@@ -72,7 +72,7 @@ export function judge({
         return {
             ...behind,
             kind: 'blocked',
-            why: `the deploy platform never answered release ${short(newest.sha)}: it is holding it. The reason is shown on the service's General tab there`,
+            why: `the deploy platform never answered release ${short(newest.sha)}: it is holding it. The reason is on the service's General tab there. An old block stays until somebody with admin rights presses "Check now" there; a newer release does not lift it`,
         }
     }
     if (['queued', 'pending', 'in_progress'].includes(answer.state)) {
