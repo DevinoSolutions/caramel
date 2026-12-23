@@ -191,6 +191,7 @@ export function SignInView({ api }: { api: AppApi }) {
             </div>
 
             <form
+                method="post"
                 id="loginForm"
                 className="login-form"
                 onSubmit={handleEmailLogin}

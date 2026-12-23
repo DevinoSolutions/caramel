@@ -5,6 +5,7 @@ import { linkClasses, primaryButtonClasses } from '@/components/auth/authStyles'
 import PasswordField from '@/components/auth/PasswordField'
 import { resetPassword } from '@/lib/auth/client'
 import { firstPasswordFailure } from '@/lib/passwordRules'
+import { usePageIsReady } from '@/lib/usePageIsReady'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { FormEvent, useState } from 'react'
@@ -22,6 +23,7 @@ export default function ResetPasswordPageClient({
     token?: string
     error?: string
 }) {
+    const pageIsReady = usePageIsReady()
     const [password, setPassword] = useState('')
     const [confirmPassword, setConfirmPassword] = useState('')
     const [formError, setFormError] = useState('')
@@ -104,7 +106,12 @@ export default function ResetPasswordPageClient({
             title="Choose a new password"
             subtitle="Pick something you haven't used on Caramel before."
         >
-            <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+            <form
+                method="post"
+                onSubmit={handleSubmit}
+                className="space-y-5"
+                noValidate
+            >
                 <PasswordField
                     label="New password"
                     name="password"
@@ -140,7 +147,7 @@ export default function ResetPasswordPageClient({
 
                 <button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || !pageIsReady}
                     className={primaryButtonClasses}
                 >
                     {loading ? 'Saving…' : 'Save new password'}
