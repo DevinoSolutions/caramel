@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-    judge,
-    report,
-} from '../../../../.github/workflows/scripts/production-is-current.mjs'
+import { judge, report } from '../../scripts/production-is-current.mjs'
 
 // The decision behind .github/workflows/watch-production-is-current.yml: is
 // production behind main for too long, and is the newest release blocked,

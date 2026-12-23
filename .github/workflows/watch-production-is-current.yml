@@ -4,7 +4,8 @@ name: Watch – Production is current
 # hours, and says why: blocked, waiting or failed. A green build proves the image
 # exists, not that anyone is using it: from 2026-12-22 three merged releases
 # waited a day behind a deploy block that only the deploy platform's own page
-# showed. The decision and its cases live in scripts/production-is-current.mjs.
+# showed. The decision and its cases live in
+# apps/caramel-app/scripts/production-is-current.mjs.
 #
 # One tracking issue, opened when production falls behind, commented on only when
 # the reason or the release changes, closed when production has caught up. The
@@ -45,7 +46,7 @@ jobs:
           TASK: dokploy:caramel
           GRACE_HOURS: '2'
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/workflows/scripts/production-is-current.mjs
+        run: node apps/caramel-app/scripts/production-is-current.mjs
 
       - name: Keep the one tracking issue right
         env:
