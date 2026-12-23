@@ -32,6 +32,9 @@ const ALLOWLISTED_ROUTES = new Set([
     // consumes a one-time code and sets a cookie via 303.
     'app/web-session/handoff/route.ts',
     'app/web-session/redeem/route.ts',
+    // Transparent PostHog capture proxy that stamps the visitor IP (see the
+    // route's header comment): no CORS/bearer/zod/rate limit of ours applies.
+    'telemetry-capture/route.ts',
 ])
 
 function findRouteFiles(dir: string): string[] {

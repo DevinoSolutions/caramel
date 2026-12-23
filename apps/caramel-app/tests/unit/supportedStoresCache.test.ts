@@ -60,6 +60,29 @@ describe('getSupportedStoresPayload', () => {
         expect(first.etag).toMatch(/^"[A-Za-z0-9_-]+"$/)
     })
 
+    it('names the current Apply button on Shopify checkout rows only', async () => {
+        queryRawMock.mockResolvedValue([
+            ROW,
+            {
+                ...ROW,
+                store_name: 'shopify.example',
+                coupon_input_xpath: 'input[name="reductions"]',
+                apply_button_xpath: 'button[aria-label="Apply Discount Code"]',
+            },
+        ])
+
+        const { body } = await getSupportedStoresPayload(1_000)
+
+        expect(
+            JSON.parse(body).supported.map(
+                (s: { couponSubmit: string }) => s.couponSubmit,
+            ),
+        ).toEqual([
+            '//button[@id="apply"]',
+            'form:has(input[name="reductions"]) button[data-event-name="apply_discount"], button[aria-label="Apply Discount Code"]',
+        ])
+    })
+
     it('rebuilds after the TTL', async () => {
         const first = await getSupportedStoresPayload(1_000)
         queryRawMock.mockResolvedValue([{ ...ROW, store_name: 'other.com' }])

@@ -53,8 +53,10 @@ const ACTIVE_CLAIM_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 // ranked by impressions; each spelling was read from the store's own site
 // (og:site_name, <title> or home-page text; 1800flowers from the company's
 // own corporate site, the store refusing every fetch). Stores whose own site
-// could not be read were left out. tests/unit/storeMetadata.test.ts pins
-// every entry.
+// could not be read were left out. The 2026-12-23 sweep did the same for the
+// indexable store pages Google still shows (28 days to 2026-12-21): "westmore
+// beauty coupon code" had 13 impressions on a page titled "Westmorebeauty".
+// tests/unit/storeMetadata.test.ts pins every entry.
 const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     '1800contacts': '1-800 Contacts',
     '1800flowers': '1-800-Flowers',
@@ -71,6 +73,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     acmetools: 'Acme Tools',
     airdoctorpro: 'AirDoctor Pro',
     airportparkingreservations: 'Airport Parking Reservations',
+    aldoshoes: 'ALDO Shoes',
     alexandani: 'Alex and Ani',
     americangirl: 'American Girl',
     americangolf: 'American Golf',
@@ -81,6 +84,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     ashleyfurniture: 'Ashley Furniture',
     aspinaloflondon: 'Aspinal of London',
     att: 'AT&T',
+    autods: 'AutoDS',
     avantitravelinsurance: 'Avanti Travel Insurance',
     'awd-it': 'AWD-IT',
     backmarket: 'Back Market',
@@ -95,6 +99,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     baxterofcalifornia: 'Baxter of California',
     beautybay: 'Beauty Bay',
     bedbathandbeyond: 'Bed Bath & Beyond',
+    bellamihair: 'Bellami Hair',
     bestbuy: 'Best Buy',
     betterhelp: 'BetterHelp',
     betterworld: 'Better World',
@@ -115,6 +120,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     butcherbox: 'ButcherBox',
     canvasprints: 'Canvas Prints',
     carphonewarehouse: 'Carphone Warehouse',
+    carvertical: 'carVertical',
     catfootwear: 'CAT Footwear',
     chalktalksports: 'ChalkTalk Sports',
     champssports: 'Champs Sports',
@@ -179,6 +185,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     funkypigeon: 'Funky Pigeon',
     furniturevillage: 'Furniture Village',
     galacticsnowsports: 'Galactic Snow Sports',
+    gant: 'GANT',
     gapfactory: 'Gap Factory',
     garageclothing: 'Garage Clothing',
     gardeningexpress: 'Gardening Express',
@@ -206,6 +213,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     hellobello: 'Hello Bello',
     hellomolly: 'Hello Molly',
     hempbombs: 'Hemp Bombs',
+    hexclad: 'HexClad',
     hickoryfarms: 'Hickory Farms',
     homechef: 'Home Chef',
     homedepot: 'Home Depot',
@@ -243,6 +251,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     llbean: 'L.L.Bean',
     loopearplugs: 'Loop Earplugs',
     lovelyskin: 'LovelySkin',
+    luvmehair: 'Luvme Hair',
     mackweldon: 'Mack Weldon',
     macys: "Macy's",
     mangooutlet: 'Mango Outlet',
@@ -254,6 +263,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     michaelkors: 'Michael Kors',
     midwayusa: 'MidwayUSA',
     misfitsmarket: 'Misfits Market',
+    mms: "M&M'S",
     mountainwarehouse: 'Mountain Warehouse',
     musclenation: 'Muscle Nation',
     mypillow: 'MyPillow',
@@ -281,6 +291,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     pinklily: 'Pink Lily',
     playbaseball: 'Play Baseball',
     prettylittlething: 'PrettyLittleThing',
+    princesspolly: 'Princess Polly',
     prodirectsoccer: 'Pro:Direct Soccer',
     psd: 'PSD',
     publicdesire: 'Public Desire',
@@ -311,7 +322,9 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     spoonfulofcomfort: 'Spoonful of Comfort',
     sportsdirect: 'Sports Direct',
     sportsmansguide: "Sportsman's Guide",
+    sportsshoes: 'SportsShoes',
     stanley1913: 'Stanley 1913',
+    steelseries: 'SteelSeries',
     stickermule: 'Sticker Mule',
     stockx: 'StockX',
     stuckonyou: 'Stuck On You',
@@ -353,6 +366,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     weightwatchers: 'WeightWatchers',
     weirdfish: 'Weird Fish',
     westmarine: 'West Marine',
+    westmorebeauty: 'Westmore Beauty',
     whitefoxboutique: 'White Fox Boutique',
     whitehouseblackmarket: 'White House Black Market',
     whitestuff: 'White Stuff',

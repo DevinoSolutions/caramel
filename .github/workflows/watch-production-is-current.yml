@@ -1,0 +1,77 @@
+name: Watch – Production is current
+
+# Raises an alarm when production has not followed `main` for more than two
+# hours, and says why: blocked, waiting or failed. A green build proves the image
+# exists, not that anyone is using it: from 2026-12-22 three merged releases
+# waited a day behind a deploy block that only the deploy platform's own page
+# showed. The decision and its cases live in
+# apps/caramel-app/scripts/production-is-current.mjs.
+#
+# One tracking issue, opened when production falls behind, commented on only when
+# the reason or the release changes, closed when production has caught up. The
+# run itself goes red while production is behind.
+
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: read
+  issues: write
+
+concurrency:
+  group: watch-production-is-current
+  cancel-in-progress: false
+
+env:
+  TRACKING_TITLE: 'Production is behind main'
+
+jobs:
+  watch:
+    name: 'Compare production with main'
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare
+        id: compare
+        env:
+          SITE: https://grabcaramel.com
+          TASK: dokploy:caramel
+          GRACE_HOURS: '2'
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node apps/caramel-app/scripts/production-is-current.mjs
+
+      - name: Keep the one tracking issue right
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STATE: ${{ steps.compare.outputs.state }}
+          REPORT: ${{ steps.compare.outputs.report }}
+        run: |
+          set -euo pipefail
+          issue="$(gh issue list --state open --limit 100 --json number,title \
+            --jq "[.[] | select(.title == env.TRACKING_TITLE)][0].number // empty")"
+          if [ "$STATE" != behind ]; then
+            [ "$STATE" = current ] && [ -n "$issue" ] \
+              && gh issue close "$issue" --comment 'Production serves the newest commit of main again.'
+            exit 0
+          fi
+          if [ -z "$issue" ]; then
+            gh issue create --title "$TRACKING_TITLE" --body "$REPORT"
+          else
+            headline="$(printf '%s\n' "$REPORT" | head -n 1)"
+            said="$(gh issue view "$issue" --json body,comments --jq '([.body] + [.comments[].body]) | last')"
+            case "$said" in
+              "$headline"*) echo 'nothing new since the last report' ;;
+              *) gh issue comment "$issue" --body "$REPORT" ;;
+            esac
+          fi
+          echo "::error::$(printf '%s' "$REPORT" | tr '\n' ' ')"
+          exit 1

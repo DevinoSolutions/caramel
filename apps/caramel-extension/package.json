@@ -1,6 +1,6 @@
 {
     "name": "caramel-extension",
-    "version": "1.4.45",
+    "version": "1.4.46",
     "description": "Caramel browser extension",
     "private": true,
     "scripts": {
@@ -10,6 +10,7 @@
         "build": "wxt build",
         "build:dev": "wxt build --mode development",
         "build:firefox": "wxt build -b firefox --mv3",
+        "lint:firefox": "web-ext lint --source-dir .output/firefox-mv3",
         "postinstall": "wxt prepare",
         "type-check": "wxt prepare && tsc --noEmit",
         "package": "wxt zip",

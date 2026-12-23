@@ -6,19 +6,20 @@ Manifest V3 browser extension (Chrome/Edge/Firefox; Safari is packaged in releas
 
 Commands (from `apps/caramel-extension`, or prefix with `pnpm --filter caramel-extension` from the repo root):
 
-| Command              | Does                                                                      |
-| -------------------- | ------------------------------------------------------------------------- |
-| `pnpm dev`           | WXT dev mode: loads the extension into its own Chromium, live-reloading   |
-| `pnpm build`         | `wxt build` → `.output/chrome-mv3/` (production stamp — the default)      |
-| `pnpm build:dev`     | `wxt build --mode development` → `.output/chrome-mv3-dev/` (dev stamp)    |
-| `pnpm build:firefox` | `wxt build -b firefox --mv3` → `.output/firefox-mv3/`                     |
-| `pnpm package`       | `wxt zip` — zips the production build for store upload                    |
-| `pnpm test`          | Unit tests (vitest)                                                       |
-| `pnpm test:parity`   | Manifest/inventory/env-stamp gate vs the frozen 1.3.1 goldens (see below) |
-| `pnpm test:smoke`    | Static checks on a built package (`scripts/smoke-package.mjs`)            |
-| `pnpm test:e2e`      | Real Chromium + the local app (`scripts/test-extension.mjs`)              |
-| `pnpm test:guards`   | Real Chromium + a production store config (`scripts/test-guards.mjs`)     |
-| `pnpm size`          | Per-bundle byte budgets (`.size-limit.json`)                              |
+| Command              | Does                                                                        |
+| -------------------- | --------------------------------------------------------------------------- |
+| `pnpm dev`           | WXT dev mode: loads the extension into its own Chromium, live-reloading     |
+| `pnpm build`         | `wxt build` → `.output/chrome-mv3/` (production stamp — the default)        |
+| `pnpm build:dev`     | `wxt build --mode development` → `.output/chrome-mv3-dev/` (dev stamp)      |
+| `pnpm build:firefox` | `wxt build -b firefox --mv3` → `.output/firefox-mv3/`                       |
+| `pnpm lint:firefox`  | `web-ext lint` over `.output/firefox-mv3/` (run `pnpm build:firefox` first) |
+| `pnpm package`       | `wxt zip` — zips the production build for store upload                      |
+| `pnpm test`          | Unit tests (vitest)                                                         |
+| `pnpm test:parity`   | Manifest/inventory/env-stamp gate vs the frozen 1.3.1 goldens (see below)   |
+| `pnpm test:smoke`    | Static checks on a built package (`scripts/smoke-package.mjs`)              |
+| `pnpm test:e2e`      | Real Chromium + the local app (`scripts/test-extension.mjs`)                |
+| `pnpm test:guards`   | Real Chromium + a production store config (`scripts/test-guards.mjs`)       |
+| `pnpm size`          | Per-bundle byte budgets (`.size-limit.json`)                                |
 
 ## What ships
 
@@ -29,7 +30,7 @@ WXT packages exactly what the entrypoints import plus `public/` (icons, popup/�
 
 The harness also diffs each generated manifest against the **frozen 1.3.1 golden manifests** (`scripts/parity-golden-*.json`): every difference must be listed in `scripts/parity-expected-diffs.json` with a reason, unlisted diffs fail, and stale allowlist entries fail too.
 
-Firefox is its own WXT target (`pnpm build:firefox`) — the old copy-dist-and-swap-manifests step died with the hand-rolled build. `release-extension.yml`'s `publish_firefox` job signs the built directory with `web-ext sign --channel=listed` and submits it to addons.mozilla.org — the version is queued for Mozilla review, which is the one manual step left.
+Firefox is its own WXT target (`pnpm build:firefox`) — the old copy-dist-and-swap-manifests step died with the hand-rolled build. `release-extension.yml`'s `publish_firefox` job signs the built directory with `web-ext sign --channel=listed` (the `web-ext` in the lockfile, never `npx`) and submits it to addons.mozilla.org — the version is queued for Mozilla review, which is the one manual step left. Before it signs, the job confirms the build is `caramel@devino.ca` at the released version, runs `web-ext lint` on that directory, and refuses a version that is not newer than the one public on AMO (`scripts/amo-version-guard.mjs`). CI lints the Firefox build on every push and pull request (`pnpm lint:firefox`).
 
 ### Which deployment a build talks to
 

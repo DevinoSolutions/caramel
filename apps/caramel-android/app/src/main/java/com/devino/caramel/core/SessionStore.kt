@@ -167,9 +167,17 @@ class SessionStore(
     }
 
     /** Trades the Google ID token from the native sheet for a session bearer and stores it. */
-    suspend fun completeGoogleSignIn(idToken: String) {
+    suspend fun completeGoogleSignIn(idToken: String) = storeSignedIn { api.googleIdTokenSignIn(idToken) }
+
+    /**
+     * Email and password sign-in (Play's reviewers and anyone without Google or Apple): trades the credentials
+     * for a session bearer and stores it, exactly like [completeGoogleSignIn]. Call [beginNativeSignIn] first.
+     */
+    suspend fun completeEmailSignIn(email: String, password: String) = storeSignedIn { api.emailSignIn(email, password) }
+
+    private suspend fun storeSignedIn(signIn: suspend () -> OAuthSessionResult) {
         try {
-            val result = api.googleIdTokenSignIn(idToken)
+            val result = signIn()
             withContext(io) { tokens.write(result.token) }
             mutableState.update {
                 it.copy(token = result.token, username = result.username, isSigningIn = false, errorMessage = null)

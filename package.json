@@ -13,7 +13,7 @@
             "undici": "7.30.1",
             "effect": "3.22.1",
             "vitest>picomatch": "4.0.4",
-            "vite": "8.1.6",
+            "vite": "8.1.7",
             "postcss": "8.5.31",
             "sharp": "0.35.5",
             "fast-uri": "3.1.9",
@@ -48,7 +48,13 @@
             "postcss-selector-parser@>=6.0.0 <6.1.3": "6.1.3",
             "cross-spawn@>=7.0.0 <7.1.0": "7.1.2",
             "minimatch@>=11.0.0 <11.0.8": "11.0.10",
-            "ws@>=8.0.0 <8.23.0": "8.23.1"
+            "ws@>=8.0.0 <8.23.0": "8.23.1",
+            "mysql2@>=3.0.0 <3.25.0": "3.25.0",
+            "domutils@<4.1.0": "4.1.2",
+            "es-toolkit@>=1.26.0 <1.53.1": "1.53.1"
+        },
+        "patchedDependencies": {
+            "domutils@4.1.2": "patches/domutils@4.1.2.patch"
         }
     },
     "scripts": {

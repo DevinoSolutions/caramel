@@ -337,7 +337,28 @@ describe('storeDisplayName', () => {
         ['xfinitymobile.com', 'Xfinity Mobile'],
     ]
 
-    const ALL_SPELLINGS = [...BRAND_CASING_SWEEP, ...BRAND_NAME_SWEEP_2026_12]
+    // 2026-12-23: the indexable store pages Google still shows after the November
+    // 2026 core update, each spelling read from the store's own site.
+    const INDEXED_PAGES_SWEEP_2026_12_23: Array<[string, string]> = [
+        ['aldoshoes.com', 'ALDO Shoes'],
+        ['autods.com', 'AutoDS'],
+        ['bellamihair.com', 'Bellami Hair'],
+        ['carvertical.com', 'carVertical'],
+        ['gant.co.uk', 'GANT'],
+        ['hexclad.com', 'HexClad'],
+        ['luvmehair.com', 'Luvme Hair'],
+        ['mms.com', "M&M'S"],
+        ['princesspolly.com', 'Princess Polly'],
+        ['sportsshoes.com', 'SportsShoes'],
+        ['steelseries.com', 'SteelSeries'],
+        ['westmorebeauty.com', 'Westmore Beauty'],
+    ]
+
+    const ALL_SPELLINGS = [
+        ...BRAND_CASING_SWEEP,
+        ...BRAND_NAME_SWEEP_2026_12,
+        ...INDEXED_PAGES_SWEEP_2026_12_23,
+    ]
 
     it.each(ALL_SPELLINGS)('%s is shown as %s', (base, brand) => {
         expect(storeDisplayName(base)).toBe(brand)
