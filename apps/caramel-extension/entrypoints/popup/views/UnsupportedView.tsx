@@ -46,12 +46,12 @@ export function UnsupportedView({
 
     const noSite = !domain
     const heading = coveredButDry
-        ? 'No working codes right now'
+        ? 'No code to show right now'
         : noSite
           ? 'Ready when you are'
           : 'No coupons for this site yet'
     const body = coveredButDry
-        ? `We cover ${domain}, but none of our codes for it are working at the moment. We'll keep looking.`
+        ? `We have no code to show for ${domain} right now. We'll keep looking.`
         : noSite
           ? 'Caramel finds coupon codes and tries them for you at checkout. Open a store’s cart and we’ll take it from there.'
           : 'We’re adding new stores all the time — see the ones we support.'
