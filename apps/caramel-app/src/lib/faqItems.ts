@@ -91,6 +91,6 @@ export const faqItems: ReadonlyArray<{ question: string; answer: string }> = [
     },
     {
         question: 'What if Caramel has no coupons for a store?',
-        answer: 'The extension tells you which case it is. "No coupons for this site yet" means Caramel doesn\'t cover that store yet. "No working codes right now" means Caramel covers the store, but none of its codes are working at the moment, and it keeps looking. To ask us to add a store, open the store\'s page on Caramel and use Request Support.',
+        answer: 'The extension tells you which case it is. "No coupons for this site yet" means Caramel doesn\'t cover that store yet. If Caramel covers the store but has no code to show right now, it says that instead and keeps looking. To ask us to add a store, open the store\'s page on Caramel and use Request Support.',
     },
 ]

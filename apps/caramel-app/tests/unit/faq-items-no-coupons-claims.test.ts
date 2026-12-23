@@ -29,16 +29,14 @@ function answer(): string {
 }
 
 describe('FAQ: what if Caramel has no coupons for a store', () => {
-    it('quotes both popup headings exactly as the extension shows them', () => {
+    it('names both popup cases the way the extension shows them', () => {
         const view = fs.readFileSync(UNSUPPORTED_VIEW, 'utf8')
-        for (const heading of [
-            'No coupons for this site yet',
-            'No working codes right now',
-        ]) {
-            expect(answer()).toContain(`"${heading}"`)
-            expect(view).toContain(`'${heading}'`)
-        }
-        // "it keeps looking" mirrors the covered-but-dry body copy.
+        expect(answer()).toContain('"No coupons for this site yet"')
+        expect(view).toContain("'No coupons for this site yet'")
+        // Not in quotes: shoppers on an older extension still read its former heading.
+        expect(answer()).toContain('no code to show right now')
+        expect(view).toContain("'No code to show right now'")
+        // "keeps looking" mirrors the covered-but-dry body copy.
         expect(answer()).toMatch(/keeps looking/)
         expect(view).toContain("We'll keep looking.")
     })
