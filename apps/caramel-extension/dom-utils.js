@@ -921,7 +921,9 @@ export function caramelDisclosureFor(el) {
  * Found from the input itself and deliberately narrow: the input's own form,
  * only when that form is the coupon box (the input is its one field a shopper
  * types into) and has exactly one visible submit control. A form with a choice
- * is not ours to guess in. The caller still runs every order-button guard. */
+ * is not ours to guess in. A second submit marked aria-hidden is no choice: no
+ * shopper can reach it (Shopify's checkout carries one beside Apply since
+ * 2026-12). The caller still runs every order-button guard. */
 const CARAMEL_TYPED_FIELD_SEL =
     'input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="search"], textarea'
 export function caramelSubmitBesideInput(input) {
@@ -936,7 +938,11 @@ export function caramelSubmitBesideInput(input) {
             'button:not([type]), button[type="submit"], input[type="submit"]',
         ),
     ).filter(_isVisible)
-    return submits.length === 1 ? submits[0] : null
+    if (submits.length === 1) return submits[0]
+    const offered = submits.filter(
+        button => button.getAttribute('aria-hidden') !== 'true',
+    )
+    return offered.length === 1 ? offered[0] : null
 }
 
 /* --------------------------------------------------  navigation handoff
