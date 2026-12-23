@@ -25,9 +25,11 @@
 // for the ingest route, which drops the entry after a store-config upsert
 // so a freshly pushed selector is served without waiting out the TTL.
 import { AUTO_DETECT_ORIGIN } from '@/lib/catalog/applyCatalogRows'
+import { servedApplyButton } from '@/lib/catalog/shopifyApplyButton'
 import { servedPriceContainer } from '@/lib/catalog/shopifyCheckoutTotal'
 import { couponInputNamesOtherField } from '@/lib/catalog/storeConfigSanity'
 import { listSupportedStoreConfigs } from '@/lib/couponsRepo'
+import { env } from '@/lib/env'
 import { requiredCapabilityFor } from '@/lib/extensionCapabilityGates'
 import { createHash } from 'node:crypto'
 
@@ -62,7 +64,13 @@ async function build(): Promise<SupportedStoresPayload> {
     const entries = rows.map(r => ({
         domain: r.store_name,
         couponInput: r.coupon_input_xpath,
-        couponSubmit: r.apply_button_xpath,
+        // A Shopify checkout row gets the one-page checkout's Apply button
+        // first (shopifyApplyButton.ts).
+        couponSubmit: servedApplyButton(
+            r.coupon_input_xpath,
+            r.apply_button_xpath,
+            env.SHOPIFY_APPLY_BUTTON_ENABLED,
+        ),
         // A Shopify checkout row gets the one-page checkout total first
         // (shopifyCheckoutTotal.ts, T-9860).
         priceContainer:

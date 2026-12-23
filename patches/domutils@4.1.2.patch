@@ -1,0 +1,13 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5,4 +5,8 @@
+ export * from "./querying.js";
+ export * from "./stringify.js";
+ export * from "./traversal.js";
++// Caramel patch: 4.0.0 dropped these re-exports. cheerio-select 2.1 and
++// css-select 5 (cheerio 1.2, in web-ext) still call them, and no domutils 3
++// release has the fixes for GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr.
++export { hasChildren, isCDATA, isComment, isDocument, isTag, isText } from "domhandler";
+ //# sourceMappingURL=index.js.map
+\ No newline at end of file
