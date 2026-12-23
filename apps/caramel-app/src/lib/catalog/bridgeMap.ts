@@ -122,6 +122,10 @@ export function buildIngestPayload(
         verification_message: row.verification_message,
         created_at: row.created_at,
         updated_at: row.updated_at,
+        // No minimum_order here: the external `coupons` table has no such column
+        // (the proof lives in the pipeline's run log), so a bridge replay of a
+        // code with a proven minimum turns it back to Unverified until the
+        // pipeline pushes it again.
     }))
 
     const storeConfigs = rows.storeConfigs.map(row => ({

@@ -24,6 +24,8 @@ export const RecentlyWorkedCouponSchema = z.object({
     /** Upper-cased by the catalog read boundary; open vocabulary (see CouponListRowSchema). */
     discountType: z.nullable(z.string()),
     discountAmount: z.nullable(z.number()),
+    /** "£30" when the code was proven only from that spend (coupons.ts minimumSpendText), else null. */
+    minimumSpend: z.nullable(z.string()),
     /** ISO timestamp of the shopper's successful apply (coupon_signals.last_worked_at). */
     lastWorkedAt: z.string(),
 })

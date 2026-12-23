@@ -210,6 +210,12 @@ model Coupon {
   // unknown (no producer has said), read as false. Ingest treats an absent
   // value as "no opinion" and keeps the stored one (applyCatalogRows).
   newCustomersOnly    Boolean?  @map("new_customers_only")
+  // The minimum spend the pipeline PROVED (refused on a basket under it, accepted
+  // with money off on one above it) and its ISO 4217 currency. Set together, only
+  // on a `minimum_order_not_met` row, and rewritten by every push: a verdict that
+  // does not carry them clears them. NULL = no proven minimum (applyCatalogRows).
+  minimumOrder         Float?  @map("minimum_order")
+  minimumOrderCurrency String? @map("minimum_order_currency")
   // When every coupon site the pipeline scrapes stopped listing this code (the
   // last time one listed it, set only once its store was scraped again without
   // it). NULL = still listed, or not known. Written by POST

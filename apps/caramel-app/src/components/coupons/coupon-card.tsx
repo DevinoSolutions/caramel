@@ -6,6 +6,7 @@ import {
     couponBadge,
     discountBadgeText,
     isRecentlyFailing,
+    minimumSpendText,
 } from '@/lib/coupons'
 import { formatFailedAgo, formatWorkedAgo } from '@/lib/relativeTime'
 import type { Coupon } from '@/types/coupon'
@@ -74,7 +75,12 @@ export default function CouponCard({ coupon, index, now }: CouponCardProps) {
     // Catalog status badge, upgraded to Verified when a shopper's apply in
     // the last 24h proved an unverified code (coupons.ts couponBadge) — so a
     // green "Just worked" line never sits next to an "Unverified" badge.
-    const catalogBadge = couponBadge(coupon.status, lastWorkedAt, now)
+    const catalogBadge = couponBadge(
+        coupon.status,
+        lastWorkedAt,
+        now,
+        minimumSpendText(coupon),
+    )
     // A code shoppers keep reporting as not working must not carry the green
     // Verified badge beside that hint: the catalog's check is older than the
     // reports. Other tiers (unverified, restricted, ...) are unaffected.

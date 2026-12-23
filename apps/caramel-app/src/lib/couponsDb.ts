@@ -111,6 +111,10 @@ export const CouponListRowSchema = z.object({
     // unknown); the reads select `new_customers_only IS TRUE`, so it is always
     // a boolean here.
     newCustomersOnly: z.boolean(),
+    // The proven minimum spend and its currency; null on every other coupon
+    // (couponsRepo.ts minimumSpendColumnsSql, coupons.ts minimumSpendText).
+    minimumOrder: z.number().nullable(),
+    minimumOrderCurrency: z.string().nullable(),
 })
 export type CouponListRow = z.infer<typeof CouponListRowSchema>
 
@@ -143,6 +147,8 @@ export const RecentlyWorkedCouponRowSchema = CouponListRowSchema.pick({
     title: true,
     discount_type: true,
     discount_amount: true,
+    minimumOrder: true,
+    minimumOrderCurrency: true,
 }).extend({
     lastWorkedAt: z.coerce.date(),
 })

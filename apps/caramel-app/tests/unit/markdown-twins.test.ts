@@ -75,6 +75,8 @@ function coupon(id: string, code: string): CouponListRow {
         status: VISIBLE_COUPON_STATUSES[0],
         verificationMessage: 'Internal verifier text must never be published',
         newCustomersOnly: false,
+        minimumOrder: null,
+        minimumOrderCurrency: null,
     }
 }
 

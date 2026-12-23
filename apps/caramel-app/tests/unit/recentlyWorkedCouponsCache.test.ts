@@ -26,6 +26,8 @@ const ROWS = [
         title: '40% off Pro annual',
         discount_type: 'PERCENTAGE',
         discount_amount: 40,
+        minimumOrder: null,
+        minimumOrderCurrency: null,
         lastWorkedAt: new Date('2026-09-30T11:50:00.000Z'),
     },
     {
@@ -36,6 +38,8 @@ const ROWS = [
         title: '10% off',
         discount_type: 'PERCENTAGE',
         discount_amount: 10,
+        minimumOrder: 30,
+        minimumOrderCurrency: 'GBP',
         lastWorkedAt: new Date('2026-09-30T10:00:00.000Z'),
     },
     {
@@ -46,6 +50,8 @@ const ROWS = [
         title: 'Not a store',
         discount_type: null,
         discount_amount: null,
+        minimumOrder: null,
+        minimumOrderCurrency: null,
         lastWorkedAt: new Date('2026-09-30T09:00:00.000Z'),
     },
 ]
@@ -69,6 +75,7 @@ describe('getRecentlyWorkedCoupons', () => {
                 storeDomain: 'codecademy.com',
                 discountType: 'PERCENTAGE',
                 discountAmount: 40,
+                minimumSpend: null,
                 lastWorkedAt: '2026-09-30T11:50:00.000Z',
             },
             {
@@ -78,6 +85,7 @@ describe('getRecentlyWorkedCoupons', () => {
                 storeDomain: 'gap.com',
                 discountType: 'PERCENTAGE',
                 discountAmount: 10,
+                minimumSpend: '£30',
                 lastWorkedAt: '2026-09-30T10:00:00.000Z',
             },
         ])

@@ -130,7 +130,9 @@ const STATUS_TABLE = [
     },
     {
         // The verifier's seeded cart was below the code's minimum spend, so
-        // the code was neither accepted nor refused on its own terms.
+        // the code was neither accepted nor refused on its own terms. The one
+        // exception is a row whose minimum was PROVEN (minimumSpendText below):
+        // it counts as proven and its badge names the minimum.
         status: 'minimum_order_not_met',
         label: 'Unverified',
         tier: 'grey',
@@ -190,6 +192,31 @@ export const RESTRICTED_COUPON_STATUSES: readonly CouponStatus[] =
  */
 export const PROVEN_COUPON_STATUSES: readonly CouponStatus[] =
     STATUS_TABLE.filter(s => s.tier === 'green').map(s => s.status)
+
+/** The status of a code that works only from a minimum spend. Proven only when the row also carries that minimum. */
+export const MINIMUM_SPEND_STATUS: CouponStatus = 'minimum_order_not_met'
+
+/** The coupon fields a proven minimum spend is read from (null on every other coupon). */
+export type ProvenMinimumSpend = {
+    minimumOrder?: number | null
+    minimumOrderCurrency?: string | null
+}
+
+/**
+ * "£30" for a coupon PROVEN to work from a minimum spend, else null. The reads
+ * (couponsRepo.ts minimumSpendColumnsSql) hand the two fields over only for
+ * such a coupon, so a non-null answer IS the proof. Wherever this is non-null,
+ * the coupon may be called verified only together with it.
+ */
+export function minimumSpendText(row: ProvenMinimumSpend): string | null {
+    if (!row.minimumOrder || !row.minimumOrderCurrency) return null
+    // A fixed locale: the server HTML and the browser must format it the same.
+    return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: row.minimumOrderCurrency,
+        minimumFractionDigits: Number.isInteger(row.minimumOrder) ? 0 : 2,
+    }).format(row.minimumOrder)
+}
 
 const VISIBLE_SET: ReadonlySet<string> = new Set(VISIBLE_COUPON_STATUSES)
 const RESTRICTED_SET: ReadonlySet<string> = new Set(RESTRICTED_COUPON_STATUSES)
@@ -323,12 +350,23 @@ export type CouponBadge = {
  * status-less AND isRecentlyWorked(). Null when there is nothing to show (no
  * status, no recent proof — or a status outside this vocabulary). See the
  * block comment above for why amber and red are never upgraded.
+ *
+ * `minimumSpend` (minimumSpendText) is the minimum a code was proven with: its
+ * badge is Verified WITH that minimum, and a recent success never drops it.
  */
 export function couponBadge(
     status: string | null | undefined,
     lastWorkedAt: string | Date | null | undefined,
     now: number = Date.now(),
+    minimumSpend: string | null = null,
 ): CouponBadge | null {
+    if (minimumSpend) {
+        return {
+            label: `${STATUS_META.valid.label} from ${minimumSpend}`,
+            tier: STATUS_META.valid.tier,
+            provenByRecentWork: false,
+        }
+    }
     const catalogMeta =
         status && Object.prototype.hasOwnProperty.call(STATUS_META, status)
             ? STATUS_META[status as CouponStatus]

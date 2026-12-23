@@ -30,6 +30,10 @@ export interface Coupon {
     // "New customers only" label (owner decision 2026-10-19): the code works
     // only for a brand-new account. Absent on older payloads = no label.
     newCustomersOnly?: boolean
+    // The minimum spend this code was proven with (coupons.ts minimumSpendText).
+    // Null/absent on every other coupon. The title already names it.
+    minimumOrder?: number | null
+    minimumOrderCurrency?: string | null
     // App-owned trust signal (W1): ISO timestamp of the last extension-reported
     // "worked" outcome, attached in app code by couponSignals.ts's
     // attachSignals() from the coupon_signals table — NOT a column on the

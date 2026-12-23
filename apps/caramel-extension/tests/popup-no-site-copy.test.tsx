@@ -167,3 +167,30 @@ describe('opened on a store we do not cover', () => {
         ).toBeInTheDocument()
     })
 })
+
+describe('opened on a store we cover without a code to show', () => {
+    it('says only that: nothing about codes being tried or not working', async () => {
+        chromeStub.runtime.sendMessage = vi.fn((_msg: unknown, cb: any) =>
+            cb({ supported: [{ domain: 'covered.example' }] }),
+        )
+        render(
+            <UnsupportedView
+                user={null}
+                domain="covered.example"
+                api={makeApi()}
+            />,
+        )
+
+        expect(
+            await screen.findByRole('heading', {
+                name: 'No code to show right now',
+            }),
+        ).toBeInTheDocument()
+        expect(
+            screen.getByText(
+                "We have no code to show for covered.example right now. We'll keep looking.",
+            ),
+        ).toBeInTheDocument()
+        expect(screen.queryByText(/working/i)).not.toBeInTheDocument()
+    })
+})
