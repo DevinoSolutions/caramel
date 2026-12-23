@@ -40,6 +40,10 @@ import {
 } from './posthogDataset'
 import { resolveBrowserPosthogHosts } from './posthogHosts'
 import { clearPersistedPosthogStorage } from './posthogPersistence'
+import {
+    FILE_INPUT_SELECTOR,
+    maskRecordedAttribute,
+} from './recordingAttributeMask'
 import { scrubRecordedNetworkRequest } from './recordingNetworkScrub'
 import { browserSignalsTrackingOptOut } from './trackingOptOut'
 
@@ -262,7 +266,10 @@ export function initPosthogInstance(
             // already blocked by PostHog's default blockClass.
             maskTextSelector:
                 '[data-sentry-mask], [data-ph-mask], .ph-sensitive',
-            blockSelector: '#card-element',
+            blockSelector: `#card-element, ${FILE_INPUT_SELECTOR}`,
+            // The words in title, aria-label and the like, which the text
+            // masks above never reach.
+            maskAttributeFn: maskRecordedAttribute,
             // The recording keeps every request URL; strip typed store-search
             // text (?q=, ?search=, ?key_words=, body query) from it with the
             // same helper that scrubs Sentry (T-7505).
