@@ -6,6 +6,7 @@ import {
     SHOPPER_DAILY_SUBMISSION_CAP,
     normalizeShopperCode,
 } from '@/lib/shopperCoupons'
+import { usePageIsReady } from '@/lib/usePageIsReady'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -145,6 +146,7 @@ async function submitCode(
 export default function AddCodeForm({ store }: { store: string }) {
     const { data: session, isPending } = useSession()
     const pathname = usePathname()
+    const pageIsReady = usePageIsReady()
     const [mounted, setMounted] = useState(false)
     const [code, setCode] = useState('')
     const [busy, setBusy] = useState(false)
@@ -248,6 +250,7 @@ export default function AddCodeForm({ store }: { store: string }) {
                 someone uses it.
             </p>
             <form
+                method="post"
                 onSubmit={onSubmit}
                 noValidate
                 className="flex flex-col gap-3 sm:flex-row sm:items-end"
@@ -274,6 +277,7 @@ export default function AddCodeForm({ store }: { store: string }) {
                 </div>
                 <button
                     type="submit"
+                    disabled={!pageIsReady}
                     // aria-disabled, not disabled: a disabled button drops
                     // keyboard focus mid-submit. onSubmit's inFlight guard is
                     // what actually blocks the second submit.

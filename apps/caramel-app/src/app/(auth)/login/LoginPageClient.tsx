@@ -11,6 +11,7 @@ import PasswordField from '@/components/auth/PasswordField'
 import SocialSignIn from '@/components/auth/SocialSignIn'
 import { describeAuthError } from '@/lib/auth/authErrors'
 import { signIn } from '@/lib/auth/client'
+import { usePageIsReady } from '@/lib/usePageIsReady'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { FormEvent, useEffect, useState } from 'react'
@@ -27,6 +28,7 @@ export default function LoginPageClient({
     autoProvider?: 'google' | 'apple'
     returnPath?: string
 }) {
+    const pageIsReady = usePageIsReady()
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
@@ -145,7 +147,7 @@ export default function LoginPageClient({
                 validation of its own, so the browser's own required-field
                 blocking is the only thing stopping an empty submit from firing
                 a pointless sign-in request. */}
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form method="post" onSubmit={handleSubmit} className="space-y-5">
                 <div>
                     <label htmlFor="login-email" className={labelClasses}>
                         Email
@@ -191,7 +193,7 @@ export default function LoginPageClient({
 
                 <button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || !pageIsReady}
                     className={primaryButtonClasses}
                 >
                     {loading ? 'Signing in…' : 'Sign in'}
