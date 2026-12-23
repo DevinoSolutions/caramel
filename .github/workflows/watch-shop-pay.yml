@@ -1,0 +1,91 @@
+name: Watch – Shop Pay
+
+# Asks once a day whether the extension shoppers have (the Chrome Web Store
+# build, with the store list production serves) still finds the Apply button and
+# types a code on a few real Shop Pay checkouts. On 2026-12-23 it did neither on
+# most Shopify stores, and nothing had said so. Details and limits (no sign-in,
+# no order, nothing sent to our server): scripts/watch-shop-pay.mjs.
+#
+# One tracking issue: opened on an alert, commented on only when the alert
+# changes, closed when the check passes again.
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+  # A change to the watch itself runs it once, without touching the issue.
+  pull_request:
+    paths:
+      - .github/workflows/watch-shop-pay.yml
+      - apps/caramel-extension/scripts/watch-shop-pay.mjs
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: watch-shop-pay-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Shop Pay still gets a code tried
+    runs-on: ubuntu-24.04 # Playwright does not support ubuntu 26.04 (T-5003)
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browser
+        run: pnpm --filter caramel-extension exec playwright install --with-deps chromium
+
+      - name: Open the checkouts
+        id: look
+        working-directory: apps/caramel-extension
+        run: |
+          set -euo pipefail
+          node scripts/watch-shop-pay.mjs | tee look.log
+          echo "result=$(sed -n 's/^RESULT //p' look.log)" >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the tracking issue
+        if: github.event_name != 'pull_request'
+        uses: actions/github-script@v9
+        env:
+          RESULT: ${{ steps.look.outputs.result }}
+        with:
+          script: |
+            const { rows, alert } = JSON.parse(process.env.RESULT)
+            const title = 'Shop Pay watch: the extension tries no code'
+            const label = 'shop-pay-watch'
+            const repo = { owner: context.repo.owner, repo: context.repo.repo }
+            const open = (await github.rest.issues.listForRepo({
+              ...repo, state: 'open', labels: label, per_page: 20,
+            })).data.find(i => i.title === title)
+
+            if (!alert) {
+              if (open) {
+                await github.rest.issues.createComment({ ...repo, issue_number: open.number, body: 'The check passes again.' })
+                await github.rest.issues.update({ ...repo, issue_number: open.number, state: 'closed' })
+              }
+              return
+            }
+            const table = rows.map(r => `| ${r.store} | ${r.verdict} | ${r.buttonFound} | ${r.codeTyped} | ${r.note} |`).join('\n')
+            const body = `${alert}\n\n| store | verdict | button found | code typed | note |\n| --- | --- | --- | --- | --- |\n${table}\n\n[Run](${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId})`
+            if (!open) {
+              await github.rest.issues.create({ ...repo, title, body, labels: [label] })
+              return
+            }
+            const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: open.number })
+            const last = comments.at(-1)?.body ?? open.body ?? ''
+            if (last.split('\n')[0] !== alert)
+              await github.rest.issues.createComment({ ...repo, issue_number: open.number, body })
