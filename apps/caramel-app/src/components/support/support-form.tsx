@@ -7,6 +7,7 @@
 // rounded-full inputs, framer-motion whileTap, sonner toasts, dark mode).
 import { getLoadedPosthog } from '@/lib/analytics/posthogBrowser'
 import { SUPPORT_REPLY_PROMISE } from '@/lib/supportCopy'
+import { usePageIsReady } from '@/lib/usePageIsReady'
 import { m } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -44,6 +45,7 @@ export default function SupportForm({
     defaultType = 'problem',
     onSubmitted,
 }: SupportFormProps) {
+    const pageIsReady = usePageIsReady()
     const [type, setType] = useState<SupportFeedbackType>(defaultType)
     const [message, setMessage] = useState('')
     const [expectedOutcome, setExpectedOutcome] = useState('')
@@ -236,6 +238,7 @@ export default function SupportForm({
 
     return (
         <form
+            method="post"
             ref={formRef}
             onSubmit={submit}
             className="border-caramel/20 from-caramel/5 to-caramel/5 dark:border-caramel/30 dark:from-caramel/10 dark:to-caramel/10 flex w-full flex-col gap-5 rounded-3xl border bg-gradient-to-br via-orange-50/20 p-8 shadow-md sm:p-6 dark:via-orange-900/10"
@@ -375,7 +378,7 @@ export default function SupportForm({
 
             <m.button
                 type="submit"
-                disabled={loading}
+                disabled={loading || !pageIsReady}
                 whileTap={{ scale: 0.98 }}
                 className="from-caramel focus-visible:ring-caramel rounded-full bg-gradient-to-r to-orange-600 px-8 py-3 font-semibold text-white shadow transition-colors hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-offset-gray-900"
             >

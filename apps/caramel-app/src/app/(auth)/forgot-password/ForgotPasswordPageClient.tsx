@@ -8,12 +8,14 @@ import {
     primaryButtonClasses,
 } from '@/components/auth/authStyles'
 import { requestPasswordReset } from '@/lib/auth/client'
+import { usePageIsReady } from '@/lib/usePageIsReady'
 import Link from 'next/link'
 import { FormEvent, useState } from 'react'
 import { HiOutlineMail } from 'react-icons/hi'
 import { toast } from 'sonner'
 
 export default function ForgotPasswordPageClient() {
+    const pageIsReady = usePageIsReady()
     const [email, setEmail] = useState('')
     const [loading, setLoading] = useState(false)
     const [sent, setSent] = useState(false)
@@ -97,7 +99,7 @@ export default function ForgotPasswordPageClient() {
                 </p>
             }
         >
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form method="post" onSubmit={handleSubmit} className="space-y-5">
                 <div>
                     <label htmlFor="forgot-email" className={labelClasses}>
                         Email
@@ -116,7 +118,7 @@ export default function ForgotPasswordPageClient() {
                 </div>
                 <button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || !pageIsReady}
                     className={primaryButtonClasses}
                 >
                     {loading ? 'Sending…' : 'Send reset link'}

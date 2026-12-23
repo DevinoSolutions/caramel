@@ -137,7 +137,11 @@ export default function SourcesPageClient({
                             Submit a new website or aggregator from which we can
                             get coupons! Help Caramel grow.
                         </p>
-                        <form onSubmit={handleSubmit} className="space-y-4">
+                        <form
+                            method="post"
+                            onSubmit={handleSubmit}
+                            className="space-y-4"
+                        >
                             <div>
                                 <label
                                     htmlFor="source-website-url"
