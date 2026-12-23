@@ -13,6 +13,9 @@
 //   failed   the platform reported an error, or says "deployed" while the site
 //            serves something else
 //
+// It lives in the app, not in .github: the site's image build type-checks the
+// tests and holds only the app's own folder.
+//
 // Usage: node production-is-current.mjs   (env: see main() below)
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
