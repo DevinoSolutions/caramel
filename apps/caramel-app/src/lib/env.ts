@@ -220,6 +220,13 @@ const serverObjectSchema = z.object({
         .enum(['true', 'false'])
         .default('true')
         .transform(value => value === 'true'),
+    // The supported-stores feed puts Shopify's current Apply button first on
+    // Shopify checkout rows (catalog/shopifyApplyButton.ts). On by default;
+    // 'false' is the kill switch: every row is served exactly as stored.
+    SHOPIFY_APPLY_BUTTON_ENABLED: z
+        .enum(['true', 'false'])
+        .default('true')
+        .transform(value => value === 'true'),
     // Quarantine + write budget of the same route (T-6221). A saved box is a
     // PROPOSAL until MIN_AGREEING_INSTALLS distinct signed-in users proposed
     // the same box for the same store (couponBoxSave.recordBoxProposal); only
