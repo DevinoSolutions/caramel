@@ -45,7 +45,7 @@ vi.mock('@/lib/prisma', () => ({
 
 type IngestCoupon = IngestCatalogPayload['coupons'][number]
 
-const TUPLE_WIDTH = 17
+const TUPLE_WIDTH = 19
 const ID_AT = 0
 const STATUS_AT = 12
 

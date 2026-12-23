@@ -27,7 +27,11 @@
 // store, code), never invented copy. The catalog row itself is not rewritten:
 // the supplier owns it (DESIGN.md §2 "Write-ownership").
 
-import { discountBadgeText } from '@/lib/coupons'
+import {
+    discountBadgeText,
+    minimumSpendText,
+    type ProvenMinimumSpend,
+} from '@/lib/coupons'
 
 /** A title that is only a button or badge label, not a description. */
 const PLACEHOLDER_TITLE =
@@ -49,7 +53,7 @@ type CouponTitleSource = {
     site: string
     discount_type: string | null
     discount_amount: number | null
-}
+} & ProvenMinimumSpend
 
 /**
  * True when the catalog title says nothing a shopper can use. With `site`,
@@ -89,8 +93,22 @@ function withoutStoreName(text: string, site: string): string {
  * in JSON-LD and the FAQ answer, so "$10 off at boots.co.uk" would be a
  * claim the row cannot back. Percent-off amounts of 100 or more are producer
  * errors (couponsRepo.ts percentOffSql); both fall back to the code.
+ *
+ * A code proven to work from a minimum spend always names it: "5% off from
+ * £30". The title is the one text every surface prints in full (the released
+ * extension's popup, the store page, its JSON-LD and FAQ, the Markdown twin,
+ * the API), so the minimum goes here and no surface can show the code without it.
  */
 export function shopperCouponTitle(row: CouponTitleSource): string {
+    const title = titleWithoutMinimum(row)
+    const minimum = minimumSpendText(row)
+    if (!minimum) return title
+    return /\boff$/i.test(title)
+        ? `${title} from ${minimum}`
+        : `${title} (from ${minimum})`
+}
+
+function titleWithoutMinimum(row: CouponTitleSource): string {
     if (!isUnusableCouponTitle(row.title, row.site)) {
         return row.title.replace(/\s+/g, ' ').trim()
     }

@@ -49,6 +49,8 @@ const couponFixture = {
     status: 'valid',
     verificationMessage: null,
     newCustomersOnly: false,
+    minimumOrder: null,
+    minimumOrderCurrency: null,
 }
 
 describe('CouponsPage (/coupons index) — server-rendered first page', () => {

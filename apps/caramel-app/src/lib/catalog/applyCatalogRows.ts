@@ -93,7 +93,11 @@ import {
     isReassignedCouponId,
 } from '@/lib/catalog/reassignedCouponIds'
 import { couponInputNamesOtherField } from '@/lib/catalog/storeConfigSanity'
-import { VISIBLE_COUPON_STATUSES, isReferralCoupon } from '@/lib/coupons'
+import {
+    MINIMUM_SPEND_STATUS,
+    VISIBLE_COUPON_STATUSES,
+    isReferralCoupon,
+} from '@/lib/coupons'
 import prisma from '@/lib/prisma'
 
 /** The tombstone-gate detail returned (409) when a push is refused. */
@@ -192,7 +196,7 @@ const VISIBLE = new Set<string>(VISIBLE_COUPON_STATUSES)
 // without force. See the module header for the rationale.
 const TOMBSTONE_THRESHOLD_PCT = 20
 
-// Bulk-write chunk size. Each coupon tuple binds 17 parameters; 500 * 17 = 8500
+// Bulk-write chunk size. Each coupon tuple binds 19 parameters; 500 * 19 = 9500
 // is comfortably under Postgres' 65535-parameter statement cap, with the same
 // headroom for the narrower store_config/source tuples.
 const WRITE_CHUNK = 500
@@ -500,14 +504,23 @@ const SELECTOR_UPSERT_ASSIGNMENTS = Prisma.raw(
 
 type IngestCoupon = IngestCatalogPayload['coupons'][number]
 
+/**
+ * A minimum-spend column's value: kept only on the one status it qualifies.
+ * Unlike `new_customers_only`, absent is not "no opinion" but "this verdict
+ * proves no minimum", so the upsert overwrites a stored minimum with NULL.
+ */
+function provenMinimum<T>(r: IngestCoupon, value: T | undefined): T | null {
+    return r.status === MINIMUM_SPEND_STATUS ? (value ?? null) : null
+}
+
 /** One `coupons` VALUES tuple, in the column order every coupon INSERT uses, under `id`. */
 function couponTuple(r: IngestCoupon, id: string): Prisma.Sql {
-    return Prisma.sql`(${id}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null})`
+    return Prisma.sql`(${id}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${provenMinimum(r, r.minimum_order)}, ${provenMinimum(r, r.minimum_order_currency)})`
 }
 
 /** couponTuple under the catalog id, plus `supplier_id` = the id the producer pushed. */
 function rekeyedTuple(r: IngestCoupon, catalogId: string): Prisma.Sql {
-    return Prisma.sql`(${catalogId}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${r.id})`
+    return Prisma.sql`(${catalogId}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${provenMinimum(r, r.minimum_order)}, ${provenMinimum(r, r.minimum_order_currency)}, ${r.id})`
 }
 
 /**
@@ -625,7 +638,7 @@ async function reassignCollidingCoupons(
     for (const insertChunk of chunk(inserts, WRITE_CHUNK)) {
         await tx.$executeRaw(
             Prisma.sql`
-                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, supplier_id)
+                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency, supplier_id)
                 VALUES ${Prisma.join(insertChunk.map(c => rekeyedTuple(c.row, c.catalogId)))}
             `,
         )
@@ -826,7 +839,7 @@ export async function applyCatalogRows(
                             // snapshot read stays as it is.
                             await tx.$executeRaw(
                                 Prisma.sql`
-                                    INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only)
+                                    INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency)
                                     VALUES ${Prisma.join(tuples)}
                                     ON CONFLICT (id) DO NOTHING
                                 `,
@@ -835,7 +848,7 @@ export async function applyCatalogRows(
                         }
                         await tx.$executeRaw(
                             Prisma.sql`
-                                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only)
+                                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency)
                                 VALUES ${Prisma.join(tuples)}
                                 ON CONFLICT (id) DO UPDATE SET
                                     code = excluded.code,
@@ -852,7 +865,9 @@ export async function applyCatalogRows(
                                     status = excluded.status,
                                     verification_message = excluded.verification_message,
                                     updated_at = excluded.updated_at,
-                                    new_customers_only = COALESCE(excluded.new_customers_only, coupons.new_customers_only)
+                                    new_customers_only = COALESCE(excluded.new_customers_only, coupons.new_customers_only),
+                                    minimum_order = excluded.minimum_order,
+                                    minimum_order_currency = excluded.minimum_order_currency
                                 WHERE excluded.updated_at >= coupons.updated_at
                                     AND lower(coupons.site) IS NOT DISTINCT FROM excluded.site
                                     AND lower(coupons.code) = lower(excluded.code)

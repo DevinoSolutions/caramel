@@ -52,45 +52,63 @@ const ingestCouponIdSchema = z
 // uses, so a row without it can't be ordered against the stored row and is
 // rejected outright (rather than silently defaulting and clobbering fresher
 // data). `created_at` is set on INSERT only and defaults to now() when omitted.
-const IngestCouponSchema = z.object({
-    id: ingestCouponIdSchema,
-    code: z.string(),
-    // Column is nullable (migration: `site TEXT`) — the read projection's
-    // non-null site is a per-query guarantee, not a table constraint.
-    site: z.string().nullable(),
-    title: z.string(),
-    description: z.string(),
-    // numeric/int columns arrive from many producers as strings or numbers;
-    // coerce and default like the read boundary does. rating defaults to 0
-    // (the column default) when the producer hasn't rated the coupon yet.
-    rating: z.coerce.number().default(0),
-    // OPEN string, RAW — no enum, no transform. The Python producer extends
-    // this vocabulary ('PERCENTAGE'/'CASH'/'fixed'/lowercase/null) freely.
-    discount_type: z.string().nullable(),
-    discount_amount: z.coerce.number().nullable(),
-    // TEXT column (the pipeline writes free-form / NOW()::text values), never a
-    // real DateTime — kept as a string.
-    expiry: z.string().nullable(),
-    expired: z.boolean().default(false),
-    // int4 column. Validated as a non-negative integer but NOT clamped to the
-    // int4 max: the contract is "values already fit int4", and the DB is the
-    // authority that enforces it (an out-of-range value fails the INSERT loudly
-    // inside the transaction rather than being silently truncated here).
-    times_used: z.coerce.number().int().nonnegative().default(0),
-    // Optional + nullable → Date | null | undefined; applyCatalogRows writes
-    // `?? null` so an omitted value becomes a SQL NULL.
-    last_time_used: z.coerce.date().nullable().optional(),
-    // OPEN string, required (a coupon always has a lifecycle status).
-    status: z.string(),
-    verification_message: z.string().nullable(),
-    created_at: z.coerce.date().optional(),
-    updated_at: z.coerce.date(),
-    // "New customers only" label (owner decision 2026-10-19). OPTIONAL, and
-    // absent or null means "no opinion": applyCatalogRows keeps the stored
-    // value, so a producer that does not know the flag never clears one the
-    // app set. An explicit false clears it.
-    new_customers_only: z.boolean().nullable().optional(),
-})
+const IngestCouponSchema = z
+    .object({
+        id: ingestCouponIdSchema,
+        code: z.string(),
+        // Column is nullable (migration: `site TEXT`) — the read projection's
+        // non-null site is a per-query guarantee, not a table constraint.
+        site: z.string().nullable(),
+        title: z.string(),
+        description: z.string(),
+        // numeric/int columns arrive from many producers as strings or numbers;
+        // coerce and default like the read boundary does. rating defaults to 0
+        // (the column default) when the producer hasn't rated the coupon yet.
+        rating: z.coerce.number().default(0),
+        // OPEN string, RAW — no enum, no transform. The Python producer extends
+        // this vocabulary ('PERCENTAGE'/'CASH'/'fixed'/lowercase/null) freely.
+        discount_type: z.string().nullable(),
+        discount_amount: z.coerce.number().nullable(),
+        // TEXT column (the pipeline writes free-form / NOW()::text values), never a
+        // real DateTime — kept as a string.
+        expiry: z.string().nullable(),
+        expired: z.boolean().default(false),
+        // int4 column. Validated as a non-negative integer but NOT clamped to the
+        // int4 max: the contract is "values already fit int4", and the DB is the
+        // authority that enforces it (an out-of-range value fails the INSERT loudly
+        // inside the transaction rather than being silently truncated here).
+        times_used: z.coerce.number().int().nonnegative().default(0),
+        // Optional + nullable → Date | null | undefined; applyCatalogRows writes
+        // `?? null` so an omitted value becomes a SQL NULL.
+        last_time_used: z.coerce.date().nullable().optional(),
+        // OPEN string, required (a coupon always has a lifecycle status).
+        status: z.string(),
+        verification_message: z.string().nullable(),
+        created_at: z.coerce.date().optional(),
+        updated_at: z.coerce.date(),
+        // "New customers only" label (owner decision 2026-10-19). OPTIONAL, and
+        // absent or null means "no opinion": applyCatalogRows keeps the stored
+        // value, so a producer that does not know the flag never clears one the
+        // app set. An explicit false clears it.
+        new_customers_only: z.boolean().nullable().optional(),
+        // The minimum spend this code was PROVEN with, and its ISO 4217 currency.
+        // OPTIONAL: absent or null means this verdict proves no minimum, and
+        // applyCatalogRows then clears a stored one. An amount is never accepted
+        // without its currency: "from 30" is not something a shopper can be told.
+        minimum_order: z.number().positive().nullable().optional(),
+        minimum_order_currency: z
+            .string()
+            .regex(/^[A-Z]{3}$/, { error: 'must be an ISO 4217 code' })
+            .nullable()
+            .optional(),
+    })
+    .refine(
+        c => (c.minimum_order == null) === (c.minimum_order_currency == null),
+        {
+            error: 'minimum_order and minimum_order_currency go together',
+            path: ['minimum_order'],
+        },
+    )
 
 // One flattened store apply-config = the `store_configs` table (PK store_name).
 // All 8 xpath fields are nullable AND optional: the table columns are nullable,

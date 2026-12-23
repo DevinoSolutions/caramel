@@ -92,6 +92,8 @@ const couponFixture = {
     status: 'valid',
     verificationMessage: null,
     newCustomersOnly: false,
+    minimumOrder: null,
+    minimumOrderCurrency: null,
 }
 
 // listStoreCoupons's list rows carry `isSupplier` (submission_source IS NULL).

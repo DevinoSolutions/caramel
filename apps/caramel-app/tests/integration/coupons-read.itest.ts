@@ -131,6 +131,8 @@ describe('listCoupons — visible seed, ranking, exact row shape (real pg :28005
             verificationMessage: null,
             // No producer has flagged the seed row (NULL reads as false).
             newCustomersOnly: false,
+            minimumOrder: null,
+            minimumOrderCurrency: null,
         })
     })
 })

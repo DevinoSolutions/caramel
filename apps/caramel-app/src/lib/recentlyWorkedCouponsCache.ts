@@ -16,6 +16,7 @@
 // rebuild that throws keeps serving the previous entry (reporting the failure
 // to Sentry); with no previous entry the error propagates to the route, which reports it (handleRouteError →
 // Sentry). Single-instance by design (NF-13).
+import { minimumSpendText } from '@/lib/coupons'
 import { listRecentlyWorkedCoupons } from '@/lib/couponsRepo'
 import type { RecentlyWorkedCoupon } from '@/lib/recentlyWorkedCoupons'
 import { RECENTLY_WORKED_COUPONS_LIMIT } from '@/lib/recentlyWorkedCoupons'
@@ -58,6 +59,7 @@ export async function readRecentlyWorkedCoupons(): Promise<
             storeDomain,
             discountType: row.discount_type,
             discountAmount: row.discount_amount,
+            minimumSpend: minimumSpendText(row),
             lastWorkedAt: row.lastWorkedAt.toISOString(),
         })
     }

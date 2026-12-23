@@ -23,6 +23,7 @@ const COUPON = {
     storeDomain: 'codecademy.com',
     discountType: 'PERCENTAGE',
     discountAmount: 40,
+    minimumSpend: null,
     lastWorkedAt: '2026-09-30T11:50:00.000Z',
 }
 

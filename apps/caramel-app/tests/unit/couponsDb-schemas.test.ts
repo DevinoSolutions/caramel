@@ -36,6 +36,8 @@ describe('CouponListRowSchema', () => {
         status: 'valid',
         verificationMessage: null,
         newCustomersOnly: false,
+        minimumOrder: null,
+        minimumOrderCurrency: null,
     }
 
     it('accepts a production-shaped row, coercing numeric-as-string columns and normalizing the id to a string', () => {

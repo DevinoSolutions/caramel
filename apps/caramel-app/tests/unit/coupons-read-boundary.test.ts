@@ -97,6 +97,8 @@ const couponFixture = {
     status: 'valid',
     verificationMessage: null,
     newCustomersOnly: false,
+    minimumOrder: null,
+    minimumOrderCurrency: null,
 }
 
 describe('GET /api/coupons — list+count (CouponListRow + TotalCountRow)', () => {

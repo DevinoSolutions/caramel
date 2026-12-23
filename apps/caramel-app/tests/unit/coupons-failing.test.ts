@@ -292,7 +292,9 @@ describe('formatFailedAgo', () => {
 })
 
 // The sourceDroppedSql() fragment as it renders (couponsRepo.ts), for RegExp use.
-const DROPPED = String.raw`\(status NOT IN \(\?\) AND status NOT IN \(\?(,\s*\?)*\) AND source_dropped_at IS NOT NULL AND source_dropped_at < \(NOW\(\) AT TIME ZONE 'UTC'\) - \(\?::int \* INTERVAL '1 day'\)\)`
+// Proven = a green-tier status, or a minimum spend proven with its amount (T-28514).
+const PROVEN = String.raw`\(status IN \(\?\) OR \(status = \? AND minimum_order IS NOT NULL AND minimum_order_currency IS NOT NULL\)\)`
+const DROPPED = String.raw`\(NOT ${PROVEN} AND status NOT IN \(\?(,\s*\?)*\) AND source_dropped_at IS NOT NULL AND source_dropped_at < \(NOW\(\) AT TIME ZONE 'UTC'\) - \(\?::int \* INTERVAL '1 day'\)\)`
 
 let capturedQueries: { sql: string; values: unknown[] }[] = []
 
@@ -343,7 +345,7 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         // false (not failing) sorts first; proof, then the ranking order, break ties.
         expect(order).toMatch(
             new RegExp(
-                String.raw`\)\) ASC, \(status IN \(\?\)\) DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, ${DROPPED} ASC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, CASE WHEN status IN \(\?\) THEN updated_at END DESC NULLS LAST, rating DESC, created_at DESC, id DESC\s+LIMIT`,
+                String.raw`\)\) ASC, ${PROVEN} DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, ${DROPPED} ASC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, CASE WHEN ${PROVEN} THEN updated_at END DESC NULLS LAST, rating DESC, created_at DESC, id DESC\s+LIMIT`,
             ),
         )
         // The thresholds are the coupons.ts constants, bound as parameters.
@@ -360,7 +362,7 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         // inside the proof tier, T-13810), all ASC, then ranking.
         expect(order.match(/FROM coupon_signals s/g)).toHaveLength(3)
         expect(order).toMatch(
-            /\)\) ASC,\s*\(id IN \(\s*SELECT s\.coupon_id[\s\S]*\)\) ASC, \(status IN [\s\S]* DESC NULLS LAST, rating DESC, created_at DESC, id DESC\s+LIMIT/,
+            /\)\) ASC,\s*\(id IN \(\s*SELECT s\.coupon_id[\s\S]*\)\) ASC, \(\(?status IN [\s\S]* DESC NULLS LAST, rating DESC, created_at DESC, id DESC\s+LIMIT/,
         )
         // Each subquery binds its own fail_weight threshold, in sink-then-collapse order.
         expect(values.indexOf(FAILING_MIN_FAIL_WEIGHT)).toBeGreaterThanOrEqual(
@@ -379,7 +381,7 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         // After both failing sinks, before the rating order.
         expect(order).toMatch(
             new RegExp(
-                String.raw`\)\) ASC, \(status IN \(\?\)\) DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, ${DROPPED} ASC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, CASE WHEN status IN \(\?\) THEN updated_at END DESC NULLS LAST, rating DESC, created_at DESC, id DESC\s+LIMIT`,
+                String.raw`\)\) ASC, ${PROVEN} DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, ${DROPPED} ASC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, CASE WHEN ${PROVEN} THEN updated_at END DESC NULLS LAST, rating DESC, created_at DESC, id DESC\s+LIMIT`,
             ),
         )
         // Among proven codes, the most recently proven lead (updated_at is
@@ -405,7 +407,7 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         // freshness of proof: both keys sit strictly inside a tier.
         expect(order).toMatch(
             new RegExp(
-                String.raw`\(status IN \(\?\)\) DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, ${DROPPED} ASC, \(id IN \(\s*SELECT s\.coupon_id\s+FROM coupon_signals s\s+WHERE s\.fail_weight >= \?`,
+                String.raw`${PROVEN} DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, ${DROPPED} ASC, \(id IN \(\s*SELECT s\.coupon_id\s+FROM coupon_signals s\s+WHERE s\.fail_weight >= \?`,
             ),
         )
         // Its threshold is coupons.ts's, bound after the sink and collapse ones.
