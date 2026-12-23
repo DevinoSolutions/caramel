@@ -49,6 +49,7 @@ const coupon = (
     storeDomain: 'codecademy.com',
     discountType: 'PERCENTAGE',
     discountAmount: 40,
+    minimumSpend: null,
     lastWorkedAt: new Date(NOW - 10 * MINUTE).toISOString(),
     ...over,
 })

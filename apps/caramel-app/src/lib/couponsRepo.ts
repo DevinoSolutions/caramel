@@ -45,6 +45,7 @@ import {
     FAILING_MIN_FAIL_WEIGHT,
     FAILING_WINDOW_DAYS,
     KEEPS_FAILING_MIN_FAIL_WEIGHT,
+    MINIMUM_SPEND_STATUS,
     PROVEN_COUPON_STATUSES,
     REFUSED_MIN_FAIL_WEIGHT,
     RESTRICTED_COUPON_STATUSES,
@@ -175,8 +176,28 @@ const failingSignalIdsSql = (minFailWeight: number) => Prisma.sql`(id IN (
 ))`
 
 /**
+ * True for a code PROVEN to work from a minimum spend: the pipeline saw it
+ * refused under that minimum and accepted above it, and pushed both the amount
+ * and its currency. The status alone (a store's "spend more" sentence) is not
+ * proof, and such a row stays unverified.
+ */
+const provenMinimumSpendSql = () =>
+    Prisma.sql`(status = ${MINIMUM_SPEND_STATUS} AND minimum_order IS NOT NULL AND minimum_order_currency IS NOT NULL)`
+
+/** The two columns every coupon read hands to coupons.ts minimumSpendText: null unless the minimum is proven. */
+const minimumSpendColumnsSql = () =>
+    Prisma.sql`CASE WHEN ${provenMinimumSpendSql()} THEN minimum_order END AS "minimumOrder", CASE WHEN ${provenMinimumSpendSql()} THEN minimum_order_currency END AS "minimumOrderCurrency"`
+
+/**
+ * The ONE definition of a proven code: PROVEN_COUPON_STATUSES, or a minimum
+ * spend proven with its amount. Ranking and the thin-page count both read it.
+ */
+const provenSql = () =>
+    Prisma.sql`(status IN (${Prisma.join([...PROVEN_COUPON_STATUSES])}) OR ${provenMinimumSpendSql()})`
+
+/**
  * Proof before rating, inside one store's list: codes the verification service
- * proved working first (PROVEN_COUPON_STATUSES), then the restricted ones, then
+ * proved working first (provenSql), then the restricted ones, then
  * the unverified rest. `rating` is the SCRAPER SOURCE's score, and most sources
  * leave it 0 (~144k of the catalog's rows on 2026-10-29), so on its own it ranked
  * shopmicas.com's codes verified that morning (SARA12, ANGE12) below 20
@@ -204,8 +225,7 @@ const failingSignalIdsSql = (minFailWeight: number) => Prisma.sql`(id IN (
  * no site lists any more is a much worse bet than one a site still lists.
  */
 const proofTierSql = () => {
-    const proven = Prisma.join([...PROVEN_COUPON_STATUSES])
-    return Prisma.sql`(status IN (${proven})) DESC, (status IN (${Prisma.join([...RESTRICTED_COUPON_STATUSES])})) DESC, ${sourceDroppedSql()} ASC, ${refusedInTierSql()} ASC, CASE WHEN status IN (${proven}) THEN updated_at END DESC NULLS LAST`
+    return Prisma.sql`${provenSql()} DESC, (status IN (${Prisma.join([...RESTRICTED_COUPON_STATUSES])})) DESC, ${sourceDroppedSql()} ASC, ${refusedInTierSql()} ASC, CASE WHEN ${provenSql()} THEN updated_at END DESC NULLS LAST`
 }
 
 /**
@@ -216,7 +236,7 @@ const proofTierSql = () => {
  * never "dropped": a verdict outranks a source's listing.
  */
 const sourceDroppedSql = () =>
-    Prisma.sql`(status NOT IN (${Prisma.join([...PROVEN_COUPON_STATUSES])}) AND status NOT IN (${Prisma.join([...RESTRICTED_COUPON_STATUSES])}) AND source_dropped_at IS NOT NULL AND source_dropped_at < (NOW() AT TIME ZONE 'UTC') - (${SOURCE_DROPPED_MIN_DAYS}::int * INTERVAL '1 day'))`
+    Prisma.sql`(NOT ${provenSql()} AND status NOT IN (${Prisma.join([...RESTRICTED_COUPON_STATUSES])}) AND source_dropped_at IS NOT NULL AND source_dropped_at < (NOW() AT TIME ZONE 'UTC') - (${SOURCE_DROPPED_MIN_DAYS}::int * INTERVAL '1 day'))`
 
 /**
  * The extension's store listing (listCoupons with a site) leaves out a code
@@ -255,16 +275,18 @@ const storeRankingOrderSql = () =>
  * among *verified* ('valid') coupons specifically, so it must INCLUDE
  * expired ones (to count them) and EXCLUDE pending/restricted ones (not
  * yet a verified fact) — the opposite shape from the visibility predicate.
+ * A code proven only from a minimum spend is left out too: a bare count has
+ * no room for the minimum it must be stated with.
  */
 const verifiedCensusSql = () => Prisma.sql`status = 'valid'`
 
 /**
- * `COUNT(*)::int` of the PROVEN rows (PROVEN_COUPON_STATUSES), for the
+ * `COUNT(*)::int` of the PROVEN rows (provenSql), for the
  * thin-page bar (storeIndexability.ts). One fragment so the store page and
  * the sitemap read the same definition of "verified".
  */
 const provenCountSql = () =>
-    Prisma.sql`COUNT(*) FILTER (WHERE status IN (${Prisma.join([...PROVEN_COUPON_STATUSES])}))::int`
+    Prisma.sql`COUNT(*) FILTER (WHERE ${provenSql()})::int`
 
 /**
  * The store FAQ's coupon kinds (storeFaq.ts), close to coupon-card.tsx's
@@ -396,7 +418,8 @@ export async function listCoupons(
                    discount_type, discount_amount, expiry, expired,
                    times_used AS "timesUsed",
                    status, verification_message AS "verificationMessage",
-                   (new_customers_only IS TRUE) AS "newCustomersOnly"
+                   (new_customers_only IS TRUE) AS "newCustomersOnly",
+                   ${minimumSpendColumnsSql()}
             FROM coupons
             WHERE ${whereClause}
             ORDER BY ${baseSite ? storeRankingOrderSql() : rankingOrderSql()}
@@ -431,7 +454,8 @@ export async function getVisibleCoupon(
                discount_type, discount_amount, expiry, expired,
                times_used AS "timesUsed",
                status, verification_message AS "verificationMessage",
-               (new_customers_only IS TRUE) AS "newCustomersOnly"
+               (new_customers_only IS TRUE) AS "newCustomersOnly",
+               ${minimumSpendColumnsSql()}
         FROM coupons
         WHERE ${visibleCouponsWhere()} AND id = ${couponId}::text
         LIMIT 1
@@ -449,7 +473,7 @@ export type StoreCouponFacts = {
     /** Largest percent-off amount, or null when there is no percent-off code. */
     bestPercentOff: number | null
     fixedAmountCodes: number
-    /** Visible codes the verifier proved working (`valid`), SQL-counted. */
+    /** Visible codes the verifier proved working (provenSql), SQL-counted. */
     provenCodes: number
     /** Newest `updated_at` among the store's visible codes. */
     lastUpdated: Date | null
@@ -487,6 +511,7 @@ export async function listStoreCoupons(
                    times_used AS "timesUsed",
                    status, verification_message AS "verificationMessage",
                    (new_customers_only IS TRUE) AS "newCustomersOnly",
+                   ${minimumSpendColumnsSql()},
                    (submission_source IS NULL) AS "isSupplier"
             FROM coupons
             WHERE ${visible}
@@ -895,6 +920,7 @@ export async function listRecentlyWorkedCoupons(
     const rawRows = await prisma.$queryRaw(Prisma.sql`
         SELECT c.id, c.code, c.site, c.title,
                c.discount_type, c.discount_amount,
+               ${minimumSpendColumnsSql()},
                s.last_worked_at AS "lastWorkedAt"
         FROM coupon_signals s
         JOIN coupons c ON c.id = s.coupon_id

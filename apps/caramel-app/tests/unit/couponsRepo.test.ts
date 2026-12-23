@@ -156,6 +156,8 @@ const couponFixture = {
     status: 'valid',
     verificationMessage: null,
     newCustomersOnly: false,
+    minimumOrder: null,
+    minimumOrderCurrency: null,
 }
 
 /** listStoreCoupons selects `isSupplier` on each list row; listCoupons does not
@@ -485,7 +487,7 @@ describe('listStoreSitemapEntries (app/sitemap.ts read)', () => {
         expect(capturedQueries).toHaveLength(1)
         const q = capturedQueries[0]!
         expect(q).toContain('COUNT(*)::int AS coupon_count')
-        expect(q).toContain('COUNT(*) FILTER (WHERE status IN')
+        expect(q).toContain('COUNT(*) FILTER (WHERE (status IN')
         expect(q).toContain('AS proven_count')
         expect(q).toContain('MAX(updated_at) AS last_updated')
         expect(q).toContain('expired = FALSE')
@@ -652,7 +654,7 @@ describe('listNeighbourStoreRows — the two raw-slug windows behind "More store
             expect(q).toMatch(/status IN \(\?,\?(,\?)*\) AND expired = FALSE/)
             expect(q).toContain('site IS NOT NULL')
             expect(q).toContain('COUNT(*)::int AS coupon_count')
-            expect(q).toContain('COUNT(*) FILTER (WHERE status IN')
+            expect(q).toContain('COUNT(*) FILTER (WHERE (status IN')
             expect(q).toContain('AS proven_count')
             expect(q).toContain('MAX(updated_at) AS last_updated')
             expect(q).toContain('GROUP BY site')
@@ -701,6 +703,8 @@ describe('listRecentlyWorkedCoupons (landing "Codes that just worked" read)', ()
                     title: '40% off Pro annual',
                     discount_type: 'percentage',
                     discount_amount: 40,
+                    minimumOrder: null,
+                    minimumOrderCurrency: null,
                     lastWorkedAt: new Date('2026-09-30T11:50:00.000Z'),
                 },
                 {
@@ -710,6 +714,8 @@ describe('listRecentlyWorkedCoupons (landing "Codes that just worked" read)', ()
                     title: '$5 off',
                     discount_type: null,
                     discount_amount: null,
+                    minimumOrder: null,
+                    minimumOrderCurrency: null,
                     // Driver tolerance: an ISO string normalizes to a Date.
                     lastWorkedAt: '2026-09-30T02:00:00.000Z',
                 },
@@ -726,6 +732,8 @@ describe('listRecentlyWorkedCoupons (landing "Codes that just worked" read)', ()
                 title: '40% off Pro annual',
                 discount_type: 'PERCENTAGE',
                 discount_amount: 40,
+                minimumOrder: null,
+                minimumOrderCurrency: null,
                 lastWorkedAt: new Date('2026-09-30T11:50:00.000Z'),
             },
             {
@@ -735,6 +743,8 @@ describe('listRecentlyWorkedCoupons (landing "Codes that just worked" read)', ()
                 title: '$5 off',
                 discount_type: null,
                 discount_amount: null,
+                minimumOrder: null,
+                minimumOrderCurrency: null,
                 lastWorkedAt: new Date('2026-09-30T02:00:00.000Z'),
             },
         ])
@@ -774,6 +784,8 @@ describe('listRecentlyWorkedCoupons (landing "Codes that just worked" read)', ()
                     title: 'X',
                     discount_type: null,
                     discount_amount: null,
+                    minimumOrder: null,
+                    minimumOrderCurrency: null,
                 },
             ],
         )

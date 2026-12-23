@@ -63,6 +63,8 @@ function row(n: number) {
         status: 'valid',
         verificationMessage: null,
         newCustomersOnly: false,
+        minimumOrder: null,
+        minimumOrderCurrency: null,
     }
 }
 

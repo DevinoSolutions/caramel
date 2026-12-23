@@ -84,9 +84,15 @@ function RecentlyWorkedTile({
     )
     const workedAgo = formatWorkedLabel(coupon.lastWorkedAt, now)
     // The proven-by-use Verified badge while the code is inside the proof
-    // window, nothing after: derived through the same rule the /coupons card
+    // window, nothing after (a code proven from a minimum spend always shows
+    // it, with that minimum): derived through the same rule the /coupons card
     // uses rather than hard-coded, so the two can never disagree.
-    const badge = couponBadge(null, coupon.lastWorkedAt, now)
+    const badge = couponBadge(
+        null,
+        coupon.lastWorkedAt,
+        now,
+        coupon.minimumSpend,
+    )
 
     return (
         <li>
