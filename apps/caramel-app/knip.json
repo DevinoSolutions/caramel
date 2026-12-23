@@ -13,6 +13,7 @@
         "@types/gtag.js",
         "@typescript-eslint/parser",
         "eslint-config-next",
+        "posthog-js-served",
         "prettier-plugin-organize-imports",
         "prettier-plugin-tailwindcss"
     ],

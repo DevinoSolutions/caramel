@@ -41,8 +41,8 @@ import {
 import { resolveBrowserPosthogHosts } from './posthogHosts'
 import { clearPersistedPosthogStorage } from './posthogPersistence'
 import {
-    FILE_INPUT_SELECTOR,
     maskRecordedAttribute,
+    UNMASKED_INPUT_SELECTOR,
 } from './recordingAttributeMask'
 import { scrubRecordedNetworkRequest } from './recordingNetworkScrub'
 import { browserSignalsTrackingOptOut } from './trackingOptOut'
@@ -266,7 +266,7 @@ export function initPosthogInstance(
             // already blocked by PostHog's default blockClass.
             maskTextSelector:
                 '[data-sentry-mask], [data-ph-mask], .ph-sensitive',
-            blockSelector: `#card-element, ${FILE_INPUT_SELECTOR}`,
+            blockSelector: `#card-element, ${UNMASKED_INPUT_SELECTOR}`,
             // The words in title, aria-label and the like, which the text
             // masks above never reach.
             maskAttributeFn: maskRecordedAttribute,

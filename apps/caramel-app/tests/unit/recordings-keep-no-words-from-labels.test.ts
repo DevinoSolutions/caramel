@@ -7,9 +7,11 @@ import type { PostHog } from 'posthog-js'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 // A session recording must not keep the words of a label (title, aria-label, …)
-// or the name of a chosen file: the text and input masks reach neither.
-// REAL: the recorders of the installed posthog-js and Sentry SDK, and the
-// options our two init paths pass them. STAND-IN: jsdom for the browser, and a
+// the name of a chosen file or a hidden field: the text and input masks reach
+// none of them.
+// REAL: the PostHog recorder our own PostHog serves to browsers (1.438.8,
+// installed as posthog-js-served; the bundled package never brings it), the
+// installed Sentry SDK's, and the options our two init paths pass them. STAND-IN: jsdom for the browser, and a
 // `value` attribute for a chosen file, because a script cannot choose one.
 
 type RecordFn = (options: object) => (() => void) | undefined
@@ -29,7 +31,9 @@ const LEAKS: ReadonlyArray<{ what: string; html: string }> = [
     { what: 'aria-valuetext', html: `<i aria-valuetext="${WORDS}">x</i>` },
     { what: 'aria-description', html: `<i aria-description="${WORDS}">x</i>` },
     { what: 'download', html: `<a download="${WORDS}">x</a>` },
+    { what: 'content', html: `<meta name="description" content="${WORDS}">` },
     { what: 'data-value', html: `<i data-value="${WORDS}">x</i>` },
+    { what: 'hidden field', html: `<input type="hidden" value="${WORDS}">` },
     {
         what: 'file name',
         html: `<input type="file" value="C:\\fakepath\\${WORDS}">`,
@@ -49,7 +53,9 @@ describe('PostHog session recording', () => {
     let record: RecordFn
 
     beforeAll(() => {
-        const file = requireFromHere.resolve('posthog-js/dist/lazy-recorder.js')
+        const file = requireFromHere.resolve(
+            'posthog-js-served/dist/lazy-recorder.js',
+        )
         // The recorder is a browser script: run it as one.
         window.eval(readFileSync(file, 'utf8'))
         const loaded = (
@@ -82,7 +88,11 @@ describe('PostHog session recording', () => {
         return client.init.mock.calls[0]?.[1].session_recording
     }
 
-    async function recording(html: string, without: object = {}) {
+    async function recording(
+        html: string,
+        without: object = {},
+        during?: () => void,
+    ) {
         const events: unknown[] = []
         const {
             maskAllInputs,
@@ -101,6 +111,7 @@ describe('PostHog session recording', () => {
         })
         // A second copy arrives while the recording runs.
         document.body.insertAdjacentHTML('beforeend', html)
+        during?.()
         await settle(30)
         stop?.()
         expect(events.length).toBeGreaterThan(0)
@@ -117,6 +128,22 @@ describe('PostHog session recording', () => {
             maskAttributeFn: undefined,
         })
         expect(kept).toContain(WORDS)
+    })
+
+    it('keeps nothing a script writes into a hidden field', async () => {
+        const write = () => {
+            const field = document.querySelector('input')
+            if (field) field.value = WORDS
+        }
+        const html = '<input type="hidden" value="">'
+        expect(await recording(html, {}, write)).not.toContain(WORDS)
+        const control = { blockSelector: '#card-element' }
+        expect(await recording(html, control, write)).toContain(WORDS)
+    })
+
+    it.each(['jane@', 'jane%40'])('masks a mail address: %s', async name => {
+        const html = `<a id="${name}${WORDS}" href="/x/${name}${WORDS}">x</a>`
+        expect(await recording(html)).not.toContain(WORDS)
     })
 
     it('scrubs a link like every other recorded URL and keeps the rest', async () => {
@@ -237,11 +264,12 @@ describe('Sentry session replay', () => {
         expect(kept(text)).toEqual([])
     }, 30_000)
 
-    // Title, placeholder, aria-label and file names are Sentry's own defaults.
+    // Sentry's own defaults already cover the ones missing here.
     it('CONTROL, without the rule it keeps the rest', async () => {
         const options = await productionOptions()
         const text = await recording({
             ...options,
+            block: ['.ph-no-capture'],
             maskAttributes: undefined,
         })
         expect(kept(text)).toEqual([
