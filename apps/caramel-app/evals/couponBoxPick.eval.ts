@@ -22,12 +22,11 @@
 //     toggles (the box is behind it);
 //   * the page has no box: neither an input nor a toggle was picked.
 // Anything else — a wrong field, a wrong apply button, a missed box, a pick on
-// a box-less page, a refused answer, a model error or an unusable reply —
+// a box-less page, a model error or an unusable reply —
 // fails the case. A call that ran out of time is counted on its own instead. A case marked knownMiss still runs and is reported, but is
 // left out of the pass rate; one that passes fails the suite until its mark
 // is removed.
 import {
-    COUPON_BOX_TIMEOUT_MS,
     CouponBoxOutlineTooLargeError,
     pickCouponBox,
     type CouponBoxPickResult,
@@ -84,14 +83,19 @@ function judge(c: CouponBoxCase, picked: Pick): boolean {
 
 async function runCase(c: CouponBoxCase): Promise<CaseOutcome> {
     const started = Date.now()
+    let ranOutOfTime = false
     try {
         const result = await pickCouponBox(
             { domain: c.store, outline: c.outline },
             undefined,
-            { model: env.COUPON_BOX_PICK_MODEL },
+            {
+                model: env.COUPON_BOX_PICK_MODEL,
+                onTimeout: () => {
+                    ranOutOfTime = true
+                },
+            },
         )
         const picked = pickOf(result)
-        const ms = Date.now() - started
         const reason = result.outcome === 'no_pick' ? result.reason : ''
         return {
             store: c.store,
@@ -101,13 +105,12 @@ async function runCase(c: CouponBoxCase): Promise<CaseOutcome> {
                     picked.input !== null || picked.toggle !== null,
                 outcome: result.outcome,
                 reason,
-                ms,
-                timeLimitMs: COUPON_BOX_TIMEOUT_MS,
+                ranOutOfTime,
             }),
             outcome: result.outcome,
-            detail: reason,
+            detail: ranOutOfTime ? 'out of time' : reason,
             picked,
-            ms,
+            ms: Date.now() - started,
         }
     } catch (error) {
         if (!(error instanceof CouponBoxOutlineTooLargeError)) throw error

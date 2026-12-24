@@ -1078,6 +1078,34 @@ describe('the pick', () => {
         )
     })
 
+    // The eval counts a call that ran out of time apart from every other failure.
+    it('tells its caller about a timeout, and about no other failure', async () => {
+        const { pickCouponBox } = await import('@/lib/couponBoxPick')
+        const { OpenRouterError } = await import('@/lib/openrouter')
+        const timeoutsFor = async (error: Error) => {
+            chatMock.mockImplementation(async () => {
+                throw error
+            })
+            const onTimeout = vi.fn()
+            await pickCouponBox(
+                { domain: freshDomain(), outline: OUTLINE },
+                async () => {},
+                { onTimeout },
+            )
+            return onTimeout.mock.calls.length
+        }
+        expect(
+            await timeoutsFor(new DOMException('aborted', 'AbortError')),
+        ).toBe(1)
+        expect(
+            await timeoutsFor(
+                new OpenRouterError('too slow', 504, { timedOut: true }),
+            ),
+        ).toBe(1)
+        expect(await timeoutsFor(new OpenRouterError('busy', 429))).toBe(0)
+        expect(await timeoutsFor(new TypeError('fetch failed'))).toBe(0)
+    })
+
     // T-19233: chat() now throws on a blank or cut-off reply. It gets its own
     // fingerprint so a model that answers nothing is not lost among real errors.
     it('an empty reply is no_pick/model_error under its own fingerprint, with the finish reason', async () => {

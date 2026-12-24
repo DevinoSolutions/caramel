@@ -187,7 +187,8 @@ the coupon input, its apply button, or the toggle that reveals the box.
   on three things (`boxPickScore.ts`): **at least 0.90 of the answers that came
   are right**, **no wrong box at all**, and **at most 12 cases without an answer
   in time**. Only a call that ran out of the pick's own time limit counts as
-  "no answer in time": live, Claude steps in there. Any other error and an
+  "no answer in time": live, Claude steps in when no answer has started
+  after 5 seconds. Any other error and an
   unreadable reply count as a miss. A case is right when the picked input is a
   labelled input (and, where the case labels its buttons, the picked button
   is a labelled button), or no input was picked and the picked toggle is a

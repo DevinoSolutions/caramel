@@ -1,11 +1,11 @@
 // How the coupon-box pick eval counts one case, and when the suite is red.
 // Pure, so tests/unit/coupon-box-eval-score.test.ts pins it without a model.
 //
-// The live pick lets Claude step in when the free model is slow
-// (couponBoxPick.ts), and CI's test key may not do that. So "no answer in
-// time" says how busy the free model is, not whether it picks the right box:
-// it is counted on its own, with its own ceiling. Everything else the model
-// does, an error or an unreadable reply included, still counts against it.
+// Live, Claude steps in when the free model has not started its answer after 5
+// seconds (couponBoxPick.ts); CI's test key may not do that. So a call that ran
+// out of time says how busy the free model is, not whether it picks the right
+// box: it is counted on its own, with its own ceiling. Everything else the
+// model does, an error or an unreadable reply included, still counts against it.
 
 /** Share of the answers that came which must be right (58 of 64 = 0.906). */
 export const MIN_RIGHT_SHARE = 0.9
@@ -28,20 +28,16 @@ export function scoreBoxCase(result: {
     outcome: string
     /** The reason of a `no_pick`, else ''. */
     reason: string
-    ms: number
-    timeLimitMs: number
+    /** The call was cut off at the pick's own time limit. */
+    ranOutOfTime: boolean
 }): BoxCaseScore {
-    const failed =
+    if (result.ranOutOfTime) return 'no_answer_in_time'
+    // A failed call is not "nothing to pick", also on a page with no box.
+    if (
         result.outcome === 'no_pick' &&
         (result.reason === 'model_error' || result.reason === 'unparsable')
-    if (failed) {
-        // Only the time running out is "no answer in time". A refused request
-        // or an empty reply comes back sooner and is the model's fault.
-        return result.reason === 'model_error' &&
-            result.ms >= result.timeLimitMs
-            ? 'no_answer_in_time'
-            : 'missed'
-    }
+    )
+        return 'missed'
     if (result.matches) return 'right'
     return result.pickedSomething ? 'wrong_pick' : 'missed'
 }
@@ -67,7 +63,9 @@ export function boxPickProblems(cases: readonly ScoredBoxCase[]): string[] {
     const s = boxPickSummary(cases)
     const problems: string[] = []
     if (s.wrongPicks.length)
-        problems.push(`picked a wrong box: ${s.wrongPicks.join(', ')}`)
+        problems.push(
+            `picked a wrong box or button: ${s.wrongPicks.join(', ')}`,
+        )
     if (s.rightShare < MIN_RIGHT_SHARE)
         problems.push(
             `${s.right} of ${s.answered} answers right (${(s.rightShare * 100).toFixed(1)}%), missed: ${s.missed.join(', ')}`,

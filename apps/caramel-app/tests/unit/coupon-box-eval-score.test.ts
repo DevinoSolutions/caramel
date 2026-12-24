@@ -12,8 +12,7 @@ const base = {
     pickedSomething: false,
     outcome: 'box',
     reason: '',
-    ms: 7_000,
-    timeLimitMs: 20_000,
+    ranOutOfTime: false,
 }
 
 function cases(counts: Partial<Record<BoxCaseScore, number>>): ScoredBoxCase[] {
@@ -41,18 +40,19 @@ describe('one case', () => {
 
     it('is no answer in time only when the time ran out', () => {
         const error = { ...base, outcome: 'no_pick', reason: 'model_error' }
-        expect(scoreBoxCase({ ...error, ms: 20_004 })).toBe('no_answer_in_time')
-        // A refused request or an empty reply comes back sooner.
-        expect(scoreBoxCase({ ...error, ms: 900 })).toBe('missed')
+        expect(scoreBoxCase({ ...error, ranOutOfTime: true })).toBe(
+            'no_answer_in_time',
+        )
+        // A refused request, a dropped connection or an empty reply.
+        expect(scoreBoxCase(error)).toBe('missed')
     })
 
-    it('never excuses an unreadable reply, however long it took', () => {
+    it('never excuses an unreadable reply', () => {
         expect(
             scoreBoxCase({
                 ...base,
                 outcome: 'no_pick',
                 reason: 'unparsable',
-                ms: 20_004,
             }),
         ).toBe('missed')
     })
@@ -60,7 +60,11 @@ describe('one case', () => {
     it('does not count a failed call as right on a page with no box', () => {
         const noBoxPage = { ...base, matches: true, outcome: 'no_pick' }
         expect(
-            scoreBoxCase({ ...noBoxPage, reason: 'model_error', ms: 20_004 }),
+            scoreBoxCase({
+                ...noBoxPage,
+                reason: 'model_error',
+                ranOutOfTime: true,
+            }),
         ).toBe('no_answer_in_time')
         expect(scoreBoxCase({ ...noBoxPage, reason: 'unparsable' })).toBe(
             'missed',
@@ -83,7 +87,9 @@ describe('the suite', () => {
 
     it('is red on a single wrong box, whatever the share', () => {
         const problems = boxPickProblems(cases({ right: 63, wrong_pick: 1 }))
-        expect(problems).toEqual(['picked a wrong box: wrong_pick-0.example'])
+        expect(problems).toEqual([
+            'picked a wrong box or button: wrong_pick-0.example',
+        ])
     })
 
     it('measures the share on the answers that came', () => {
