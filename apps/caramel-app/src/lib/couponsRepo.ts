@@ -100,6 +100,7 @@ import {
     UnknownStoreError,
     normalizeShopperCode,
 } from '@/lib/shopperCoupons'
+import { shopperStatus } from '@/lib/unprovenStores'
 import { randomUUID } from 'node:crypto'
 
 // ---------------------------------------------------------------------------
@@ -603,6 +604,8 @@ export async function countStoreCodesWorkedWithinDays(
  * page chrome is replaced by one built from the row (couponTitleText.ts).
  * The title and description are decoded to plain text first: the supplier
  * stores some HTML-escaped (couponPlainText.ts).
+ * A `valid` at a store that accepts any code reads as unverified
+ * (unprovenStores.ts).
  * Both listing reads go through it, so /api/coupons (the extension popup,
  * agents) and the SSR pages agree.
  */
@@ -614,6 +617,7 @@ function forShoppers(rows: CouponListRow[]): CouponListRow[] {
             title: couponPlainText(row.title),
         }),
         description: couponPlainText(row.description),
+        status: shopperStatus(row.site, row.status),
         verificationMessage: shopperVerificationText(
             row.status,
             row.verificationMessage,
