@@ -1,4 +1,8 @@
 import { defersAnalytics, onFirstActivity } from '@/lib/afterPageLoad'
+import {
+    RECORDING_MASKED_ATTRIBUTES,
+    UNMASKED_INPUT_SELECTOR,
+} from '@/lib/analytics/recordingAttributeMask'
 import { browserSignalsTrackingOptOut } from '@/lib/analytics/trackingOptOut'
 import { SENTRY_RELEASE } from '@/lib/buildInfo'
 import { tagExtensionVersion } from '@/lib/sentryExtensionVersion'
@@ -58,7 +62,10 @@ function addReplay(): void {
                     ],
                     // Added to Sentry's default block list. PostHog blocks
                     // `.ph-no-capture` by default; this mirrors it here.
-                    block: ['.ph-no-capture'],
+                    block: ['.ph-no-capture', UNMASKED_INPUT_SELECTOR],
+                    // Replaces Sentry's default list (title, placeholder,
+                    // aria-label): the same list PostHog masks.
+                    maskAttributes: [...RECORDING_MASKED_ATTRIBUTES],
                     // The network/navigation frames Replay records hold request
                     // URLs, which beforeSend/beforeBreadcrumb never see: scrub
                     // typed store-search text (?q=, ?search=) there too (T-7505).
