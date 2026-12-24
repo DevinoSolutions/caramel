@@ -35,11 +35,25 @@ name: Release – Extension
 # `npx`), installed without install scripts and without the secrets in scope.
 # Still manual afterwards: Mozilla's human review of the submitted version.
 #
-# TODO (owner decision): the secrets are repository-level and this job also runs
-# on tags, so any ref that can run this workflow can read them. The house
-# standard is a GitHub Environment `amo-release` restricted to `main`, holding
-# the secrets instead; that needs the secrets moved first and a decision on how
-# tag releases satisfy a main-only rule.
+# Protected environments. Every job that holds a store credential names a GitHub
+# Environment, one per store: `chrome-release` (guard and publish_chrome),
+# `amo-release` (publish_firefox), `edge-release` (publish_edge) and
+# `apple-release` (publish_safari). `amo-release` is the same name the Shorty
+# extension's release uses. Naming an environment that does not exist yet creates
+# it empty and unprotected, and repository secrets still resolve in the job, so
+# naming them here changes nothing until the owner sets them up. The protection
+# becomes real only when, in Settings > Environments, each of the four has
+# required reviewers and a deployment rule limited to `main` and `v*` tags, and
+# its secrets are created there instead of as repository secrets. Other
+# workflows read some of the same secrets (check-edge-credentials,
+# chrome-store-status, submit-extension-chrome, watch-store-versions,
+# release-apple-app): do not delete a repository secret before every workflow
+# that reads it names the environment, or has its own copy.
+#
+# `source_guard` runs first and holds no secret: a run from a branch fails
+# unless it is the default branch (a dry run may use any branch, it uploads
+# nothing), and a run from a tag fails unless the tagged commit is on the
+# default branch. Every other job needs it through `guard`.
 #
 # Microsoft Edge follows the SAME dormant-until-secrets pattern (`publish_edge`),
 # reusing the Chrome store zip untouched — Edge is Chromium. It stays skipped
@@ -97,8 +111,61 @@ env:
   MAC_CATEGORY: ${{ vars.MAC_CATEGORY }}
 
 jobs:
+  source_guard:
+    name: '🔒 Release source guard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # No checkout and no secret: it asks the API where the commit sits, so a
+      # run from the wrong place fails before any job that holds a credential.
+      - name: Refuse a release from outside the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEFAULT_BRANCH}" ]; then
+            echo "::error::Could not read the repository's default branch; refusing to continue."
+            exit 1
+          fi
+          if [ "${REF_TYPE}" = "branch" ]; then
+            if [ "${REF}" = "refs/heads/${DEFAULT_BRANCH}" ]; then
+              echo "Release from the default branch (${DEFAULT_BRANCH})."
+              exit 0
+            fi
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${DRY_RUN:-false}" = "true" ]; then
+              echo "Dry run from ${REF}: nothing is uploaded or released."
+              exit 0
+            fi
+            echo "::error::A release runs only from ${DEFAULT_BRANCH} or from a tag on it, not from ${REF}. Use dry_run=true to try a branch."
+            exit 1
+          fi
+          # A tag: its commit must already be part of the default branch.
+          status=$(gh api "repos/${REPO}/compare/${DEFAULT_BRANCH}...${SHA}" --jq '.status')
+          case "${status}" in
+            identical | behind)
+              echo "Tag ${REF} points at a commit on ${DEFAULT_BRANCH} (${status})."
+              ;;
+            *)
+              echo "::error::Tag ${REF} points at ${SHA}, which is not on ${DEFAULT_BRANCH} (compare status: ${status}). Tag a commit that has been merged."
+              exit 1
+              ;;
+          esac
+
   guard:
     name: '🛡️ Version + freeze guard'
+    needs: source_guard
+    # Holds the Chrome Web Store credentials (the live check below), so it runs
+    # in the same environment as publish_chrome.
+    environment: chrome-release
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -335,7 +402,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -454,6 +521,7 @@ jobs:
     name: '🚀 Publish to Chrome Web Store'
     needs: [guard, package]
     if: ${{ !inputs.dry_run }}
+    environment: chrome-release
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # DevinoSolutions/artifact/download@v1 authenticates to the self-hosted store with a
@@ -553,7 +621,7 @@ jobs:
         # Held at v5: v7 moves to the Chrome Web Store API v2, which needs a
         # `publisher-id` we hold no secret for (see the guard comment above).
         # dependabot.yml ignores its majors until CHROME_PUBLISHER_ID exists.
-        uses: mnao305/chrome-extension-upload@v5.0.0
+        uses: mnao305/chrome-extension-upload@4008e29e13c144d0f6725462cbd49b7c291b4928 # v5.0.0
         with:
           file-path: caramel-extension-${{ needs.guard.outputs.version }}-chrome.zip
           extension-id: ${{ secrets.CHROME_EXTENSION_ID }}
@@ -577,6 +645,7 @@ jobs:
     name: '🚀 Publish to Firefox Add-ons (AMO)'
     needs: [guard, package]
     if: ${{ !inputs.dry_run && !inputs.only_chrome }}
+    environment: amo-release
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # DevinoSolutions/artifact/download@v1 authenticates to the self-hosted store with a
@@ -744,7 +813,7 @@ jobs:
       # the same pin the package job installs with.
       - name: Setup pnpm
         if: steps.credentials.outputs.configured == 'true'
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
       # No dependency cache: nothing restored from a cache key may reach a job
       # that goes on to hold the AMO secrets.
@@ -877,6 +946,7 @@ jobs:
     name: '🚀 Publish to Microsoft Edge Add-ons'
     needs: [guard, package]
     if: ${{ !inputs.dry_run && !inputs.only_chrome }}
+    environment: edge-release
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # DevinoSolutions/artifact/download@v1 authenticates to the self-hosted store with a
@@ -998,6 +1068,7 @@ jobs:
     name: '🚀 Publish to Apple App Store (Safari & iOS)'
     needs: [guard, package]
     if: ${{ !inputs.dry_run && !inputs.only_chrome }}
+    environment: apple-release
     runs-on: macos-latest
     # DevinoSolutions/artifact/download@v1 authenticates to the self-hosted store with a
     # GitHub OIDC token, so this job needs `id-token: write`. A job-level block
@@ -1024,7 +1095,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Select Xcode 16
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
       # The unpacked Safari build (Chrome build, Safari-length manifest name),
