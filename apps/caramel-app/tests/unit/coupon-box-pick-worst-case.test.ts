@@ -35,7 +35,6 @@ const LIMIT_MS = 50
 
 beforeEach(() => {
     envMock.COUPON_BOX_LLM_ENABLED = true
-    envMock.COUPON_BOX_PICK_MODEL = 'test/box-model'
     resetCouponBoxPickBudgetForTests()
 })
 

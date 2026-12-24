@@ -86,7 +86,6 @@ const withNeighbours = (before: string, after: string) =>
 
 beforeEach(() => {
     envMock.COUPON_BOX_LLM_ENABLED = true
-    envMock.COUPON_BOX_PICK_MODEL = 'test/box-model'
     chatMock.mockReset()
 })
 

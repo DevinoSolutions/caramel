@@ -222,6 +222,10 @@ const JSON_STRING_PAIR = /(["'])([\w.-]+)\1(\s*:\s*)(["'])((?:\\.|(?!\4).)*)\4/g
 const EMAIL =
     /[A-Za-z0-9._%+-]+@[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g
 const OCTET = '(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)'
+/** Sentry names a clicked or slow element by its raw attributes
+ * (`button[aria-label="…"]`), in breadcrumbs and in span names. The value runs
+ * to the first `"]`, so a quote inside it cannot end it early. */
+const ELEMENT_LABEL = /\[(aria-label|title|alt)="(?:[^"]|"(?!\]))*"\]/g
 /** Dotted quad, not part of a longer number, path or version (`Chrome/120.0.0.0`,
  * `v1.2.3.4`, `1.2.3.4.5`). */
 const IPV4 = new RegExp(
@@ -231,11 +235,12 @@ const IPV4 = new RegExp(
 const IPV6 =
     /(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,5})?|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})(?![\w:])/gi
 
-/** Redact credentials, e-mail addresses and IPs inside free text: a URL, a
+/** Redact credentials, e-mail addresses, IPs and element labels inside free text: a URL, a
  * query string, an error message, a breadcrumb line. Text without any of them
  * is returned unchanged. */
 export function redactSensitiveText(text: string): string {
     return text
+        .replace(ELEMENT_LABEL, '[$1]')
         .replace(URL_USERINFO, `$1${FILTERED}@`)
         .replace(
             PARAM_PAIR,
@@ -381,6 +386,13 @@ export function scrubSentryEvent<T extends Scrubbable>(event: T): T | null {
         reportScrubFailure('beforeSend', error)
         return null
     }
+}
+
+/** `beforeSendSpan`: a page-speed span (INP, LCP, CLS) is sent on its own, not
+ * inside a transaction, and names the element it measured. */
+export function scrubSentrySpan<S extends object>(span: S): S {
+    scrubNode(span, 0)
+    return span
 }
 
 /** beforeBreadcrumb: fetch / xhr / navigation URLs and console lines. Returns

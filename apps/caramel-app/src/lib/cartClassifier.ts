@@ -26,6 +26,38 @@ export const CATEGORY_ENUM = [
 
 export type Category = (typeof CATEGORY_ENUM)[number]
 
+// What each label covers, in the prompt. Without it Claude Haiku 5.5 filed a
+// tent under "travel" and a sofa under "apparel" (36-38 of the 41 eval carts;
+// 40-41 with it, evals/SCOREBOARD.md 2026-12-24).
+const CATEGORY_MEANING: Record<Category, string> = {
+    apparel: 'clothing and everyday shoes',
+    beauty: 'makeup, skincare, hair care, fragrance',
+    books_media: 'books, music, films',
+    electronics: 'computers, phones, audio, appliances with a screen or chip',
+    food_grocery: 'food and drink',
+    health_supplements: 'vitamins, supplements, medical and wellness products',
+    home_garden: 'furniture, bedding, kitchen, decor, garden',
+    jewelry_accessories: 'jewelry, watches, bags, small accessories',
+    office_supplies: 'paper, ink, desk and school supplies',
+    pet: 'anything for animals',
+    services_subscriptions:
+        'paid plans, software, memberships, online services',
+    sports_outdoors:
+        'sports, fitness, running, camping and hiking gear, including sports shoes',
+    tools_hardware: 'power tools, hand tools, building hardware',
+    toys_games: 'toys, board games, video games',
+    travel: 'flights, hotels, car rental, trips',
+    other: 'nothing above fits, or the page is not a shop (documentation, news, social media, sign-in pages, gibberish)',
+}
+
+// The model is named here, not in an env var: the privacy page says Claude works
+// this out, and a production setting had quietly sent it to other companies'
+// models. An `anthropic/...` name reaches only Claude through the Devino proxy,
+// which also names who answered in a reply header. An answer from anybody else
+// is dropped: no category, no stand-in.
+export const CART_CATEGORY_MODEL = 'anthropic/claude-haiku-5-5'
+const ANTHROPIC_PIN = 'anthropic/'
+
 // Abort deadline for the model call (eval-gated together with maxTokens).
 const CLASSIFY_TIMEOUT_MS = 7000
 
@@ -75,7 +107,9 @@ function buildMessages(s: CartSignals) {
         site_name: s.og_site_name || '',
         cart_items: (s.cart_items || []).slice(0, 6),
     }
-    const allowed = CATEGORY_ENUM.join(', ')
+    const allowed = CATEGORY_ENUM.map(
+        category => `${category}: ${CATEGORY_MEANING[category]}`,
+    ).join('\n')
     return [
         {
             role: 'system' as const,
@@ -83,7 +117,8 @@ function buildMessages(s: CartSignals) {
                 'You classify e-commerce carts into a category so the app can show relevant coupons. ' +
                 'You get a compact JSON snapshot of the shop and cart. ' +
                 `Return JSON ONLY, schema: {"primary":"<one_of>","secondary":"<one_of_or_null>","confidence":0..1}. ` +
-                `Allowed categories: ${allowed}. ` +
+                'Judge by what the cart items are and what the shop mainly sells. ' +
+                `Allowed categories, spelled exactly like this:\n${allowed}\n` +
                 `Use "other" only when nothing fits. Use secondary when two categories are plausibly valid (e.g. a gift store with both jewelry and apparel).`,
         },
         {
@@ -241,10 +276,14 @@ function parseResponse(
  * model call, and may throw to refuse it (the route passes
  * classifyCartModelBudget's admitClassifyModelCall). The eval harness omits
  * it — evals must measure the model, not the budget.
+ *
+ * `model` is for the eval harness only: the proxy refuses paid Claude on test
+ * keys, so CI runs the same prompt on the free pin in OPENROUTER_MODEL.
  */
 export async function classifyCart(
     signals: CartSignals,
     admitModelCall?: () => Promise<void>,
+    model: string = CART_CATEGORY_MODEL,
 ): Promise<Classification> {
     const key = cacheKey(signals)
     const hit = cache.get(key)
@@ -256,23 +295,25 @@ export async function classifyCart(
     let raw: string
     try {
         raw = await chat(messages, {
+            model,
             responseFormat: 'json_object',
-            // F-017: 600, not the original 120 — the default model
-            // (openai/gpt-5-mini) is a REASONING model whose hidden
-            // reasoning tokens count against max_tokens; at 120 nearly
-            // every call spent the whole budget reasoning and truncated
-            // (finish_reason "length") with content:null before emitting
-            // any visible JSON -> "empty response" on ~95% of live calls.
-            // Sized empirically against the eval suite (see
-            // evals/SCOREBOARD.md, 2026-07-11): observed completion max
-            // 316 tokens (256 reasoning + the JSON answer), so 600 is ~2x
-            // headroom; measured cost is identical to a 400 cap (the
-            // model stops naturally under both) and p95 latency 5965ms
-            // fits timeoutMs below with margin. Change this only through
-            // another eval-gated run (evals/README.md §Codify).
-            maxTokens: 600,
+            // Hidden thinking counts against max_tokens: at 120 a reasoning
+            // model spent it all before the JSON ("empty response" on ~95% of
+            // live calls, F-017, 2026-07-11). Haiku 5.5 used at most 37 tokens
+            // at `low` on the eval carts but up to 433 at higher effort, so
+            // 1,500 leaves room; unused tokens cost nothing. Change this only
+            // through an eval-gated run (evals/README.md §Codify).
+            maxTokens: 1500,
+            // Ignored for Claude Haiku 5.5, which takes no temperature (the
+            // proxy leaves it out); kept for the free pin the CI eval runs on.
             temperature: 0,
+            // Haiku 5.5 thinks before it answers; `low` scored the same as
+            // `medium` on the eval carts with a shorter tail.
+            reasoningEffort: 'low',
             timeoutMs: CLASSIFY_TIMEOUT_MS,
+            onlyProvider: model.startsWith(ANTHROPIC_PIN)
+                ? 'anthropic'
+                : undefined,
             // No paid-fallback headers: the 7 s abort is under MIN_PAID_PATH_DEADLINE_SECONDS (20 s) and the route is guest-reachable.
         })
     } catch (e) {

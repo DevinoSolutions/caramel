@@ -7,6 +7,7 @@ import { handleRouteError } from '@/lib/api/handleRouteError'
 import { readBodyCapped } from '@/lib/api/readBodyCapped'
 import { preflight, withRoute } from '@/lib/api/withRoute'
 import {
+    COUPON_BOX_MODEL,
     couponBoxLlmEnabled,
     couponBoxPickRequestSchema,
     MAX_OUTLINE_BYTES,
@@ -14,8 +15,8 @@ import {
     type CouponBoxPickResult,
 } from '@/lib/couponBoxPick'
 import { admitCouponBoxPickModelCall } from '@/lib/couponBoxPickBudget'
-import { env } from '@/lib/env'
 import { ModelCallBudgetExceededError } from '@/lib/modelCallBudget'
+import type { ProxyRoute } from '@/lib/openrouter'
 import { getClientIp } from '@/lib/rateLimit'
 import { NextResponse, type NextRequest } from 'next/server'
 
@@ -63,7 +64,6 @@ export const POST = withRoute(
         // that reaches this handler, whichever way it ends. Requests withRoute
         // refuses first (the Origin gate, the rate limit) are not recorded.
         const startedAt = performance.now()
-        const model = env.COUPON_BOX_PICK_MODEL ?? null
         let exit: PickExit
         try {
             exit = await handlePick(req)
@@ -76,14 +76,14 @@ export const POST = withRoute(
                 latencyMs: performance.now() - startedAt,
                 modelMs: null,
                 store: null,
-                model,
+                model: null,
+                provider: null,
             })
             throw error
         }
         scheduleCouponBoxPickOutcome({
             ...exit.event,
             latencyMs: performance.now() - startedAt,
-            model,
         })
         return exit.response
     },
@@ -93,7 +93,7 @@ export const POST = withRoute(
  * needs that only the request knows. */
 interface PickExit {
     response: NextResponse
-    event: Omit<CouponBoxPickOutcomeEvent, 'latencyMs' | 'model'>
+    event: Omit<CouponBoxPickOutcomeEvent, 'latencyMs'>
 }
 
 function exit(
@@ -108,6 +108,8 @@ function exit(
             cached: null,
             modelMs: null,
             store: null,
+            model: null,
+            provider: null,
             ...extra,
         },
     }
@@ -156,17 +158,35 @@ async function handlePick(req: NextRequest): Promise<PickExit> {
     // model call, so its remaining time is the model's (the cache lookup and
     // scrub before the admit are in-memory and microseconds).
     let modelStartedAt: number | null = null
+    // Who answered, as the proxy names it. A holder, so the callback can fill it.
+    const answered: { route: ProxyRoute | null } = { route: null }
+    const whoAnswered = () =>
+        modelStartedAt === null
+            ? {}
+            : {
+                  model: answered.route?.model ?? COUPON_BOX_MODEL,
+                  provider: answered.route?.provider ?? null,
+              }
     const modelMs = () =>
         modelStartedAt === null ? null : performance.now() - modelStartedAt
     try {
-        const result = await pickCouponBox(parsed.data, async () => {
-            await admitCouponBoxPickModelCall({
-                ip: getClientIp(req),
-                path: req.nextUrl.pathname,
-                userAgent: req.headers.get('user-agent')?.slice(0, 80) ?? '-',
-            })
-            modelStartedAt = performance.now()
-        })
+        const result = await pickCouponBox(
+            parsed.data,
+            async () => {
+                await admitCouponBoxPickModelCall({
+                    ip: getClientIp(req),
+                    path: req.nextUrl.pathname,
+                    userAgent:
+                        req.headers.get('user-agent')?.slice(0, 80) ?? '-',
+                })
+                modelStartedAt = performance.now()
+            },
+            {
+                onRoute: route => {
+                    answered.route = route
+                },
+            },
+        )
         return exit(json(result), outcomeOf(result), {
             // A `disabled` no_pick never looked at the cache; a refused
             // button is a model answer, cached like one.
@@ -178,6 +198,7 @@ async function handlePick(req: NextRequest): Promise<PickExit> {
                       : false,
             modelMs: modelMs(),
             store,
+            ...whoAnswered(),
         })
     } catch (error) {
         // The spend ceiling — an expected refusal, already reported by the
@@ -213,7 +234,7 @@ async function handlePick(req: NextRequest): Promise<PickExit> {
                 status: 500,
             }),
             'server_error',
-            { modelMs: modelMs(), store },
+            { modelMs: modelMs(), store, ...whoAnswered() },
         )
     }
 }

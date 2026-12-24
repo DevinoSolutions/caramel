@@ -136,6 +136,49 @@ describe('classify-cart model-call budget', () => {
         )
     })
 
+    it('a day: warns once at the 200th call, stops at 300, and opens again the next day', async () => {
+        vi.useFakeTimers()
+        try {
+            const used = () =>
+                captureMessageMock.mock.calls.map(call => String(call[0]))
+            let n = 0
+            const admit = () =>
+                admitClassifyModelCall({
+                    ip: `10.1.${n++ >> 4}.1`,
+                    path: '/api/classify-cart',
+                    userAgent: 'test',
+                })
+            // Spread over the hours, so the hourly ceiling never trips.
+            const admitMany = async (count: number) => {
+                for (let i = 0; i < count; i++) {
+                    if (n > 0 && n % 50 === 0) {
+                        await vi.advanceTimersByTimeAsync(61 * 60 * 1000)
+                    }
+                    await admit()
+                }
+            }
+            await admitMany(199)
+            expect(used()).toEqual([])
+            await admitMany(1)
+            expect(used()).toEqual([
+                'classify-cart daily model calls close to the limit',
+            ])
+            await admitMany(100)
+            await vi.advanceTimersByTimeAsync(61 * 60 * 1000)
+            for (let i = 0; i < 3; i++) {
+                await expect(admit()).rejects.toMatchObject({ scope: 'daily' })
+            }
+            expect(used()).toEqual([
+                'classify-cart daily model calls close to the limit',
+                'classify-cart daily model-call budget exhausted',
+            ])
+            await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+            await expect(admit()).resolves.toBeUndefined()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
     it('a global refusal gives the client its point back: it never burns the per-client budget', async () => {
         const admit = (ip: string) =>
             admitClassifyModelCall({
