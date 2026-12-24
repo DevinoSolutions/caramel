@@ -13,6 +13,7 @@ import {
     scrubReplayRecordingEvent,
     scrubSentryBreadcrumb,
     scrubSentryEvent,
+    scrubSentrySpan,
 } from '@/lib/sentryPiiScrub'
 import * as Sentry from '@sentry/nextjs'
 
@@ -121,6 +122,7 @@ if (process.env.NODE_ENV === 'production' && dsn) {
         // The extension build in the tab rides on every error (T-10681).
         beforeSend: event => scrubSentryEvent(tagExtensionVersion(event)),
         beforeSendTransaction: scrubSentryEvent,
+        beforeSendSpan: scrubSentrySpan,
         beforeBreadcrumb: scrubSentryBreadcrumb,
         debug: false,
     })

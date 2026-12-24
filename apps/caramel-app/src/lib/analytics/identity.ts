@@ -22,6 +22,7 @@ import {
 } from '@/lib/surface/detectSurface'
 import * as Sentry from '@sentry/nextjs'
 import type { PostHog } from 'posthog-js'
+import { hideClickedText } from './clickEventPrivacy'
 import { captureFirstTouch } from './firstTouch'
 import {
     buildIdentityPayload,
@@ -42,6 +43,7 @@ import { resolveBrowserPosthogHosts } from './posthogHosts'
 import { clearPersistedPosthogStorage } from './posthogPersistence'
 import {
     maskRecordedAttribute,
+    RECORDING_MASKED_ATTRIBUTES,
     UNMASKED_INPUT_SELECTOR,
 } from './recordingAttributeMask'
 import { scrubRecordedNetworkRequest } from './recordingNetworkScrub'
@@ -244,6 +246,14 @@ export function initPosthogInstance(
         strict_script_versioning: false,
         capture_pageview: 'history_change',
         capture_pageleave: true,
+        // Click events: no words from labels, and no clicked text on the
+        // signed-in pages.
+        autocapture: {
+            element_attribute_ignorelist: [...RECORDING_MASKED_ATTRIBUTES],
+        },
+        before_send: hideClickedText,
+        // Console messages are application text no recording mask reaches.
+        enable_recording_console_log: false,
         // Session recording ON, masked to match the Sentry Replay privacy
         // config in instrumentation-client.ts (every input, card + any
         // element explicitly flagged for masking). On the landing route it
