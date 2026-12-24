@@ -42,6 +42,7 @@ describe('release-extension.yml protects the store credentials', () => {
             expect.arrayContaining([
                 'source_guard',
                 'guard',
+                'chrome_guard',
                 'publish_chrome',
                 'publish_firefox',
                 'publish_edge',
@@ -63,6 +64,7 @@ describe('release-extension.yml protects the store credentials', () => {
             Object.fromEntries(
                 [
                     'guard',
+                    'chrome_guard',
                     'publish_chrome',
                     'publish_firefox',
                     'publish_edge',
@@ -70,7 +72,10 @@ describe('release-extension.yml protects the store credentials', () => {
                 ].map(name => [name, environmentOf(all[name])]),
             ),
         ).toEqual({
-            guard: 'chrome-release',
+            // The version guard holds no credential and no environment, so a
+            // dry run from any branch passes it.
+            guard: undefined,
+            chrome_guard: 'chrome-release',
             publish_chrome: 'chrome-release',
             publish_firefox: 'amo-release',
             publish_edge: 'edge-release',
@@ -82,6 +87,7 @@ describe('release-extension.yml protects the store credentials', () => {
         expect(CREDENTIAL.test(all.source_guard)).toBe(false)
         expect(environmentOf(all.source_guard)).toBeUndefined()
         expect(all.guard).toMatch(/^ {4}needs:\s*source_guard\s*$/m)
+        expect(all.chrome_guard).toMatch(/needs:.*\bsource_guard\b/)
         // Every other job reaches the guard, so none starts without it.
         for (const name of [
             'package',
@@ -102,6 +108,50 @@ describe('release-extension.yml protects the store credentials', () => {
             /compare\/\$\{DEFAULT_BRANCH\}\.\.\.\$\{SHA\}/,
         )
         expect(all.source_guard).toMatch(/identical \| behind\)/)
+    })
+
+    it('a dry run touches no environment and no credential', () => {
+        expect(CREDENTIAL.test(all.guard)).toBe(false)
+        expect(environmentOf(all.guard)).toBeUndefined()
+        expect(environmentOf(all.package)).toBeUndefined()
+        expect(CREDENTIAL.test(all.package)).toBe(false)
+        // The credential job is skipped on a dry run...
+        expect(all.chrome_guard).toMatch(
+            /^ {4}if:\s*\$\{\{ !inputs\.dry_run \}\}\s*$/m,
+        )
+        // ...and every job that publishes is too.
+        for (const name of [
+            'publish_chrome',
+            'publish_firefox',
+            'publish_edge',
+            'publish_safari',
+        ])
+            expect(all[name], name).toMatch(/^ {4}if:.*!inputs\.dry_run/m)
+    })
+
+    it('a real run packages only after chrome_guard has passed; a dry run may skip it', () => {
+        expect(all.package).toMatch(/needs:\s*\[guard, chrome_guard\]/)
+        // success on a real run; skipped is accepted only when dry_run is set
+        expect(all.package).toMatch(/needs\.chrome_guard\.result == 'success'/)
+        expect(all.package).toMatch(
+            /inputs\.dry_run && needs\.chrome_guard\.result == 'skipped'/,
+        )
+        expect(all.package).toMatch(/needs\.guard\.result == 'success'/)
+    })
+
+    it('the header says what the guard cannot stop and what the owner must do', () => {
+        const header = WORKFLOW.split(/^jobs:\s*$/m)[0]
+        expect(header).toMatch(/tag ruleset/)
+        expect(header).toMatch(/runs the version of the file/)
+        expect(header).toMatch(/concurrency/)
+        for (const name of [
+            'check-edge-credentials',
+            'chrome-store-status',
+            'submit-extension-chrome',
+            'watch-store-versions',
+            'release-apple-app',
+        ])
+            expect(header, name).toContain(name)
     })
 
     it('the actions that see a store credential, or build what is shipped, are pinned to a commit', () => {
