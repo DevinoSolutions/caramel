@@ -80,7 +80,6 @@ const post = (domain: string, ip?: string) => postWith(POST, domain, ip)
 
 beforeEach(() => {
     envMock.COUPON_BOX_LLM_ENABLED = true
-    envMock.COUPON_BOX_PICK_MODEL = 'test/box-model'
     chatMock.mockReset()
     chatMock.mockImplementation(async () =>
         JSON.stringify({ input: 7, button: 8, confidence: 90, why: 'x' }),

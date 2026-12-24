@@ -22,7 +22,7 @@
 import { createCouponBoxAnswerCache } from '@/lib/couponBoxPickAnswerCache'
 import { env } from '@/lib/env'
 import { firstJsonObject } from '@/lib/llmJson'
-import { chat, OpenRouterError } from '@/lib/openrouter'
+import { chat, OpenRouterError, type ProxyRoute } from '@/lib/openrouter'
 import { scrubOutline } from '@/lib/outlineScrub'
 import { proxyFallbackHeaders } from '@/lib/proxy-fallback-env'
 import * as Sentry from '@sentry/nextjs'
@@ -46,13 +46,30 @@ const SYSTEM_PROMPT = [
     '- No coupon box and no toggle on the page: input null and toggle null. A wrong field is worse than none. But a visible control whose own text says code, coupon or discount (never a gift code, never a rewards redemption) means the box is behind it: answer that control as the toggle, not no box.',
 ].join('\n')
 
+// Who may answer, in the order the Devino proxy asks them in ONE request: the
+// free model for PAID_AFTER_SECONDS, then Claude on Devino's credit, then
+// Claude on Caramel's own OpenRouter key. The names are here, not in env vars:
+// the privacy page names who reads the outline, and the proxy's own stand-ins
+// must not answer (from 2026-12-15 a small one answered most live picks; it
+// says "no box" on 13-14 of the 64 eval pages that have one). A reply from any
+// other model is dropped. The free model's misses on the eval pages are all
+// missing answers, never a wrong pick, so its answer is used as it is and only
+// a slow or failed one goes on to Claude (evals/SCOREBOARD.md 2026-12-24).
+export const COUPON_BOX_MODEL = 'nvidia/nemotron-3.5-super-vl:free'
+export const COUPON_BOX_PAID_MODEL = 'anthropic/claude-haiku-5.5'
+const ANSWERING_MODELS = ['nemotron-3.5-super-vl', 'claude-haiku-5'] as const
+/** Seconds the free model gets to start its answer. */
+const PAID_AFTER_SECONDS = '5'
+/** Seconds the proxy may take in all. With it, a SLOW Claude also moves on to
+ * our own key, not only a failed one. Under TIMEOUT_MS, pinned by a test. */
+export const PROXY_DEADLINE_SECONDS = 19
+
 // A reasoning model's hidden reasoning counts against max_tokens (the F-017
 // lesson in evals/SCOREBOARD.md), so this is sized for the reasoning plus a
-// one-line JSON answer, not for the answer alone. The free second model gets
-// the same body: at 1000, cohere/command-a-plus-05-2026 returned empty replies
-// cut off at the cap on 6-10 of 64 eval calls; at 3000 it returned none.
+// one-line JSON answer, not for the answer alone (Claude's longest on the eval
+// pages: 653 tokens).
 const MAX_TOKENS = 3000
-// Measured on the eval set (sequential): p50 ~4s, slowest answer 13.6s.
+// The extension hangs up after 23s (background.js).
 const TIMEOUT_MS = 20_000
 const WHY_MAX_CHARS = 200
 const RAW_REPLY_LOG_MAX = 300
@@ -128,10 +145,9 @@ export class CouponBoxOutlineTooLargeError extends Error {
     }
 }
 
-/** The feature switch the route and the extension's feature read share: on
- * only when explicitly enabled AND a model is configured. */
+/** The feature switch the route and the extension's feature read share. */
 export function couponBoxLlmEnabled(): boolean {
-    return env.COUPON_BOX_LLM_ENABLED && Boolean(env.COUPON_BOX_PICK_MODEL)
+    return env.COUPON_BOX_LLM_ENABLED
 }
 
 interface OutlineLine {
@@ -591,6 +607,27 @@ function toAnswer(o: Record<string, unknown>): Answer {
     }
 }
 
+/** The free model sometimes leaves out the quote that opens `why`, its last
+ * field (3 of 64 eval pages on 2026-12-24, each with the right pick). `why` is
+ * only a note, so read the reply without it, but only when every field that
+ * decides the pick stands before it: a missing one would read as "no box". */
+function withoutBrokenWhy(raw: string): unknown {
+    const start = raw.indexOf('{')
+    const why = raw.search(/,\s*"why"\s*:/)
+    if (start === -1 || why < start) return null
+    try {
+        const parsed: unknown = JSON.parse(`${raw.slice(start, why)}}`)
+        const fields = ['input', 'button', 'toggle', 'confidence']
+        return parsed &&
+            typeof parsed === 'object' &&
+            fields.every(field => field in parsed)
+            ? parsed
+            : null
+    } catch {
+        return null
+    }
+}
+
 function parseAnswer(raw: string): Answer | null {
     let parsed: unknown
     try {
@@ -599,7 +636,7 @@ function parseAnswer(raw: string): Answer | null {
         try {
             parsed = firstJsonObject(raw)
         } catch {
-            return null
+            parsed = withoutBrokenWhy(raw)
         }
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
@@ -693,6 +730,18 @@ const cache = createCouponBoxAnswerCache<CachedAnswer>({
     maxStores: 2000,
 })
 
+export interface CouponBoxPickOptions {
+    /** Eval harness only: ask this one model and accept its reply as it is. The
+     * proxy refuses paid Claude on test keys, so CI measures the prompt on the
+     * free model alone. */
+    model?: string
+    /** Told which model answered and on whose account (openrouter.ts). */
+    onRoute?: (route: ProxyRoute) => void
+    /** Told when the call ran out of time, which `model_error` alone does not
+     * say: the eval counts that apart from every other failure. */
+    onTimeout?: () => void
+}
+
 /**
  * Pick the coupon box on one page outline.
  *
@@ -705,29 +754,14 @@ const cache = createCouponBoxAnswerCache<CachedAnswer>({
  * to Sentry and answered as `no_pick`. Throws CouponBoxOutlineTooLargeError
  * for an outline over MAX_OUTLINE_BYTES (the route rejects those first).
  */
-/**
- * The X-ORF-Free-Second-Model header for the pick: a FREE model the Devino
- * proxy dials when the pinned model has no answer by 75% of the paid timer, or
- * fails or answers blank, so a slow free pin is answered free instead of on
- * the paid key (T-19233). Nothing is sent when COUPON_BOX_PICK_SECOND_MODEL is
- * unset or names the pin itself (the proxy would ignore it as same_model).
- */
-export function freeSecondModelHeader(pin: string): Record<string, string> {
-    const second = env.COUPON_BOX_PICK_SECOND_MODEL
-    if (!second || second === pin) return {}
-    return { 'X-ORF-Free-Second-Model': second }
-}
-
 export async function pickCouponBox(
     request: CouponBoxPickRequest,
     admitModelCall?: () => Promise<void>,
+    { model, onRoute, onTimeout }: CouponBoxPickOptions = {},
 ): Promise<CouponBoxPickResult> {
     const bytes = Buffer.byteLength(request.outline, 'utf8')
     if (bytes > MAX_OUTLINE_BYTES)
         throw new CouponBoxOutlineTooLargeError(bytes)
-
-    const model = env.COUPON_BOX_PICK_MODEL
-    if (!model) return { outcome: 'no_pick', reason: 'disabled' }
 
     const outline = scrubOutline(request.outline)
     const hit = cache.get(request.domain, outline)
@@ -746,7 +780,9 @@ export async function pickCouponBox(
                 },
             ],
             {
-                model,
+                model: model ?? COUPON_BOX_MODEL,
+                onlyModels: model ? undefined : ANSWERING_MODELS,
+                onRoute,
                 temperature: 0,
                 maxTokens: MAX_TOKENS,
                 responseFormat: 'json_object',
@@ -759,29 +795,9 @@ export async function pickCouponBox(
                 // field: a provider that rejects it turns every pick into
                 // no_pick, which the eval reports as red.
                 reasoningEffort: 'low',
-                // No X-ORF-Strict: the pin (super-vl:free) is in no proxy
-                // tier and this request carries no image, so its only
-                // failover is the same model on its other hosts, and the
-                // proxy hedges to them only on a non-strict request. With
-                // Strict it waited on OpenRouter's silent copy while Kilo's
-                // sat idle, and the paid timer answered (prod 2026-11-18
-                // 17:42Z, request 4ebafb2680b94385). A pin on a model a tier
-                // lists would fail over to its tier-mates, so re-check this
-                // when the pin changes.
-                // The paid-fallback headers
-                // (Aladdin approved 2026-10-23, reversing the #346 rule that
-                // kept the paid key off this guest-reachable route) let the
-                // proxy answer on Caramel's own OpenRouter key when the free
-                // host is slow or down. The spend is bounded three ways: the
-                // daily model-call cap above (COUPON_BOX_PICK_DAILY_CAP), the
-                // per-call budget, and the key's own $5/week limit at
-                // OpenRouter. No key set = no headers, behaviour unchanged.
-                // TIMEOUT_MS must stay at or above
-                // MIN_PAID_PATH_DEADLINE_SECONDS, pinned by a test.
-                headers: {
-                    ...proxyFallbackHeaders(env.OPENROUTER_API_URL),
-                    ...freeSecondModelHeader(model),
-                },
+                // No X-ORF-Strict: it would stop the proxy asking the same
+                // model at its other hosts (prod 2026-11-18 17:42Z).
+                headers: paidFallbackHeaders(),
             },
         )
     } catch (error) {
@@ -796,6 +812,7 @@ export async function pickCouponBox(
         const timedOut =
             (error instanceof Error && error.name === 'AbortError') ||
             (error instanceof OpenRouterError && error.timedOut)
+        if (timedOut) onTimeout?.()
         // An empty or cut-off reply (chat() throws with emptyReply) is a
         // model failure of its own, grouped apart from a real error.
         const emptyReply = error instanceof OpenRouterError && error.emptyReply
@@ -809,7 +826,7 @@ export async function pickCouponBox(
             ],
             extra: {
                 domain: request.domain,
-                model,
+                model: model ?? COUPON_BOX_MODEL,
                 timeoutMs: TIMEOUT_MS,
                 ...(error instanceof OpenRouterError && error.finishReason
                     ? { finishReason: error.finishReason }
@@ -831,7 +848,7 @@ export async function pickCouponBox(
             fingerprint: ['coupon-box-pick', 'unusable-reply'],
             extra: {
                 domain: request.domain,
-                model,
+                model: model ?? COUPON_BOX_MODEL,
                 reply: raw.slice(0, RAW_REPLY_LOG_MAX),
             },
         })
@@ -854,4 +871,23 @@ export async function pickCouponBox(
         value,
     )
     return { ...value, cached: false }
+}
+
+/**
+ * The paid-fallback headers (Aladdin approved 2026-10-23, reversing the #346
+ * rule that kept the paid key off this guest-reachable route). The spend is
+ * bounded three ways: the daily model-call cap (COUPON_BOX_PICK_DAILY_CAP), the
+ * per-call budget, and the key's own $5/week limit at OpenRouter. No key set, or
+ * a base URL off the Devino proxy = no headers. OPENROUTER_FALLBACK_MODEL and
+ * _AFTER_SECONDS do not apply here: who answers is fixed above.
+ */
+function paidFallbackHeaders(): Record<string, string> {
+    const headers = proxyFallbackHeaders(env.OPENROUTER_API_URL)
+    if (Object.keys(headers).length === 0) return headers
+    return {
+        ...headers,
+        'X-ORF-Fallback-After': PAID_AFTER_SECONDS,
+        'X-ORF-Fallback-Model': COUPON_BOX_PAID_MODEL,
+        'X-ORF-Deadline': String(PROXY_DEADLINE_SECONDS),
+    }
 }

@@ -40,7 +40,7 @@ A live checkout on corsair.com for a niche part, the Corsair Type-4 Debossed PAT
 <a href="https://chromewebstore.google.com/detail/caramel-trusted-honey-alt/gaimofgglbackoimfjopicmbmnlccfoe" target="_blank" rel="noopener noreferrer">
   <img height="50" alt="Chrome Web Store badge" src="https://github.com/user-attachments/assets/ac7a688a-9bcd-4073-a769-625e00ac6fa9" />
 </a>
-<a href="https://apps.apple.com/ke/app/caramel/id6741873881" target="_blank" rel="noopener noreferrer">
+<a href="https://apps.apple.com/app/caramel/id6741873881" target="_blank" rel="noopener noreferrer">
   <img height="50" alt="Download on the App Store badge" src="https://github.com/user-attachments/assets/4169c3ea-ebbd-4526-bafc-d4b82f38fbb1" />
 </a>
 <a href="https://addons.mozilla.org/en-US/firefox/addon/grabcaramel/" target="_blank" rel="noopener noreferrer">
@@ -124,7 +124,7 @@ The app serves its own coupon catalog from `DATABASE_URL`, so this is **unset in
 | `BCRYPT_SALT_ROUNDS`                     | `10`                                   |
 | `ALLOWED_ORIGINS`                        | blank (same-origin + extensions only)  |
 | `SENDLY_FROM_EMAIL` / `SENDLY_FROM_NAME` | `no_reply@grabcaramel.com` / `Caramel` |
-| `OPENROUTER_MODEL`                       | `anthropic/claude-haiku-4.5`           |
+| `OPENROUTER_MODEL`                       | `anthropic/claude-haiku-5-5`           |
 
 (`NODE_ENV` is deliberately absent from `.env.example`: it is framework-managed — Next.js sets it per command and env files cannot override it.)
 

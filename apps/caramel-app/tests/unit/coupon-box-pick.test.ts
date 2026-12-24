@@ -59,6 +59,7 @@ import {
     CouponBoxOutlineTooLargeError,
     MAX_OUTLINE_BYTES,
     pickCouponBox,
+    PROXY_DEADLINE_SECONDS,
 } from '@/lib/couponBoxPick'
 import {
     COUPON_BOX_PICK_BUDGET,
@@ -114,7 +115,6 @@ async function readFeatures() {
 
 beforeEach(() => {
     envMock.COUPON_BOX_LLM_ENABLED = true
-    envMock.COUPON_BOX_PICK_MODEL = 'test/box-model'
     chatMock.mockReset()
     chatMock.mockImplementation(async () => answer({ input: 7, button: 8 }))
     captureExceptionMock.mockClear()
@@ -134,21 +134,8 @@ describe('feature switch', () => {
         expect(chatMock).not.toHaveBeenCalled()
     })
 
-    it('flag on but no model configured: still disabled, no model call', async () => {
-        envMock.COUPON_BOX_PICK_MODEL = undefined
-        const res = await post({ domain: freshDomain(), outline: OUTLINE })
-        expect(await res.json()).toEqual({
-            outcome: 'no_pick',
-            reason: 'disabled',
-        })
-        expect(chatMock).not.toHaveBeenCalled()
-    })
-
     it('features route reports couponBoxLlm with the same condition', async () => {
         expect((await readFeatures()).couponBoxLlm).toBe(true)
-        envMock.COUPON_BOX_PICK_MODEL = undefined
-        expect((await readFeatures()).couponBoxLlm).toBe(false)
-        envMock.COUPON_BOX_PICK_MODEL = 'test/box-model'
         envMock.COUPON_BOX_LLM_ENABLED = false
         expect((await readFeatures()).couponBoxLlm).toBe(false)
     })
@@ -222,7 +209,9 @@ describe('the pick', () => {
             content: `Store: ${domain}\n\n${OUTLINE}`,
         })
         expect(opts).toMatchObject({
-            model: 'test/box-model',
+            model: 'nvidia/nemotron-3.5-super-vl:free',
+            // A reply by any other model is dropped (openrouter.ts).
+            onlyModels: ['nemotron-3.5-super-vl', 'claude-haiku-5'],
             temperature: 0,
             responseFormat: 'json_object',
         })
@@ -264,7 +253,7 @@ describe('the pick', () => {
             }
         })
 
-        it('with a key and the Devino proxy, sends the key, model and wait', async () => {
+        it('with a key and the Devino proxy: Claude after 5 s and our own key in time, whatever the settings say', async () => {
             envMock.OPENROUTER_API_URL = 'https://proxyai.devino.ca/v1'
             envMock.OPENROUTER_FALLBACK_API_KEY = KEY
             envMock.OPENROUTER_FALLBACK_MODEL = 'deepseek/deepseek-v4.1-flash'
@@ -273,8 +262,9 @@ describe('the pick', () => {
                 await pickCouponBox({ domain: freshDomain(), outline: OUTLINE })
                 expect(sentHeaders()).toEqual({
                     'X-ORF-Fallback-Key': KEY,
-                    'X-ORF-Fallback-Model': 'deepseek/deepseek-v4.1-flash',
-                    'X-ORF-Fallback-After': '6',
+                    'X-ORF-Fallback-Model': 'anthropic/claude-haiku-5.5',
+                    'X-ORF-Fallback-After': '5',
+                    'X-ORF-Deadline': '19',
                 })
             } finally {
                 restore()
@@ -300,6 +290,10 @@ describe('the pick', () => {
             ]
             expect(opts.timeoutMs).toBeGreaterThanOrEqual(
                 MIN_PAID_PATH_DEADLINE_SECONDS * 1000,
+            )
+            // The proxy must give up before we hang up, or its last step is lost.
+            expect(opts.timeoutMs).toBeGreaterThan(
+                PROXY_DEADLINE_SECONDS * 1000,
             )
         })
     })
@@ -998,6 +992,11 @@ describe('the pick', () => {
             answer({ input: 7, button: 'eight' }),
             { input: 7, button: null },
         ],
+        [
+            'no opening quote before why (the free model, 2026-12-24)',
+            '{"input": 7, "button": 8, "toggle": null, "confidence": 100, "why": Coupon input, apply button found"}',
+            { input: 7, button: 8, confidence: 100, why: '' },
+        ],
     ])(
         'keeps the pick when the reply has %s',
         async (_label, reply, expected) => {
@@ -1014,6 +1013,10 @@ describe('the pick', () => {
     it.each([
         ['non-JSON prose', 'I think the promo box is number seven.'],
         ['a JSON array', '[7, 8]'],
+        [
+            'a broken why with a deciding field missing before it',
+            '{"button": 8, "why": Coupon input found", "input": 7}',
+        ],
     ])(
         'malformed output (%s) is no_pick/unparsable, logged to Sentry, never cached',
         async (_label, reply) => {
@@ -1073,6 +1076,34 @@ describe('the pick', () => {
                 fingerprint: ['coupon-box-pick', 'model_call', 'timeout'],
             }),
         )
+    })
+
+    // The eval counts a call that ran out of time apart from every other failure.
+    it('tells its caller about a timeout, and about no other failure', async () => {
+        const { pickCouponBox } = await import('@/lib/couponBoxPick')
+        const { OpenRouterError } = await import('@/lib/openrouter')
+        const timeoutsFor = async (error: Error) => {
+            chatMock.mockImplementation(async () => {
+                throw error
+            })
+            const onTimeout = vi.fn()
+            await pickCouponBox(
+                { domain: freshDomain(), outline: OUTLINE },
+                async () => {},
+                { onTimeout },
+            )
+            return onTimeout.mock.calls.length
+        }
+        expect(
+            await timeoutsFor(new DOMException('aborted', 'AbortError')),
+        ).toBe(1)
+        expect(
+            await timeoutsFor(
+                new OpenRouterError('too slow', 504, { timedOut: true }),
+            ),
+        ).toBe(1)
+        expect(await timeoutsFor(new OpenRouterError('busy', 429))).toBe(0)
+        expect(await timeoutsFor(new TypeError('fetch failed'))).toBe(0)
     })
 
     // T-19233: chat() now throws on a blank or cut-off reply. It gets its own
