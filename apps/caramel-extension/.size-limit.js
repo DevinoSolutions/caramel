@@ -314,7 +314,11 @@ module.exports = [
         // minimum_order_not_met) in STATUSES, VISIBLE_STATUSES and
         // STATUS_META, so the popup badges them "Unverified" like pending
         // (caramel#817). Data, not code. Measured 119.19 kB (+0.45 kB).
-        limit: '119.4 KB',
+        // 2026-12-24, raised 119.4 -> 119.9 kB: the sign-in relay's listener
+        // takes the token message only from this window, this page's own
+        // origin and the shape the site posts (coupon-runner.js
+        // caramelSessionFromRelay). Measured 119.57 kB (+0.30 kB).
+        limit: '119.9 KB',
         brotli: false,
     },
     {
@@ -464,7 +468,11 @@ module.exports = [
         // (shop.app/checkout/...) the popup's store comes from the page, which
         // the worker asks (getActiveTabDomainRecord storeHost). Measured
         // 25.61 kB (+0.27 kB).
-        limit: '25.9 KB',
+        // 2026-12-24, raised 25.9 -> 26.5 kB: the worker drops a message from
+        // another extension, refuses the popup's account calls from a content
+        // script, and checks a coupon id and a caller id before using them.
+        // Measured 26.17 kB (+0.53 kB).
+        limit: '26.5 KB',
         brotli: false,
     },
     {
