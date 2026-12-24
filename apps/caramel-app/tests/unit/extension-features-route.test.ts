@@ -13,7 +13,6 @@ const { envMock, checkRateLimitMock } = vi.hoisted(() => ({
         SHOPPER_CODE_CAPTURE_ENABLED: false,
         COUPON_BOX_DISCOVERY_ENABLED: false,
         COUPON_BOX_LLM_ENABLED: false,
-        COUPON_BOX_PICK_MODEL: undefined,
         COUPON_BOX_SAVE_ENABLED: false,
     } as Record<string, unknown>,
     checkRateLimitMock: vi.fn(async () => null as unknown),
@@ -25,7 +24,6 @@ vi.mock('@/lib/env', async importOriginal => {
         SHOPPER_CODE_CAPTURE_ENABLED: false,
         COUPON_BOX_DISCOVERY_ENABLED: false,
         COUPON_BOX_LLM_ENABLED: false,
-        COUPON_BOX_PICK_MODEL: undefined,
         COUPON_BOX_SAVE_ENABLED: false,
     })
     return { ...actual, env: envMock }
@@ -46,7 +44,6 @@ beforeEach(() => {
     envMock.SHOPPER_CODE_CAPTURE_ENABLED = false
     envMock.COUPON_BOX_DISCOVERY_ENABLED = false
     envMock.COUPON_BOX_LLM_ENABLED = false
-    envMock.COUPON_BOX_PICK_MODEL = undefined
     envMock.COUPON_BOX_SAVE_ENABLED = false
     checkRateLimitMock.mockReset()
     checkRateLimitMock.mockImplementation(async () => null)
@@ -93,13 +90,10 @@ describe('GET /api/extension/features', () => {
         })
     })
 
-    it('couponBoxLlm is true only when enabled AND a model is configured', async () => {
+    it('couponBoxLlm follows COUPON_BOX_LLM_ENABLED alone', async () => {
         const read = async () => (await GET(featuresRequest())).json()
 
         envMock.COUPON_BOX_LLM_ENABLED = true
-        expect((await read()).couponBoxLlm).toBe(false)
-
-        envMock.COUPON_BOX_PICK_MODEL = 'test/box-model'
         expect(await read()).toEqual({
             shopperCodeCapture: false,
             couponBoxDiscovery: false,

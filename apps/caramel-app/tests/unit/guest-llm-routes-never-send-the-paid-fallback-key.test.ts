@@ -59,7 +59,7 @@ function stubFallbackEnvAndFetch(
                     },
                 ],
             }),
-            { status: 200 },
+            { status: 200, headers: { 'x-orf-provider': 'anthropic' } },
         ),
 ): FetchMock {
     vi.resetModules()

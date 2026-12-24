@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The coupon-box pick on the wire: the REAL chat() client with only fetch
-// faked, so this pins what actually leaves the server — the configured model,
+// faked, so this pins what actually leaves the server — the model named in the code,
 // temperature 0, the JSON response format, and no X-ORF-Strict header, so the
 // proxy can hedge to the pinned model's other hosts (coupon-box-pick.test.ts
 // fakes chat() and cannot see the request itself).
@@ -12,7 +12,6 @@ const { envMock } = vi.hoisted(() => ({
         OPENROUTER_MODEL: 'anthropic/claude-haiku-4.5',
         COUPON_BOX_LLM_ENABLED: true,
         COUPON_BOX_PICK_MODEL: 'test/box-model',
-        COUPON_BOX_PICK_SECOND_MODEL: undefined as string | undefined,
     },
 }))
 vi.mock('@/lib/env', () => ({ env: envMock }))
@@ -28,7 +27,6 @@ vi.stubGlobal('fetch', fetchMock)
 import { pickCouponBox } from '@/lib/couponBoxPick'
 
 beforeEach(() => {
-    envMock.COUPON_BOX_PICK_SECOND_MODEL = undefined
     fetchMock.mockReset()
     fetchMock.mockResolvedValue(
         new Response(
@@ -48,7 +46,7 @@ beforeEach(() => {
 })
 
 describe('coupon-box pick request', () => {
-    it('sends the configured model with no X-ORF-Strict, temperature 0, low reasoning effort and a JSON response format', async () => {
+    it('sends the free model with no X-ORF-Strict, temperature 0, low reasoning effort and a JSON response format', async () => {
         const result = await pickCouponBox({
             domain: 'wire-test.example',
             outline: '- form:\n  - [7] textbox "Promo code"',
@@ -63,7 +61,7 @@ describe('coupon-box pick request', () => {
         expect(headers['Authorization']).toBe('Bearer test-openrouter-key')
         const body = JSON.parse(init.body as string)
         expect(body).toMatchObject({
-            model: 'test/box-model',
+            model: 'nvidia/nemotron-3.5-super-vl:free',
             temperature: 0,
             response_format: { type: 'json_object' },
             // At the default effort the model can reason through its whole
@@ -75,30 +73,80 @@ describe('coupon-box pick request', () => {
         )
     })
 
-    // T-19233: a free second model lets the Devino proxy answer a slow free
-    // pin for free instead of paying. The header goes out only when a model is
-    // configured and it is not the pin (the proxy ignores same_model).
-    it.each([
-        [
-            'set',
-            'cohere/command-a-plus-05-2026',
-            'cohere/command-a-plus-05-2026',
-        ],
-        ['unset', undefined, undefined],
-        ['the pin itself', 'test/box-model', undefined],
-    ])(
-        'X-ORF-Free-Second-Model when the second model is %s',
-        async (label, second, expected) => {
-            envMock.COUPON_BOX_PICK_SECOND_MODEL = second
-            // A store of its own per case: the pick caches by (store, outline).
-            await pickCouponBox({
-                domain: `second-model-${label.replace(/\W+/g, '-')}.example`,
-                outline: '- form:\n  - [7] textbox "Promo code"',
+    // A free stand-in named here answered most live picks from 2026-12-15 and
+    // missed the box on many pages.
+    it('names no free second model, and asks the model in the code even when a setting names another', async () => {
+        await pickCouponBox({
+            domain: 'no-second-model.example',
+            outline: '- form:\n  - [7] textbox "Promo code"',
+        })
+        const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+        const headers = init.headers as Record<string, string>
+        expect(headers['X-ORF-Free-Second-Model']).toBeUndefined()
+        expect(headers['X-ORF-Strict']).toBeUndefined()
+        expect(JSON.parse(init.body as string).model).toBe(
+            'nvidia/nemotron-3.5-super-vl:free',
+        )
+    })
+
+    describe('on the Devino proxy, only the two models we name may answer', () => {
+        const answeredBy = (headers: Record<string, string>) =>
+            fetchMock.mockResolvedValue(
+                new Response(
+                    JSON.stringify({
+                        choices: [
+                            {
+                                message: {
+                                    content:
+                                        '{"input": 7, "button": null, "toggle": null, "confidence": 80, "why": "promo field"}',
+                                },
+                            },
+                        ],
+                    }),
+                    { status: 200, headers },
+                ),
+            )
+        const pick = async (domain: string) => {
+            const onRoute = vi.fn()
+            envMock.OPENROUTER_API_URL = 'https://proxyai.devino.ca/v1'
+            try {
+                const result = await pickCouponBox(
+                    { domain, outline: '- [7] textbox "Promo code"' },
+                    undefined,
+                    { onRoute },
+                )
+                return { result, onRoute }
+            } finally {
+                envMock.OPENROUTER_API_URL = 'https://openrouter.ai/api/v1'
+            }
+        }
+
+        it.each([
+            ['kilo', 'nvidia/nemotron-3.5-super-vl:free'],
+            ['anthropic-paid', 'claude-haiku-5-5'],
+            ['openrouter-paid', 'anthropic/claude-haiku-5.5'],
+        ])('uses an answer from %s by %s', async (provider, model) => {
+            answeredBy({ 'x-orf-provider': provider, 'x-orf-model': model })
+            const { result, onRoute } = await pick(`${provider}.example`)
+            expect(result).toMatchObject({ outcome: 'box', input: 7 })
+            expect(onRoute).toHaveBeenCalledWith({ provider, model })
+        })
+
+        it.each([
+            [
+                'the small stand-in',
+                { 'x-orf-model': 'nvidia/nemotron-3.5-lightning:free' },
+            ],
+            ['nobody named', {} as Record<string, string>],
+        ])('drops an answer by %s', async (label, headers) => {
+            answeredBy(headers)
+            const { result } = await pick(
+                `${label.replace(/\W+/g, '-')}.example`,
+            )
+            expect(result).toEqual({
+                outcome: 'no_pick',
+                reason: 'model_error',
             })
-            const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-            const headers = init.headers as Record<string, string>
-            expect(headers['X-ORF-Free-Second-Model']).toBe(expected)
-            expect(headers['X-ORF-Strict']).toBeUndefined()
-        },
-    )
+        })
+    })
 })
