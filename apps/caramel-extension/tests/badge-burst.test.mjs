@@ -83,10 +83,13 @@ beforeEach(() => {
 
 const flush = () => new Promise(r => setTimeout(r, 0))
 let n = 0
-// Every host this suite uses is a subdomain of a listed store, so each one is a
-// supported store with a count of its own to ask for.
-const STORES = [{ domain: 'example.com', couponInput: '//input' }]
-const fresh = () => `store-${++n}-${Date.now()}.example.com`
+// Every host this suite uses is a listed store of its own, so each one has a
+// count of its own to ask for (the request names the list's row, not the host).
+const STORES = Array.from({ length: 300 }, (_, i) => ({
+    domain: `store-${i + 1}.example.com`,
+    couponInput: '//input',
+}))
+const fresh = () => `store-${++n}.example.com`
 
 describe('the toolbar badge does not burst the shared rate limit', () => {
     it('counts nothing for tabs that load out of sight', async () => {

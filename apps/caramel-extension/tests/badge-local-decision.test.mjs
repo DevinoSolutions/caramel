@@ -11,6 +11,7 @@ const HOUR = 60 * 60 * 1000
 const STORES = [
     { domain: 'bigstore.com', couponInput: '//input' },
     { domain: 'www.shop.co.uk', couponInput: '//input' },
+    { domain: 'xn--mnchen-3ya.de', couponInput: '//input' },
     // Rows that name private hosts must not make those hosts countable.
     { domain: 'localhost', couponInput: '//input' },
     { domain: 'jira.corp', couponInput: '//input' },
@@ -188,13 +189,119 @@ describe('a supported store is still counted, as before', () => {
         storage[STORE_CACHE_KEY] = cachedList()
         await bg.updateBadgeForTab(1, 'https://checkout.bigstore.com/pay')
         await bg.updateBadgeForTab(2, 'https://shop.co.uk/basket')
+        // The request names the list's own row for the store, not the tab's host.
         expect(
             countCalls().map(u => new URL(u).searchParams.get('site')),
-        ).toEqual(['checkout.bigstore.com', 'shop.co.uk'])
+        ).toEqual(['bigstore.com', 'shop.co.uk'])
+        expect(fetchCalls.join(' ')).not.toContain('checkout')
         expect(badgeCalls).toEqual([
             { tabId: 1, text: '7' },
             { tabId: 2, text: '7' },
         ])
+    })
+
+    it('sends the store, never a tenant subdomain, and shares one count across them', async () => {
+        storage[STORE_CACHE_KEY] = cachedList()
+        for (const [i, host] of [
+            'brand-a.bigstore.com',
+            'brand-b.bigstore.com',
+            'a.b.c.bigstore.com',
+            'bigstore.com',
+        ].entries())
+            await bg.updateBadgeForTab(10 + i, `https://${host}/`)
+        expect(
+            countCalls().map(u => new URL(u).searchParams.get('site')),
+        ).toEqual(['bigstore.com'])
+        expect(fetchCalls.join(' ')).not.toMatch(/brand-|a\.b\.c/)
+        expect(badgeCalls.map(c => c.text)).toEqual(['7', '7', '7', '7'])
+    })
+})
+
+describe('how a host is written does not change what is asked', () => {
+    it.each([
+        ['upper case', 'https://WWW.BigStore.COM/Cart', 'bigstore.com'],
+        [
+            'a mixed-case subdomain',
+            'https://Checkout.BigStore.com/',
+            'bigstore.com',
+        ],
+        ['a trailing dot', 'https://bigstore.com./cart', 'bigstore.com'],
+        [
+            'a trailing dot after www',
+            'https://www.bigstore.com./',
+            'bigstore.com',
+        ],
+        ['an explicit port', 'https://bigstore.com:8443/', 'bigstore.com'],
+        [
+            'userinfo before the host',
+            'https://user:pw@bigstore.com/',
+            'bigstore.com',
+        ],
+        [
+            'an Unicode host (punycode)',
+            'https://münchen.de/',
+            'xn--mnchen-3ya.de',
+        ],
+        [
+            'the punycode form itself',
+            'https://XN--MNCHEN-3YA.de/',
+            'xn--mnchen-3ya.de',
+        ],
+    ])('%s is asked about as the listed store', async (_what, url, site) => {
+        storage[STORE_CACHE_KEY] = cachedList()
+        await bg.updateBadgeForTab(1, url)
+        expect(
+            countCalls().map(u => new URL(u).searchParams.get('site')),
+        ).toEqual([site])
+        expect(fetchCalls.join(' ')).not.toMatch(/user|pw|8443|Cart/i)
+        expect(badgeCalls).toEqual([{ tabId: 1, text: '7' }])
+    })
+
+    it.each([
+        ['a look-alike with a trailing dot', 'https://notbigstore.com./'],
+        ['a punycode look-alike', 'https://xn--bigstore-9ya.com/'],
+        ['an upper-case unlisted site', 'https://SOME-BLOG.COM/'],
+    ])('%s is not asked about', async (_what, url) => {
+        storage[STORE_CACHE_KEY] = cachedList()
+        await bg.updateBadgeForTab(1, url)
+        expect(fetchCalls).toEqual([])
+        expect(badgeCalls).toEqual([{ tabId: 1, text: '' }])
+    })
+})
+
+describe('a private (incognito) tab is treated by the same rule', () => {
+    // The worker has no separate path for private tabs: whether the extension
+    // runs in them at all is the browser's setting. When it does, a tab on a
+    // listed store is counted like any other (the request names the store, not
+    // the tab) and a tab on any other site sends nothing.
+    const tabOf = (id, url) => ({ id, url, active: true, incognito: true })
+
+    it('counts a private tab on a listed store with the store only', async () => {
+        storage[STORE_CACHE_KEY] = cachedList()
+        const tab = tabOf(1, 'https://checkout.bigstore.com/pay?order=42')
+        bg._caramelOnTabUpdated(1, { url: tab.url }, tab)
+        await flush()
+        await flush()
+        expect(
+            countCalls().map(u => new URL(u).searchParams.get('site')),
+        ).toEqual(['bigstore.com'])
+        expect(fetchCalls.join(' ')).not.toMatch(/order|checkout/)
+        expect(badgeCalls).toEqual([{ tabId: 1, text: '7' }])
+    })
+
+    it('sends nothing for a private tab on any other site', async () => {
+        storage[STORE_CACHE_KEY] = cachedList()
+        for (const [i, url] of [
+            'https://some-blog.com/post',
+            'https://localhost:3000/',
+            'http://bigstore.com/',
+        ].entries()) {
+            const tab = tabOf(20 + i, url)
+            bg._caramelOnTabUpdated(tab.id, { url }, tab)
+        }
+        await flush()
+        await flush()
+        expect(fetchCalls).toEqual([])
     })
 })
 

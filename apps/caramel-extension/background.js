@@ -74,6 +74,38 @@ function senderOrigin(sender) {
         return null
     }
 }
+/* Who may talk to this worker. runtime.onMessage only ever delivers this
+ * extension's own pages and content scripts, so these checks are a second
+ * line, not the first: a message that names ANOTHER extension's id is dropped,
+ * and the handlers that serve the extension's own pages (the popup) refuse a
+ * caller whose address is not one of those pages. A content script carries the
+ * address of the store page it runs on, so it cannot pass as one.
+ *
+ * Both tests refuse only what they can positively see is foreign: a sender
+ * with no `id` (or no `url`) is not refused, because not every browser fills
+ * those in and a refusal there would silence the extension for its shoppers. */
+function fromAnotherExtension(sender) {
+    return sender?.id !== undefined && sender.id !== currentBrowser.runtime.id
+}
+function notFromAnExtensionPage(sender) {
+    return (
+        typeof sender?.url === 'string' &&
+        !sender.url.startsWith(currentBrowser.runtime.getURL(''))
+    )
+}
+// Actions that only the extension's own pages send (popup-core.js and the popup
+// views). Each one reads or changes the signed-in account, or reports the
+// address of the active tab.
+const EXTENSION_PAGE_ACTIONS = new Set([
+    'getFavoriteStores',
+    'setFavoriteStore',
+    'setSavingsSync',
+    'getActiveTabDomainRecord',
+])
+// A coupon id as the report route accepts it (/^\d{1,18}$/ in
+// api/coupons/[id]/report); anything else is never put in a request path.
+const COUPON_ID_RE = /^\d{1,18}$/
+
 async function tabHandoff({ op, key, value, expected }, sender) {
     const tabId = sender?.tab?.id
     const origin = senderOrigin(sender)
@@ -1054,11 +1086,14 @@ export async function updateBadgeForTab(tabId, tabUrl) {
         return
     }
     const stores = await _supportedStoreDomains()
-    if (!stores?.some(store => _hostMatchesDomain(domain, store))) {
+    // The request names the list's own row for this store, never the tab's host:
+    // a tenant subdomain (shop.bigstore.com, brand.myshopify.com) is not sent.
+    const store = stores?.find(row => _hostMatchesDomain(domain, row))
+    if (!store) {
         _setBadge(tabId, 0)
         return
     }
-    const count = await _couponCountFor(domain)
+    const count = await _couponCountFor(store.replace(/^www\./, ''))
     _setBadge(tabId, count)
 }
 
@@ -1222,6 +1257,15 @@ export function initBackground() {
     currentBrowser.runtime.onMessage.addListener(
         (message, sender, sendResponse) => {
             if (!message || typeof message.action !== 'string') return
+            if (fromAnotherExtension(sender)) return
+            if (
+                (EXTENSION_PAGE_ACTIONS.has(message.action) ||
+                    message.action.startsWith('userLoggedInFromPopup_')) &&
+                notFromAnExtensionPage(sender)
+            ) {
+                sendResponse({ error: 'not_allowed' })
+                return
+            }
             if (message.action === 'openPopup') {
                 currentBrowser.windows.create({
                     // popup.html since the WXT P1 port (was index.html) —
@@ -1239,8 +1283,14 @@ export function initBackground() {
                 })
                 sendResponse({ success: true })
             } else if (message.action.startsWith('userLoggedInFromPopup_')) {
-                const callerId = message.action.split('_')[1]
-                currentBrowser.tabs.sendMessage(parseInt(callerId), {
+                const callerId = message.action.slice(
+                    'userLoggedInFromPopup_'.length,
+                )
+                if (!/^\d{1,10}$/.test(callerId)) {
+                    sendResponse({ error: 'invalid_caller' })
+                    return
+                }
+                currentBrowser.tabs.sendMessage(parseInt(callerId, 10), {
                     action: 'userLoggedIn',
                 })
                 sendResponse({ success: true })
@@ -1331,8 +1381,12 @@ export function initBackground() {
                 // errors are logged, never surfaced — a report must not break checkout.
                 // A "worked" outcome also bumps the public usage counter.
                 const { id, outcome, storeReason, code, awaitResult } = message
+                if (!COUPON_ID_RE.test(String(id))) {
+                    sendResponse({ error: 'invalid_coupon_id' })
+                    return
+                }
                 const report = fetchCaramelApi(
-                    caramelUrl(`api/coupons/${id}/report`),
+                    caramelUrl(`api/coupons/${encodeURIComponent(id)}/report`),
                     {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },

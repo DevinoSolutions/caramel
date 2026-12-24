@@ -82,8 +82,8 @@ const CONFIG = JSON.parse(
     ),
 )
 const COUPONS = [
-    { id: 'c1', code: 'SAVE20', discount: '20%', status: 'valid' },
-    { id: 'c2', code: 'TENOFF', discount: '10%', status: 'valid' },
+    { id: '101', code: 'SAVE20', discount: '20%', status: 'valid' },
+    { id: '102', code: 'TENOFF', discount: '10%', status: 'valid' },
 ]
 const RECORD_KEY = '__caramel_test_calls'
 

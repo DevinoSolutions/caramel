@@ -314,7 +314,11 @@ module.exports = [
         // minimum_order_not_met) in STATUSES, VISIBLE_STATUSES and
         // STATUS_META, so the popup badges them "Unverified" like pending
         // (caramel#817). Data, not code. Measured 119.19 kB (+0.45 kB).
-        limit: '119.4 KB',
+        // 2026-12-24, raised 119.4 -> 119.9 kB: the sign-in relay's listener
+        // takes the token message only from this window, this page's own
+        // origin and the shape the site posts (coupon-runner.js
+        // caramelSessionFromRelay). Measured 119.57 kB (+0.30 kB).
+        limit: '119.9 KB',
         brotli: false,
     },
     {
@@ -464,12 +468,16 @@ module.exports = [
         // (shop.app/checkout/...) the popup's store comes from the page, which
         // the worker asks (getActiveTabDomainRecord storeHost). Measured
         // 25.61 kB (+0.27 kB).
-        // 2026-12-24, raised 25.9 -> 28.9 kB: the toolbar badge decides on the
+        // 2026-12-24, raised 25.9 -> 26.5 kB: the worker drops a message from
+        // another extension, refuses the popup's account calls from a content
+        // script, and checks a coupon id and a caller id before using them.
+        // Measured 26.17 kB (+0.53 kB).
+        // 2026-12-24, raised 26.5 -> 29.5 kB: the toolbar badge decides on the
         // device whether a tab is a supported store, so the worker now holds the
         // store list's reader (store-list.js: the cache format and the host rule
-        // it shares with the page) and the list's own refresh. Measured 28.59 kB
-        // (25.64 kB before, +2.95 kB).
-        limit: '28.9 KB',
+        // it shares with the page) and the list's own refresh. Measured 29.15 kB
+        // with both changes (25.64 kB before them: +0.53 kB and +2.97 kB).
+        limit: '29.5 KB',
         brotli: false,
     },
     {

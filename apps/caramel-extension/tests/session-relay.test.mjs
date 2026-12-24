@@ -94,6 +94,7 @@ describe('coupon-runner.js website→extension session relay', () => {
         window.dispatchEvent(
             new MessageEvent('message', {
                 origin: 'https://grabcaramel.com',
+                source: window,
                 data: { token: 'relayed-token', username: 'tester', image: '' },
             }),
         )
@@ -109,10 +110,105 @@ describe('coupon-runner.js website→extension session relay', () => {
         window.dispatchEvent(
             new MessageEvent('message', {
                 origin: 'https://evil.example.com',
+                source: window,
                 data: { token: 'stolen-session', username: 'attacker' },
             }),
         )
         await new Promise(r => setTimeout(r, 0))
         expect(stored).toBeNull()
+    })
+})
+
+// The token message is taken only from this window, from this page's own
+// origin, in the exact shape the site's relay posts. Anything else is dropped.
+describe('coupon-runner.js session relay: what is refused', () => {
+    const deliver = async init => {
+        stored = null
+        window.dispatchEvent(new MessageEvent('message', init))
+        await new Promise(r => setTimeout(r, 0))
+    }
+    const own = {
+        origin: 'https://grabcaramel.com',
+        data: { token: 'relayed-token', username: 'tester', image: null },
+    }
+
+    it('takes the exact message from this window', async () => {
+        await deliver({ ...own, source: window })
+        expect(stored).toMatchObject({ token: 'relayed-token' })
+    })
+
+    it('refuses an allowed origin whose source is another window', async () => {
+        const frame = document.createElement('iframe')
+        document.body.appendChild(frame)
+        await deliver({ ...own, source: frame.contentWindow })
+        expect(stored).toBeNull()
+    })
+
+    it('refuses a message with no source', async () => {
+        await deliver({ ...own, source: null })
+        expect(stored).toBeNull()
+    })
+
+    it('refuses another allowed origin than this page’s own', async () => {
+        await deliver({
+            ...own,
+            origin: 'https://www.grabcaramel.com',
+            source: window,
+        })
+        expect(stored).toBeNull()
+    })
+
+    it.each([
+        ['a number', 12345],
+        ['an object', { a: 1 }],
+        ['an empty string', ''],
+        ['an oversized string', 'x'.repeat(513)],
+        ['missing', undefined],
+    ])('refuses a token that is %s', async (_what, token) => {
+        await deliver({
+            ...own,
+            source: window,
+            data: { token, username: 'tester' },
+        })
+        expect(stored).toBeNull()
+    })
+
+    it.each([
+        ['a string', 'token-only'],
+        ['an array', ['token']],
+        ['null', null],
+    ])('refuses a message that is %s, not an object', async (_what, data) => {
+        await deliver({ ...own, source: window, data })
+        expect(stored).toBeNull()
+    })
+
+    it('keeps the sign-in but leaves out an image that is not https, and a long name', async () => {
+        await deliver({
+            ...own,
+            source: window,
+            data: {
+                token: 'relayed-token',
+                username: 'n'.repeat(201),
+                image: 'javascript:alert(1)',
+            },
+        })
+        expect(stored.token).toBe('relayed-token')
+        expect(stored.user).toEqual({
+            username: 'CaramelUser',
+            image: undefined,
+        })
+    })
+
+    it('keeps an https image', async () => {
+        await deliver({
+            ...own,
+            source: window,
+            data: {
+                token: 'relayed-token',
+                username: 'tester',
+                image: 'https://lh3.googleusercontent.com/a/x',
+            },
+        })
+        expect(stored.user.image).toBe('https://lh3.googleusercontent.com/a/x')
     })
 })

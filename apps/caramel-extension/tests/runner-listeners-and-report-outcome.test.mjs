@@ -87,6 +87,8 @@ const relay = data =>
     window.dispatchEvent(
         new MessageEvent('message', {
             origin: 'https://grabcaramel.com',
+            // The page's own window, as the site's relay posts it.
+            source: window,
             data,
         }),
     )
