@@ -321,3 +321,40 @@ describe('CouponCard — relative time follows the page clock, not the machine c
         expect(screen.getByText('Worked 5h ago')).toBeTruthy()
     })
 })
+
+describe('CouponCard — where a verified code works', () => {
+    const verified: Coupon = { ...baseCoupon, status: 'valid' }
+
+    it('prints the country beside the Verified badge', () => {
+        render(
+            <CouponCard
+                now={Date.now()}
+                coupon={{
+                    ...verified,
+                    verificationMessage: 'Works in the United Kingdom',
+                }}
+                index={0}
+            />,
+        )
+        expect(screen.getByTestId('coupon-works-in').textContent).toBe(
+            'Works in the United Kingdom',
+        )
+    })
+
+    it('prints no line for a code that works everywhere, or that is not verified', () => {
+        render(<CouponCard now={Date.now()} coupon={verified} index={0} />)
+        render(
+            <CouponCard
+                now={Date.now()}
+                coupon={{
+                    ...verified,
+                    id: '2',
+                    status: 'product_restriction',
+                    verificationMessage: 'Not valid on sale items.',
+                }}
+                index={1}
+            />,
+        )
+        expect(screen.queryByTestId('coupon-works-in')).toBeNull()
+    })
+})

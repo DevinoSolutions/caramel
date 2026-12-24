@@ -165,6 +165,14 @@ export default function CouponCard({ coupon, index, now }: CouponCardProps) {
                             New customers only
                         </span>
                     )}
+                    {badge?.tier === 'green' && coupon.verificationMessage && (
+                        <p
+                            data-testid="coupon-works-in"
+                            className="mt-2 text-sm text-gray-600 dark:text-gray-400"
+                        >
+                            {coupon.verificationMessage}
+                        </p>
+                    )}
                     {badge && (
                         <CouponStatusBadge
                             badge={badge}

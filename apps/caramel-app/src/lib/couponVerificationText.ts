@@ -55,9 +55,28 @@ const MIN_LENGTH = 12
 const MAX_LENGTH = 280
 
 /**
+ * "Works in the United Kingdom" for a verified code the verifier could only
+ * prove in the store's own country, because the store sells nothing where our
+ * check runs. It writes "in store country GB" into its message for that
+ * (caramel-coupons, _shopify_cart_fallback); change both together.
+ */
+function worksInCountry(message: string): string | null {
+    const code = /\bin store country ([A-Z]{2})\b/.exec(message)?.[1]
+    if (!code) return null
+    const name = new Intl.DisplayNames(['en'], {
+        type: 'region',
+        fallback: 'none',
+    }).of(code)
+    if (!name) return null
+    const article = /^(United|Netherlands|Philippines)/.test(name) ? 'the ' : ''
+    return `Works in ${article}${name}`
+}
+
+/**
  * The message a shopper may see for a coupon in `status`, or null.
  *
- * Kept only for a restricted status, and only when it is a sentence addressed
+ * A verified code says where it works when that is not everywhere
+ * (worksInCountry). Any other message is kept only for a restricted status, and only when it is a sentence addressed
  * to a person: starts with a capital letter, fits a tooltip, has at least
  * four words (three if it ends with . ! or ?), and carries none of the
  * verifier's vocabulary. Conservative on purpose: dropping a real store
@@ -67,7 +86,9 @@ export function shopperVerificationText(
     status: string,
     message: string | null | undefined,
 ): string | null {
-    if (!message || !isRestrictedStatus(status)) return null
+    if (!message) return null
+    if (status === 'valid') return worksInCountry(message)
+    if (!isRestrictedStatus(status)) return null
     const text = message.replace(/\s+/g, ' ').trim()
     if (text.length < MIN_LENGTH || text.length > MAX_LENGTH) return null
     // An uppercase letter in any script (a digit or symbol has no lowercase).

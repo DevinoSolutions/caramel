@@ -85,3 +85,38 @@ describe("shopperVerificationText: a restricted coupon keeps the store's own wor
         ).toBe('Items do not qualify for this promo.')
     })
 })
+
+describe('a verified code that works in one country', () => {
+    const accepted = (where: string) =>
+        `Discount code accepted (Shopify cart.json; cart 1 item / 19.95 GBP${where})`
+
+    it.each([
+        ['GB', 'Works in the United Kingdom'],
+        ['US', 'Works in the United States'],
+        ['AU', 'Works in Australia'],
+        ['NL', 'Works in the Netherlands'],
+    ])('%s: "%s"', (country, text) => {
+        expect(
+            shopperVerificationText(
+                'valid',
+                accepted(`, in store country ${country}`),
+            ),
+        ).toBe(text)
+    })
+
+    it('says nothing when the check names no country, or one that does not exist', () => {
+        expect(shopperVerificationText('valid', accepted(''))).toBeNull()
+        expect(
+            shopperVerificationText('valid', accepted(', in store country QQ')),
+        ).toBeNull()
+    })
+
+    it('says nothing for a code that is not verified', () => {
+        expect(
+            shopperVerificationText(
+                'unknown',
+                accepted(', in store country GB'),
+            ),
+        ).toBeNull()
+    })
+})
