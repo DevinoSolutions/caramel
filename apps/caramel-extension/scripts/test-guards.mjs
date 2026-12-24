@@ -84,10 +84,10 @@ const STORE_CONFIG = JSON.parse(
     ),
 )
 const COUPONS = [
-    { id: 'c1', code: 'SAVE12', discount: '12%', status: 'valid' },
-    { id: 'c2', code: 'SECOND10', discount: '10%', status: 'valid' },
-    { id: 'c3', code: 'THIRD5', discount: '5%', status: 'valid' },
-    { id: 'c4', code: 'FOURTH1', discount: '1%', status: 'valid' },
+    { id: '101', code: 'SAVE12', discount: '12%', status: 'valid' },
+    { id: '102', code: 'SECOND10', discount: '10%', status: 'valid' },
+    { id: '103', code: 'THIRD5', discount: '5%', status: 'valid' },
+    { id: '104', code: 'FOURTH1', discount: '1%', status: 'valid' },
 ]
 
 const results = []

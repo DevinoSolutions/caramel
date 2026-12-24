@@ -6,6 +6,7 @@ import {
     postJsonThroughDeploy,
 } from '@/lib/postThroughDeploy'
 import { isValidUrl } from '@/lib/urlHelper'
+import { usePageIsReady } from '@/lib/usePageIsReady'
 import * as Sentry from '@sentry/nextjs'
 import { motion } from 'framer-motion'
 import { useState } from 'react'
@@ -19,6 +20,7 @@ export default function SuggestionForm({
     /** Clears the caller's search after a send; the store page has none. */
     resetValue?: () => void
 }) {
+    const pageIsReady = usePageIsReady()
     const [url, setUrl] = useState(initialValue)
     // Optional "tell me when it's supported" contact. Sent ONLY when filled in;
     // a signed-in visitor's session email overrides it server-side, so this is
@@ -90,6 +92,7 @@ export default function SuggestionForm({
 
     return (
         <form
+            method="post"
             onSubmit={submit}
             className="border-caramel/20 from-caramel/5 to-caramel/5 dark:border-caramel/30 dark:from-caramel/10 dark:to-caramel/10 flex w-full flex-col items-center gap-6 rounded-3xl border bg-gradient-to-br via-orange-50/20 p-8 shadow-md sm:p-6 dark:via-orange-900/10"
         >
@@ -117,7 +120,7 @@ export default function SuggestionForm({
             />
             <motion.button
                 type="submit"
-                disabled={loading}
+                disabled={loading || !pageIsReady}
                 whileTap={{ scale: 0.95 }}
                 className="from-caramel focus-visible:ring-caramel dark:focus-visible:ring-offset-darkBg max-w-full truncate rounded-full bg-gradient-to-r to-orange-600 px-8 py-3 font-semibold text-white shadow transition-all hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
             >

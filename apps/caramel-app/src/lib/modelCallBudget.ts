@@ -62,7 +62,11 @@ export interface ModelCallBudgetConfig {
     /** Optional third, process-wide bucket (a per-day cap), metered like
      * `global`: only uncached model calls, one Sentry event per window. Absent
      * = no such bucket (classify-cart). `points: 0` refuses every call. */
-    daily?: BucketSize
+    daily?: BucketSize & {
+        /** One Sentry event when the day's calls reach this number, while
+         * calls still go through. Absent = no early warning. */
+        warnAt?: number
+    }
     /** Builds the refusal. Defaults to a plain ModelCallBudgetExceededError;
      * a route that already exports its own subclass passes it here. */
     createError?: (
@@ -167,7 +171,24 @@ export function createModelCallBudget(
 
         if (dailyLimiter && config.daily) {
             try {
-                await dailyLimiter.consume(dailyKey, 1)
+                const used = await dailyLimiter.consume(dailyKey, 1)
+                if (used.consumedPoints === config.daily.warnAt) {
+                    Sentry.captureMessage(
+                        `${config.label} daily model calls close to the limit`,
+                        {
+                            level: 'warning',
+                            tags: {
+                                route: config.label,
+                                budget: 'daily-warning',
+                            },
+                            extra: {
+                                used: used.consumedPoints,
+                                ceiling: config.daily.points,
+                                windowSeconds: config.daily.duration,
+                            },
+                        },
+                    )
+                }
             } catch (rejection) {
                 const res = rejection as RateLimiterRes
                 const retryAfterSec = retryAfterOf(res)

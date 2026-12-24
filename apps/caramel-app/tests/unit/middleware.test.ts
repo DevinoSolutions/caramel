@@ -206,3 +206,70 @@ describe('middleware — docs host (docs.<apex> -> <apex>/docs, T-7855)', () => 
         }
     })
 })
+
+// The emailed reset link carries a single-use key. No page may be sent under an
+// address that holds it: analytics and forms on the page would pass it on.
+describe('middleware — a password-reset link', () => {
+    const LINK = 'https://grabcaramel.com/reset-password?token=FAKE-key'
+
+    it('moves the key from the address into a cookie only the server reads', () => {
+        const res = middleware(requestFor(LINK, CF_HTTPS))
+        expect(res.status).toBe(303)
+        expect(res.headers.get('location')).toBe(
+            'https://grabcaramel.com/reset-password',
+        )
+        expect(res.cookies.get('caramel_reset_token')).toMatchObject({
+            value: 'FAKE-key',
+            httpOnly: true,
+            secure: true,
+            sameSite: 'lax',
+            path: '/reset-password',
+            maxAge: 3600,
+        })
+        expect(res.headers.get('cache-control')).toBe('no-store')
+        expect(res.headers.get('referrer-policy')).toBe('no-referrer')
+    })
+
+    it('redirects to the host the visitor used, not the container behind the proxy', () => {
+        const res = middleware(
+            new NextRequest('http://0.0.0.0:3000/reset-password?token=FAKE', {
+                headers: { host: 'grabcaramel.com', ...CF_HTTPS },
+            }),
+        )
+        expect(res.headers.get('location')).toBe(
+            'https://grabcaramel.com/reset-password',
+        )
+    })
+
+    it('keeps what else the address says', () => {
+        const res = middleware(requestFor(`${LINK}&error=INVALID_TOKEN`))
+        expect(res.headers.get('location')).toBe(
+            'https://grabcaramel.com/reset-password?error=INVALID_TOKEN',
+        )
+    })
+
+    it('reaches the final host first, so the cookie is set where the page is', () => {
+        const res = middleware(
+            requestFor(
+                'https://www.grabcaramel.com/reset-password/?token=FAKE-key',
+                CF_HTTPS,
+            ),
+        )
+        expectRedirect(res, LINK)
+        expect(res.cookies.get('caramel_reset_token')).toBeUndefined()
+    })
+
+    it('serves the bare page, and leaves a token on any other page alone', () => {
+        for (const url of [
+            'https://grabcaramel.com/reset-password',
+            'https://grabcaramel.com/reset-password?token=',
+            'https://grabcaramel.com/reset-password?error=INVALID_TOKEN',
+            'https://grabcaramel.com/api/auth/verify-email?token=FAKE-key',
+            'https://grabcaramel.com/coupons?token=x',
+        ]) {
+            const res = middleware(requestFor(url, CF_HTTPS))
+            expectServed(res)
+            expect(res.cookies.get('caramel_reset_token')).toBeUndefined()
+        }
+    })
+})

@@ -1,4 +1,6 @@
+import { RESET_TOKEN_COOKIE } from '@/lib/auth/resetLink'
 import type { Metadata } from 'next'
+import { cookies } from 'next/headers'
 import ResetPasswordPageClient from './ResetPasswordPageClient'
 
 const title = 'Choose a new password | Caramel'
@@ -7,21 +9,21 @@ const description = 'Set a new password for your Caramel account.'
 export const metadata: Metadata = {
     title,
     description,
-    /* noindex is not optional here: the URL carries a single-use reset token as
-     * a query parameter, and an indexed copy would publish it. `nofollow` too —
-     * there is nothing on this page worth crawling. */
+    /* Kept out of search: the emailed link opens here, and there is nothing
+     * on this page worth crawling. */
     robots: { index: false, follow: false },
 }
 
-/* The token arrives as a query parameter on the emailed link and is read on the
- * server, like /login and /verify — a client-side read would leave the page
- * unable to distinguish "no token" from "not hydrated yet" and flash the
- * expired-link screen at every visitor before settling. */
+/* The key of the emailed link arrives in a cookie, never in this page's address
+ * (src/lib/auth/resetLink.ts). It is read on the server, like the params of
+ * /login and /verify: a client-side read would flash the expired-link screen at
+ * every visitor before settling. */
 export default async function ResetPassword({
     searchParams,
 }: {
-    searchParams: Promise<{ token?: string; error?: string }>
+    searchParams: Promise<{ error?: string }>
 }) {
-    const { token, error } = await searchParams
+    const { error } = await searchParams
+    const token = (await cookies()).get(RESET_TOKEN_COOKIE)?.value
     return <ResetPasswordPageClient token={token} error={error} />
 }

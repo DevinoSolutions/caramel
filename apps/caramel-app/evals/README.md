@@ -134,19 +134,16 @@ variables → Actions → `OPENROUTER_API_KEY`. Then promote this workflow to
 
 Checked directly against the production Dokploy app (`NextJS (Dokploy)`,
 `grabcaramel.com`/`www.grabcaramel.com`, `main` branch,
-`buildPath: /apps/caramel-app`) on 2026-07-11:
+`buildPath: /apps/caramel-app`) on 2026-07-11,
+neither `OPENROUTER_API_KEY` nor `OPENROUTER_MODEL` was set. Both are set
+since; the classifier runs in production.
 
-**Neither `OPENROUTER_API_KEY` nor `OPENROUTER_MODEL` is set in
-production.** `src/lib/env.ts` makes `OPENROUTER_MODEL` optional (default
-`openai/gpt-5-mini`) but `OPENROUTER_API_KEY` has no default — so
-`chat()` currently throws `"OPENROUTER_API_KEY not set"` on every real
-`/api/classify-cart` call in production today. This is a pre-existing
-operational gap (not introduced by, or in scope for, F-012 — this finding
-adds the detection gate; provisioning prod secrets is infra work) —
-surfaced here, and separately, as a new-finding candidate in the F-012
-Stage-3 report. Whoever adds the CI secret above should add the matching
-Dokploy env var at the same time, and update this note with whatever
-model id ends up pinned.
+**Production does not read `OPENROUTER_MODEL` for the cart category (since
+2026-12-24).** The model is `CART_CATEGORY_MODEL` in
+`src/lib/cartClassifier.ts`, because the privacy page names who receives the
+cart. The proxy refuses paid Claude on test keys, so this suite runs the
+production prompt on the pin in `OPENROUTER_MODEL`; score a new
+`CART_CATEGORY_MODEL` by hand and add its `SCOREBOARD.md` row.
 
 ### Routing through the Devino proxy
 
@@ -187,16 +184,21 @@ the coupon input, its apply button, or the toggle that reveals the box.
   the labels.
 - The suite runs the production `pickCouponBox()` (prompt, scrub, parsing,
   index validation — imported, never copied), one case at a time, and gates
-  on a **pass rate ≥ 0.90**. A case passes when the picked input is a
+  on three things (`boxPickScore.ts`): **at least 0.90 of the answers that came
+  are right**, **no wrong box at all**, and **at most 12 cases without an answer
+  in time**. Only a call that ran out of the pick's own time limit counts as
+  "no answer in time": live, Claude steps in when no answer has started
+  after 5 seconds. Any other error and an
+  unreadable reply count as a miss. A case is right when the picked input is a
   labelled input (and, where the case labels its buttons, the picked button
   is a labelled button), or no input was picked and the picked toggle is a
-  labelled toggle; on a page with no box only "no input, no toggle" passes.
-  A case marked `knownMiss` runs and is reported, but is left out of the pass
-  rate. An outline
+  labelled toggle; on a page with no box only "no input, no toggle" is right.
+  A case marked `knownMiss` runs and is reported, but is left out of the
+  counts. An outline
   over the route's size cap (`MAX_OUTLINE_BYTES`) is refused exactly as in
   production and counts as no pick.
-- Needs `COUPON_BOX_PICK_MODEL` (the model under test; there is no code
-  default) besides `OPENROUTER_API_KEY` / `OPENROUTER_API_URL`. Without it
+- Needs `COUPON_BOX_PICK_MODEL` (the model under test; live, Claude
+  steps in when the free model is slow, which CI's test key may not do) besides `OPENROUTER_API_KEY` / `OPENROUTER_API_URL`. Without it
   the suite fails loudly, so `pnpm eval` with no model set fails this suite.
   Run it alone with
   `pnpm exec vitest run --config vitest.eval.config.ts evals/couponBoxPick.eval.ts`.

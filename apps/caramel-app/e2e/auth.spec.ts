@@ -265,9 +265,37 @@ test.describe('Password reset', () => {
         ).toBeVisible()
     })
 
+    test('an emailed reset link opens the form, and the key is not in the address', async ({
+        page,
+    }) => {
+        await page.goto('/reset-password?token=example-key')
+        await expect(
+            page.getByRole('heading', { name: 'Choose a new password' }),
+        ).toBeVisible()
+        expect(page.url()).toMatch(/\/reset-password$/)
+        expect(
+            await page.evaluate(() => document.cookie),
+            'scripts on the page must not be able to read the key',
+        ).not.toContain('example-key')
+
+        // Text typed before React has taken over the fields is lost to it.
+        await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(1)
+
+        // The key still reaches the server when the new password is saved.
+        const saved = page.waitForRequest(
+            request =>
+                request.method() === 'POST' &&
+                request.url().includes('/api/auth/reset-password'),
+        )
+        await page.getByPlaceholder('Create a password').fill('Test@12345')
+        await page.getByPlaceholder('Re-type your password').fill('Test@12345')
+        await page.getByRole('button', { name: 'Save new password' }).click()
+        expect((await saved).postDataJSON()).toMatchObject({
+            token: 'example-key',
+        })
+    })
+
     test('reset pages are not indexable', async ({ page }) => {
-        /* The reset URL carries a single-use token as a query parameter, so an
-         * indexed copy would publish it. */
         await page.goto('/reset-password?token=example')
         await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
             'content',

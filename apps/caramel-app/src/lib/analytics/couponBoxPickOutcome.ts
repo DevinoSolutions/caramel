@@ -36,7 +36,7 @@ export const COUPON_BOX_PICK_OUTCOMES = [
     'box',
     /** 200: the model answered that the page has no coupon box. */
     'no_box',
-    /** 200 no_pick: COUPON_BOX_LLM_ENABLED is off or no model is configured (body never read). */
+    /** 200 no_pick: COUPON_BOX_LLM_ENABLED is off (body never read). */
     'no_pick:disabled',
     /** 200 no_pick: the model call threw or timed out (already in Sentry). */
     'no_pick:model_error',
@@ -70,8 +70,13 @@ export interface CouponBoxPickOutcomeEvent {
     modelMs: number | null
     /** The request's domain, only once parsed and valid. */
     store: string | null
-    /** The configured model name (COUPON_BOX_PICK_MODEL), when one is set. */
+    /** The model that answered, or the one asked first when none did; null when
+     * no model was asked (off, cached, refused). */
     model: string | null
+    /** On whose account it answered, as the Devino proxy names it: `kilo`,
+     * `openrouter` = free, `anthropic-paid` = Devino's credit,
+     * `openrouter-paid` = Caramel's own key. */
+    provider: string | null
 }
 
 export const COUPON_BOX_PICK_OUTCOME_EVENT = 'coupon_box_pick_outcome'
@@ -101,6 +106,7 @@ export async function recordCouponBoxPickOutcome(
                     : { model_ms: Math.round(event.modelMs) }),
                 ...(event.store ? { store: event.store } : {}),
                 ...(event.model ? { model: event.model } : {}),
+                ...(event.provider ? { provider: event.provider } : {}),
                 $process_person_profile: false,
             },
         })

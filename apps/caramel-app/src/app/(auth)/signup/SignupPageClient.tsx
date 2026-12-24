@@ -12,6 +12,7 @@ import PasswordField from '@/components/auth/PasswordField'
 import SocialSignIn from '@/components/auth/SocialSignIn'
 import { signUp } from '@/lib/auth/client'
 import { firstPasswordFailure } from '@/lib/passwordRules'
+import { usePageIsReady } from '@/lib/usePageIsReady'
 import { useFormik } from 'formik'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
@@ -59,6 +60,7 @@ export default function SignupPageClient({
 }: {
     returnPath?: string
 }) {
+    const pageIsReady = usePageIsReady()
     const [showPasswordChecker, setShowPasswordChecker] = useState(false)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
@@ -139,7 +141,12 @@ export default function SignupPageClient({
             <SocialSignIn verb="Sign up" />
             <AuthDivider />
 
-            <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+            <form
+                method="post"
+                onSubmit={handleSubmit}
+                className="space-y-5"
+                noValidate
+            >
                 <div>
                     <label htmlFor="signup-username" className={labelClasses}>
                         Nickname
@@ -230,7 +237,7 @@ export default function SignupPageClient({
                 )}
 
                 <button
-                    disabled={loading}
+                    disabled={loading || !pageIsReady}
                     type="submit"
                     className={primaryButtonClasses}
                 >

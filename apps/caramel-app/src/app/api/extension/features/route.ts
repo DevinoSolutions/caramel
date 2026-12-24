@@ -29,7 +29,7 @@ import { NextResponse } from 'next/server'
 //
 // couponBoxLlm: may the extension ask POST /api/extension/coupon-box-pick to
 // find a coupon box its rules missed? The same condition that route answers
-// by (COUPON_BOX_LLM_ENABLED and a configured COUPON_BOX_PICK_MODEL), so the
+// by (COUPON_BOX_LLM_ENABLED), so the
 // extension never sends an outline to a route that would refuse it.
 //
 // couponBoxSave: may the extension save a promo box it found and proved on a
