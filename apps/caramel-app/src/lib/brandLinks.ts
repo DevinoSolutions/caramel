@@ -25,5 +25,3 @@ export const SAFARI_APP_STORE_URL =
 // /support, the support dialog, the FAQ and the mobile menu, plus llms-full.txt
 // and the JSON-LD `sameAs`.
 export const DISCORD_INVITE_URL = 'https://discord.gg/2vVVrQ5CEB'
-
-export const INSTAGRAM_URL = 'https://www.instagram.com/grab.caramel/'

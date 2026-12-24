@@ -1,10 +1,6 @@
 'use client'
 
-import {
-    DISCORD_INVITE_URL,
-    GITHUB_REPO_URL,
-    INSTAGRAM_URL,
-} from '@/lib/brandLinks'
+import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from '@/lib/brandLinks'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import { canAdvertiseInstall } from '@/lib/surface/detectSurface'
@@ -13,7 +9,6 @@ import { m } from 'framer-motion'
 import Image from 'next/image'
 import Link from 'next/link'
 import { FaDiscord, FaGithub } from 'react-icons/fa'
-import { RiInstagramFill } from 'react-icons/ri'
 
 /* Read once at module scope so the server render and the first client render
    produce the same string. The only divergence possible is a page that is
@@ -44,11 +39,6 @@ const communityLinks = [
         name: 'Discord',
         url: DISCORD_INVITE_URL,
         icon: <FaDiscord aria-hidden="true" />,
-    },
-    {
-        name: 'Instagram',
-        url: INSTAGRAM_URL,
-        icon: <RiInstagramFill aria-hidden="true" />,
     },
 ]
 

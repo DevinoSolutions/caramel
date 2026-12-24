@@ -4,7 +4,6 @@ import {
     EDGE_ADDONS_URL,
     FIREFOX_ADDONS_URL,
     GITHUB_REPO_URL,
-    INSTAGRAM_URL,
     SAFARI_APP_STORE_URL,
 } from '@/lib/brandLinks'
 import { BASE_URL } from '@/lib/env.client'
@@ -134,7 +133,6 @@ const ENTITY_STRUCTURED_DATA = {
                 EDGE_ADDONS_URL,
                 SAFARI_APP_STORE_URL,
                 DISCORD_INVITE_URL,
-                INSTAGRAM_URL,
             ],
             parentOrganization: {
                 '@type': 'Organization',

@@ -6,7 +6,6 @@ import {
     EDGE_ADDONS_URL,
     FIREFOX_ADDONS_URL,
     GITHUB_REPO_URL,
-    INSTAGRAM_URL,
     SAFARI_APP_STORE_URL,
 } from '@/lib/brandLinks'
 
@@ -228,12 +227,6 @@ export const HOME_PLATFORMS = [
         href: DISCORD_INVITE_URL,
         desc: 'Join our developer community',
         color: 'from-indigo-500 to-purple-600',
-    },
-    {
-        name: 'Instagram',
-        href: INSTAGRAM_URL,
-        desc: 'Follow us for updates & tips',
-        color: 'from-pink-500 to-rose-500',
     },
 ] as const
 
