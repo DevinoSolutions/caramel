@@ -40,7 +40,7 @@ A live checkout on corsair.com for a niche part, the Corsair Type-4 Debossed PAT
 <a href="https://chromewebstore.google.com/detail/caramel-trusted-honey-alt/gaimofgglbackoimfjopicmbmnlccfoe" target="_blank" rel="noopener noreferrer">
   <img height="50" alt="Chrome Web Store badge" src="https://github.com/user-attachments/assets/ac7a688a-9bcd-4073-a769-625e00ac6fa9" />
 </a>
-<a href="https://apps.apple.com/ke/app/caramel/id6741873881" target="_blank" rel="noopener noreferrer">
+<a href="https://apps.apple.com/app/caramel/id6741873881" target="_blank" rel="noopener noreferrer">
   <img height="50" alt="Download on the App Store badge" src="https://github.com/user-attachments/assets/4169c3ea-ebbd-4526-bafc-d4b82f38fbb1" />
 </a>
 <a href="https://addons.mozilla.org/en-US/firefox/addon/grabcaramel/" target="_blank" rel="noopener noreferrer">

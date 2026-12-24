@@ -102,6 +102,12 @@ describe('CARAMEL_APP (local entry until the producer lists Caramel)', () => {
         expect(storeUrl(CARAMEL_APP, 'android')).toBeNull()
         expect(CARAMEL_APP.mcp).toBe(true)
     })
+
+    it('opens the App Store of the visitor, never one fixed country', () => {
+        expect(new URL(SAFARI_APP_STORE_URL).pathname).toBe(
+            '/app/caramel/id6741873881',
+        )
+    })
 })
 
 describe('crossPromotedApps', () => {

@@ -15,8 +15,10 @@ export const FIREFOX_ADDONS_URL =
 export const EDGE_ADDONS_URL =
     'https://microsoftedge.microsoft.com/addons/detail/caramel/leodahchedhnenmiengkfpmmcdendnof'
 
+// No country in the path: Apple then opens the store that fits the visitor. A
+// country code (`/ke/`, `/us/`) opens that country's page for everybody.
 export const SAFARI_APP_STORE_URL =
-    'https://apps.apple.com/ke/app/caramel/id6741873881'
+    'https://apps.apple.com/app/caramel/id6741873881'
 
 // The Caramel community server: a permanent invite (no expiry, unlimited uses,
 // verified live 2026-10-08). Linked from the footer, the open-source section,
