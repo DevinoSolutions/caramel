@@ -29,9 +29,19 @@
 //    server actions, so only crawlers send these; the API, the PostHog prefix
 //    and the Sentry tunnel keep every method (src/lib/pageMethods.ts).
 //
-// Any combination redirects ONCE, straight to the final URL. The target origin
+// 6. /reset-password?token=... -> /reset-password (303): the key moves from the
+//    address into a server-only cookie before any page is sent
+//    (src/lib/auth/resetLink.ts). Applied on the final host only, so the
+//    cookie is set where the page is served.
+//
+// Any combination of 1-3 redirects ONCE, straight to the final URL. The target origin
 // is the visitor's public Host on https (see redirectOrigin), never the
 // container's internal http origin.
+import {
+    RESET_TOKEN_COOKIE,
+    RESET_TOKEN_COOKIE_OPTIONS,
+    resetTokenInLink,
+} from '@/lib/auth/resetLink'
 import { PAGE_METHODS, refusesPageMethod } from '@/lib/pageMethods'
 import { trailingSlashRedirectPath } from '@/lib/trailingSlash'
 import { NextResponse, type NextRequest } from 'next/server'
@@ -115,6 +125,31 @@ function docsRedirectTarget(
     return new URL(DOCS_PATH, `${incoming.protocol}//localhost${port}`)
 }
 
+/** Rule 6: the bare page's address, with the link's key in the cookie. */
+function openResetLink(
+    request: NextRequest,
+    args: { hostHeader: string; token: string },
+): NextResponse {
+    const target = new URL(
+        request.nextUrl.pathname,
+        redirectOrigin(request, {
+            hostHeader: args.hostHeader,
+            isWww: false,
+            forceHttps: false,
+        }),
+    )
+    target.search = new URL(request.url).search
+    target.searchParams.delete('token')
+    const response = NextResponse.redirect(target, 303)
+    response.cookies.set(RESET_TOKEN_COOKIE, args.token, {
+        ...RESET_TOKEN_COOKIE_OPTIONS,
+        secure: target.protocol === 'https:',
+    })
+    response.headers.set('Cache-Control', 'no-store')
+    response.headers.set('Referrer-Policy', 'no-referrer')
+    return response
+}
+
 export function middleware(request: NextRequest) {
     // 5. A write to a page (no page takes one) is a 405, before Next renders
     //    anything (T-7839, CARAMEL-2S). See src/lib/pageMethods.ts.
@@ -134,6 +169,8 @@ export function middleware(request: NextRequest) {
     )
     const strippedPath = trailingSlashRedirectPath(request.nextUrl.pathname)
     if (!isWww && !isPlainHttp && strippedPath === null) {
+        const token = resetTokenInLink(new URL(request.url))
+        if (token) return openResetLink(request, { hostHeader, token })
         return NextResponse.next()
     }
     // Plain URLs, not `request.nextUrl.clone()`: NextURL remembers that the
