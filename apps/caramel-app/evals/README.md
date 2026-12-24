@@ -184,12 +184,16 @@ the coupon input, its apply button, or the toggle that reveals the box.
   the labels.
 - The suite runs the production `pickCouponBox()` (prompt, scrub, parsing,
   index validation — imported, never copied), one case at a time, and gates
-  on a **pass rate ≥ 0.90**. A case passes when the picked input is a
+  on three things (`boxPickScore.ts`): **at least 0.90 of the answers that came
+  are right**, **no wrong box at all**, and **at most 12 cases without an answer
+  in time**. Only a call that ran out of the pick's own time limit counts as
+  "no answer in time": live, Claude steps in there. Any other error and an
+  unreadable reply count as a miss. A case is right when the picked input is a
   labelled input (and, where the case labels its buttons, the picked button
   is a labelled button), or no input was picked and the picked toggle is a
-  labelled toggle; on a page with no box only "no input, no toggle" passes.
-  A case marked `knownMiss` runs and is reported, but is left out of the pass
-  rate. An outline
+  labelled toggle; on a page with no box only "no input, no toggle" is right.
+  A case marked `knownMiss` runs and is reported, but is left out of the
+  counts. An outline
   over the route's size cap (`MAX_OUTLINE_BYTES`) is refused exactly as in
   production and counts as no pick.
 - Needs `COUPON_BOX_PICK_MODEL` (the model under test; live, Claude

@@ -61,7 +61,7 @@ const ANSWERING_MODELS = ['nemotron-3.5-super-vl', 'claude-haiku-5'] as const
 /** Seconds the free model gets to start its answer. */
 const PAID_AFTER_SECONDS = '5'
 /** Seconds the proxy may take in all. With it, a SLOW Claude also moves on to
- * our own key, not only a failed one. Under TIMEOUT_MS, pinned by a test. */
+ * our own key, not only a failed one. Under COUPON_BOX_TIMEOUT_MS, pinned by a test. */
 export const PROXY_DEADLINE_SECONDS = 19
 
 // A reasoning model's hidden reasoning counts against max_tokens (the F-017
@@ -70,7 +70,7 @@ export const PROXY_DEADLINE_SECONDS = 19
 // pages: 653 tokens).
 const MAX_TOKENS = 3000
 // The extension hangs up after 23s (background.js).
-const TIMEOUT_MS = 20_000
+export const COUPON_BOX_TIMEOUT_MS = 20_000
 const WHY_MAX_CHARS = 200
 const RAW_REPLY_LOG_MAX = 300
 
@@ -783,9 +783,9 @@ export async function pickCouponBox(
                 temperature: 0,
                 maxTokens: MAX_TOKENS,
                 responseFormat: 'json_object',
-                timeoutMs: TIMEOUT_MS,
+                timeoutMs: COUPON_BOX_TIMEOUT_MS,
                 // Measured 2026-10-13 on a real cart: at the model's default
-                // effort the route hit TIMEOUT_MS, and the same prompt sent
+                // effort the route hit COUPON_BOX_TIMEOUT_MS, and the same prompt sent
                 // directly with no timeout reasoned through the whole
                 // MAX_TOKENS and returned nothing after 32s; at low it
                 // answered in ~60 tokens. A model swap must accept this
@@ -799,7 +799,7 @@ export async function pickCouponBox(
         )
     } catch (error) {
         console.error('[coupon-box-pick] model call failed', error)
-        // openrouter.ts aborts the fetch at TIMEOUT_MS: a slow upstream, not
+        // openrouter.ts aborts the fetch at COUPON_BOX_TIMEOUT_MS: a slow upstream, not
         // a defect here, so a warning. The fingerprint groups by cause, not
         // by the minified stack frames, which change every build and reopened
         // the same timeout as a "new" issue each release (CARAMEL-27/2G/2Q/34,
@@ -823,7 +823,7 @@ export async function pickCouponBox(
             extra: {
                 domain: request.domain,
                 model: model ?? COUPON_BOX_MODEL,
-                timeoutMs: TIMEOUT_MS,
+                timeoutMs: COUPON_BOX_TIMEOUT_MS,
                 ...(error instanceof OpenRouterError && error.finishReason
                     ? { finishReason: error.finishReason }
                     : {}),

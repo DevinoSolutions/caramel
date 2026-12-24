@@ -2,7 +2,9 @@
 // Calls the PRODUCTION pickCouponBox() — real prompt, scrub, parsing and
 // index validation, imported and never copied — on the labelled real cart
 // pages in fixtures/coupon-box-cases.ts, scores each answer deterministically,
-// and gates on the pass rate.
+// and gates on three things (boxPickScore.ts): how many of the
+// answers that came are right, no wrong box at all, and how many cases got no
+// answer in time.
 //
 // NOT collected by the unit suite (vitest.config.ts excludes `**/*.eval.*`);
 // only vitest.eval.config.ts picks it up. Needs OPENROUTER_API_KEY (and
@@ -21,19 +23,25 @@
 //   * the page has no box: neither an input nor a toggle was picked.
 // Anything else — a wrong field, a wrong apply button, a missed box, a pick on
 // a box-less page, a refused answer, a model error or an unusable reply —
-// fails the case. A case marked knownMiss still runs and is reported, but is
+// fails the case. A call that ran out of time is counted on its own instead. A case marked knownMiss still runs and is reported, but is
 // left out of the pass rate; one that passes fails the suite until its mark
 // is removed.
 import {
+    COUPON_BOX_TIMEOUT_MS,
     CouponBoxOutlineTooLargeError,
     pickCouponBox,
     type CouponBoxPickResult,
 } from '@/lib/couponBoxPick'
 import { env } from '@/lib/env'
 import { beforeAll, expect, it } from 'vitest'
+import {
+    boxPickProblems,
+    boxPickSummary,
+    scoreBoxCase,
+    type BoxCaseScore,
+} from './boxPickScore'
 import { couponBoxCases, type CouponBoxCase } from './fixtures/coupon-box-cases'
 
-const PASS_RATE_THRESHOLD = 0.9
 // Cases run one at a time, as production calls arrive, so the latency figures
 // are not inflated by the suite's own load (~2 minutes measured at 63 calls).
 const SUITE_TIMEOUT_MS = 12 * 60 * 1000
@@ -46,7 +54,7 @@ interface Pick {
 
 interface CaseOutcome {
     store: string
-    pass: boolean
+    score: BoxCaseScore
     /** The pick's outcome, or 'too_large' when the outline was refused. */
     outcome: CouponBoxPickResult['outcome'] | 'too_large'
     detail: string
@@ -83,19 +91,29 @@ async function runCase(c: CouponBoxCase): Promise<CaseOutcome> {
             { model: env.COUPON_BOX_PICK_MODEL },
         )
         const picked = pickOf(result)
+        const ms = Date.now() - started
+        const reason = result.outcome === 'no_pick' ? result.reason : ''
         return {
             store: c.store,
-            pass: judge(c, picked),
+            score: scoreBoxCase({
+                matches: judge(c, picked),
+                pickedSomething:
+                    picked.input !== null || picked.toggle !== null,
+                outcome: result.outcome,
+                reason,
+                ms,
+                timeLimitMs: COUPON_BOX_TIMEOUT_MS,
+            }),
             outcome: result.outcome,
-            detail: result.outcome === 'no_pick' ? result.reason : '',
+            detail: reason,
             picked,
-            ms: Date.now() - started,
+            ms,
         }
     } catch (error) {
         if (!(error instanceof CouponBoxOutlineTooLargeError)) throw error
         return {
             store: c.store,
-            pass: judge(c, NOTHING),
+            score: judge(c, NOTHING) ? 'right' : 'missed',
             outcome: 'too_large',
             detail: error.message,
             picked: NOTHING,
@@ -123,7 +141,8 @@ const fmtPick = (p: Pick) =>
 const fmtList = (xs: number[]) => (xs.length ? xs.join('|') : '-')
 
 let outcomes: CaseOutcome[] = []
-let passRate = 0
+const scoredOutcomes = () =>
+    outcomes.filter((_, i) => !couponBoxCases[i]!.knownMiss)
 
 beforeAll(async () => {
     if (!env.COUPON_BOX_PICK_MODEL) {
@@ -146,48 +165,39 @@ beforeAll(async () => {
             `fixture labels not in their outline: ${stale.join(', ')}`,
         )
     outcomes = await runAll(couponBoxCases)
-    const scored = outcomes.filter((_, i) => !couponBoxCases[i]!.knownMiss)
-    const passed = scored.filter(o => o.pass).length
-    passRate = passed / scored.length
+    const scored = scoredOutcomes()
+    const summary = boxPickSummary(scored)
     const answered = outcomes
         .filter(o => o.outcome !== 'too_large')
         .map(o => o.ms)
     console.log(
-        `[coupon-box-pick-eval] model=${env.COUPON_BOX_PICK_MODEL} cases=${scored.length} pass=${passed}/${scored.length} (${(passRate * 100).toFixed(1)}%) p50=${percentile(answered, 0.5)}ms p95=${percentile(answered, 0.95)}ms known-misses=${outcomes.length - scored.length}`,
+        `[coupon-box-pick-eval] model=${env.COUPON_BOX_PICK_MODEL} cases=${scored.length} right=${summary.right}/${summary.answered} answers (${(summary.rightShare * 100).toFixed(1)}%) wrong-box=${summary.wrongPicks.length} no-answer-in-time=${summary.noAnswerInTime.length} p50=${percentile(answered, 0.5)}ms p95=${percentile(answered, 0.95)}ms known-misses=${outcomes.length - scored.length}`,
     )
     // Paired by position, not by store: a store can have more than one case
     // (two snapshots of its page), so its name does not pick out one label.
     outcomes.forEach((o, i) => {
         const c = couponBoxCases[i]!
         const verdict = c.knownMiss
-            ? o.pass
+            ? o.score === 'right'
                 ? 'KNOWN-MISS-NOW-PASSES'
                 : 'known-miss'
-            : o.pass
-              ? 'pass'
-              : 'FAIL'
+            : o.score
         console.log(
             `[coupon-box-pick-eval] ${verdict} ${o.store} ${o.ms}ms: ${o.outcome}${o.detail ? ` (${o.detail})` : ''} picked ${fmtPick(o.picked)}; expected input=${fmtList(c.inputs)} button=${c.buttons ? fmtList(c.buttons) : 'any'} toggle=${fmtList(c.toggles)}`,
         )
     })
 }, SUITE_TIMEOUT_MS)
 
-it(`pass rate meets the >=${PASS_RATE_THRESHOLD} threshold gate`, () => {
-    const scored = outcomes.filter((_, i) => !couponBoxCases[i]!.knownMiss)
-    const failing = scored.filter(o => !o.pass).map(o => o.store)
-    expect(
-        passRate,
-        failing.length
-            ? `pass_rate=${(passRate * 100).toFixed(1)}% (${scored.length} cases) — failing: ${failing.join(', ')}`
-            : undefined,
-    ).toBeGreaterThanOrEqual(PASS_RATE_THRESHOLD)
+it('the answers that came are right, none is a wrong box, and few are too late', () => {
+    expect(outcomes).toHaveLength(couponBoxCases.length)
+    expect(boxPickProblems(scoredOutcomes())).toEqual([])
 })
 
 // A knownMiss that now passes has stopped being one: left marked, it stays out
-// of the pass rate, and a later regression on it would go unscored.
+// of the counts, and a later regression on it would go unscored.
 it('no case marked knownMiss passes', () => {
     const nowPassing = outcomes
-        .filter((o, i) => couponBoxCases[i]!.knownMiss && o.pass)
+        .filter((o, i) => couponBoxCases[i]!.knownMiss && o.score === 'right')
         .map(o => o.store)
     expect(
         nowPassing,
