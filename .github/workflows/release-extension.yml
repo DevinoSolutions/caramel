@@ -35,11 +35,46 @@ name: Release – Extension
 # `npx`), installed without install scripts and without the secrets in scope.
 # Still manual afterwards: Mozilla's human review of the submitted version.
 #
-# TODO (owner decision): the secrets are repository-level and this job also runs
-# on tags, so any ref that can run this workflow can read them. The house
-# standard is a GitHub Environment `amo-release` restricted to `main`, holding
-# the secrets instead; that needs the secrets moved first and a decision on how
-# tag releases satisfy a main-only rule.
+# Protected environments. Every job that holds a store credential names a GitHub
+# Environment, one per store: `chrome-release` (chrome_guard and publish_chrome),
+# `amo-release` (publish_firefox), `edge-release` (publish_edge) and
+# `apple-release` (publish_safari). `amo-release` is the same name the Shorty
+# extension's release uses. Naming an environment that does not exist yet creates
+# it empty and unprotected, and repository secrets still resolve in the job, so
+# naming them here changes nothing until the owner sets them up. A real release
+# then asks for approval at chrome_guard and at each publish job.
+#
+# What the owner must do, IN THIS ORDER (Settings > Environments, Settings >
+# Rules > Rulesets):
+#   1. Create the four environments.
+#   2. COPY each store's secrets into its environment (do not move them yet).
+#   3. Add required reviewers, and a deployment rule for `main` and `v*` tags.
+#   4. Add a tag ruleset limiting who can create `v*` tags. Without it the
+#      protection is soft, see "What this does not stop" below.
+#   5. Only then delete the repository-level secrets, and only after the five
+#      other workflows that read them name an environment or keep their own
+#      copy: check-edge-credentials, chrome-store-status, submit-extension-chrome,
+#      watch-store-versions, release-apple-app.
+#
+# `source_guard` runs first and holds no secret: a real run from a branch fails
+# unless it is the default branch, and a run from a tag fails unless the tagged
+# commit is on the default branch. A dry run (workflow_dispatch with dry_run) may
+# use any branch: it skips chrome_guard and so touches no environment, and every
+# upload job is skipped, so nothing is published.
+#
+# What this does not stop. `source_guard` is a step in THIS file, and a workflow
+# runs the version of the file at the commit it was started from: a `v*` tag
+# pushed on a branch whose copy of this file has no guard runs without it. The
+# environment's `v*` rule matches tag NAMES only, so it does not stop that
+# either. The guard catches mistakes (a tag on an unmerged commit, a dispatch from
+# the wrong branch); the barrier is the tag ruleset in step 4, plus the required
+# reviewers.
+#
+# One release at a time: the workflow-level `concurrency` group serialises runs
+# on purpose, so two tags cannot upload to the same store item at once. A run
+# waiting for approval still holds the group, so a second tag (a hotfix) queues
+# behind it, and a third replaces the queued second one. Approve or reject a
+# pending release promptly.
 #
 # Microsoft Edge follows the SAME dormant-until-secrets pattern (`publish_edge`),
 # reusing the Chrome store zip untouched — Edge is Chromium. It stays skipped
@@ -97,8 +132,60 @@ env:
   MAC_CATEGORY: ${{ vars.MAC_CATEGORY }}
 
 jobs:
+  source_guard:
+    name: '🔒 Release source guard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # No checkout and no secret: it asks the API where the commit sits, so a
+      # run from the wrong place fails before any job that holds a credential.
+      - name: Refuse a release from outside the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEFAULT_BRANCH}" ]; then
+            echo "::error::Could not read the repository's default branch; refusing to continue."
+            exit 1
+          fi
+          if [ "${REF_TYPE}" = "branch" ]; then
+            if [ "${REF}" = "refs/heads/${DEFAULT_BRANCH}" ]; then
+              echo "Release from the default branch (${DEFAULT_BRANCH})."
+              exit 0
+            fi
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${DRY_RUN:-false}" = "true" ]; then
+              echo "Dry run from ${REF}: nothing is uploaded or released."
+              exit 0
+            fi
+            echo "::error::A release runs only from ${DEFAULT_BRANCH} or from a tag on it, not from ${REF}. Use dry_run=true to try a branch."
+            exit 1
+          fi
+          # A tag: its commit must already be part of the default branch.
+          status=$(gh api "repos/${REPO}/compare/${DEFAULT_BRANCH}...${SHA}" --jq '.status')
+          case "${status}" in
+            identical | behind)
+              echo "Tag ${REF} points at a commit on ${DEFAULT_BRANCH} (${status})."
+              ;;
+            *)
+              echo "::error::Tag ${REF} points at ${SHA}, which is not on ${DEFAULT_BRANCH} (compare status: ${status}). Tag a commit that has been merged."
+              exit 1
+              ;;
+          esac
+
   guard:
-    name: '🛡️ Version + freeze guard'
+    name: '🛡️ Version guard'
+    needs: source_guard
+    # No credentials and no environment: a dry run from any branch passes
+    # through here. The Chrome checks live in chrome_guard.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -161,6 +248,17 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Releasing extension version **$version**" >> "$GITHUB_STEP_SUMMARY"
 
+  chrome_guard:
+    name: '🛡️ Chrome credentials + freeze guard'
+    needs: [source_guard, guard]
+    # Holds the Chrome Web Store credentials, so it runs in the same environment
+    # as publish_chrome. A dry run uploads nothing and has no use for them, so it
+    # skips this job (and the environment, its reviewers and its branch rule).
+    if: ${{ !inputs.dry_run }}
+    environment: chrome-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
       # Proves all four Chrome Web Store secrets are live BEFORE we spend ~30
       # minutes on the macOS build. A wrong or expired refresh token otherwise
       # only surfaces at the very last step of the run.
@@ -241,7 +339,7 @@ jobs:
       - name: Chrome Web Store publish freeze-guard
         env:
           CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
-          MANIFEST_VERSION: ${{ steps.version.outputs.version }}
+          MANIFEST_VERSION: ${{ needs.guard.outputs.version }}
         run: |
           set -euo pipefail
           curl -sS --fail-with-body -o /tmp/cws-updatecheck.xml \
@@ -318,7 +416,13 @@ jobs:
 
   package:
     name: '📦 Package Extension'
-    needs: guard
+    # chrome_guard is skipped on a dry run (it needs credentials a dry run does
+    # not use); on every real run it must have passed before the build starts.
+    needs: [guard, chrome_guard]
+    if: >-
+      ${{ !cancelled() && needs.guard.result == 'success' &&
+      (needs.chrome_guard.result == 'success' ||
+      (inputs.dry_run && needs.chrome_guard.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # DevinoSolutions/artifact/upload@v1 authenticates to the self-hosted store with a
@@ -335,7 +439,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -454,6 +558,7 @@ jobs:
     name: '🚀 Publish to Chrome Web Store'
     needs: [guard, package]
     if: ${{ !inputs.dry_run }}
+    environment: chrome-release
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # DevinoSolutions/artifact/download@v1 authenticates to the self-hosted store with a
@@ -553,7 +658,7 @@ jobs:
         # Held at v5: v7 moves to the Chrome Web Store API v2, which needs a
         # `publisher-id` we hold no secret for (see the guard comment above).
         # dependabot.yml ignores its majors until CHROME_PUBLISHER_ID exists.
-        uses: mnao305/chrome-extension-upload@v5.0.0
+        uses: mnao305/chrome-extension-upload@4008e29e13c144d0f6725462cbd49b7c291b4928 # v5.0.0
         with:
           file-path: caramel-extension-${{ needs.guard.outputs.version }}-chrome.zip
           extension-id: ${{ secrets.CHROME_EXTENSION_ID }}
@@ -577,6 +682,7 @@ jobs:
     name: '🚀 Publish to Firefox Add-ons (AMO)'
     needs: [guard, package]
     if: ${{ !inputs.dry_run && !inputs.only_chrome }}
+    environment: amo-release
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # DevinoSolutions/artifact/download@v1 authenticates to the self-hosted store with a
@@ -744,7 +850,7 @@ jobs:
       # the same pin the package job installs with.
       - name: Setup pnpm
         if: steps.credentials.outputs.configured == 'true'
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
       # No dependency cache: nothing restored from a cache key may reach a job
       # that goes on to hold the AMO secrets.
@@ -877,6 +983,7 @@ jobs:
     name: '🚀 Publish to Microsoft Edge Add-ons'
     needs: [guard, package]
     if: ${{ !inputs.dry_run && !inputs.only_chrome }}
+    environment: edge-release
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # DevinoSolutions/artifact/download@v1 authenticates to the self-hosted store with a
@@ -998,6 +1105,7 @@ jobs:
     name: '🚀 Publish to Apple App Store (Safari & iOS)'
     needs: [guard, package]
     if: ${{ !inputs.dry_run && !inputs.only_chrome }}
+    environment: apple-release
     runs-on: macos-latest
     # DevinoSolutions/artifact/download@v1 authenticates to the self-hosted store with a
     # GitHub OIDC token, so this job needs `id-token: write`. A job-level block
@@ -1024,7 +1132,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Select Xcode 16
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
       # The unpacked Safari build (Chrome build, Safari-length manifest name),
