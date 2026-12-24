@@ -297,13 +297,13 @@ export async function classifyCart(
         raw = await chat(messages, {
             model,
             responseFormat: 'json_object',
-            // F-017: 600, not the original 120. Hidden reasoning counts against
-            // max_tokens, and at 120 a reasoning model spent it all before the
-            // JSON ("empty response" on ~95% of live calls, 2026-07-11). Claude
-            // Haiku 5.5 used at most 37 tokens at `low` on the eval carts.
-            // Change this only through an eval-gated run (evals/README.md
-            // §Codify).
-            maxTokens: 600,
+            // Hidden thinking counts against max_tokens: at 120 a reasoning
+            // model spent it all before the JSON ("empty response" on ~95% of
+            // live calls, F-017, 2026-07-11). Haiku 5.5 used at most 37 tokens
+            // at `low` on the eval carts but up to 433 at higher effort, so
+            // 1,500 leaves room; unused tokens cost nothing. Change this only
+            // through an eval-gated run (evals/README.md §Codify).
+            maxTokens: 1500,
             // Ignored for Claude Haiku 5.5, which takes no temperature (the
             // proxy leaves it out); kept for the free pin the CI eval runs on.
             temperature: 0,
