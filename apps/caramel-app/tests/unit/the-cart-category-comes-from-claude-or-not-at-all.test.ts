@@ -7,7 +7,8 @@ const { envMock, fetchMock } = vi.hoisted(() => ({
     envMock: {
         OPENROUTER_API_KEY: 'test-key',
         OPENROUTER_API_URL: 'https://proxyai.devino.ca/v1',
-        OPENROUTER_MODEL: 'anthropic/claude-haiku-5-5',
+        // What production had on 2026-12-24: the setting must not matter.
+        OPENROUTER_MODEL: 'fast-best',
     },
     fetchMock: vi.fn(),
 }))
@@ -49,7 +50,7 @@ function reply(provider?: string) {
 }
 beforeEach(() => fetchMock.mockReset())
 
-it('asks for Claude Haiku by its full name and sends no paid-fallback key', async () => {
+it('asks for Claude Haiku by its full name, whatever OPENROUTER_MODEL says, with no paid-fallback key', async () => {
     reply('anthropic')
     await expect(classifyCart(cart())).resolves.toMatchObject({
         primary: 'sports_outdoors',

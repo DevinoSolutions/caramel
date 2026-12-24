@@ -1,4 +1,3 @@
-import { env } from '@/lib/env'
 import { firstJsonObject } from '@/lib/llmJson'
 import { chat, OpenRouterError } from '@/lib/openrouter'
 import { createTtlLruCache } from '@/lib/ttlLruCache'
@@ -51,9 +50,12 @@ const CATEGORY_MEANING: Record<Category, string> = {
     other: 'nothing above fits, or the page is not a shop (documentation, news, social media, sign-in pages, gibberish)',
 }
 
-// An `anthropic/...` name reaches only Claude through the Devino proxy, and the
-// proxy names who answered in a reply header. The privacy page says Claude does
-// this, so an answer from anybody else is dropped: no category, no stand-in.
+// The model is named here, not in an env var: the privacy page says Claude works
+// this out, and a production setting had quietly sent it to other companies'
+// models. An `anthropic/...` name reaches only Claude through the Devino proxy,
+// which also names who answered in a reply header. An answer from anybody else
+// is dropped: no category, no stand-in.
+export const CART_CATEGORY_MODEL = 'anthropic/claude-haiku-5-5'
 const ANTHROPIC_PIN = 'anthropic/'
 
 // Abort deadline for the model call (eval-gated together with maxTokens).
@@ -274,10 +276,14 @@ function parseResponse(
  * model call, and may throw to refuse it (the route passes
  * classifyCartModelBudget's admitClassifyModelCall). The eval harness omits
  * it — evals must measure the model, not the budget.
+ *
+ * `model` is for the eval harness only: the proxy refuses paid Claude on test
+ * keys, so CI runs the same prompt on the free pin in OPENROUTER_MODEL.
  */
 export async function classifyCart(
     signals: CartSignals,
     admitModelCall?: () => Promise<void>,
+    model: string = CART_CATEGORY_MODEL,
 ): Promise<Classification> {
     const key = cacheKey(signals)
     const hit = cache.get(key)
@@ -289,6 +295,7 @@ export async function classifyCart(
     let raw: string
     try {
         raw = await chat(messages, {
+            model,
             responseFormat: 'json_object',
             // F-017: 600, not the original 120. Hidden reasoning counts against
             // max_tokens, and at 120 a reasoning model spent it all before the
@@ -304,7 +311,7 @@ export async function classifyCart(
             // `medium` on the eval carts with a shorter tail.
             reasoningEffort: 'low',
             timeoutMs: CLASSIFY_TIMEOUT_MS,
-            onlyProvider: env.OPENROUTER_MODEL.startsWith(ANTHROPIC_PIN)
+            onlyProvider: model.startsWith(ANTHROPIC_PIN)
                 ? 'anthropic'
                 : undefined,
             // No paid-fallback headers: the 7 s abort is under MIN_PAID_PATH_DEADLINE_SECONDS (20 s) and the route is guest-reachable.

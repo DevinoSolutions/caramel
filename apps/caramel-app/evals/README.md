@@ -134,19 +134,16 @@ variables → Actions → `OPENROUTER_API_KEY`. Then promote this workflow to
 
 Checked directly against the production Dokploy app (`NextJS (Dokploy)`,
 `grabcaramel.com`/`www.grabcaramel.com`, `main` branch,
-`buildPath: /apps/caramel-app`) on 2026-07-11:
+`buildPath: /apps/caramel-app`) on 2026-07-11,
+neither `OPENROUTER_API_KEY` nor `OPENROUTER_MODEL` was set. Both are set
+since; the classifier runs in production.
 
-**Neither `OPENROUTER_API_KEY` nor `OPENROUTER_MODEL` is set in
-production.** `src/lib/env.ts` makes `OPENROUTER_MODEL` optional (default
-`openai/gpt-5-mini`) but `OPENROUTER_API_KEY` has no default — so
-`chat()` currently throws `"OPENROUTER_API_KEY not set"` on every real
-`/api/classify-cart` call in production today. This is a pre-existing
-operational gap (not introduced by, or in scope for, F-012 — this finding
-adds the detection gate; provisioning prod secrets is infra work) —
-surfaced here, and separately, as a new-finding candidate in the F-012
-Stage-3 report. Whoever adds the CI secret above should add the matching
-Dokploy env var at the same time, and update this note with whatever
-model id ends up pinned.
+**Production does not read `OPENROUTER_MODEL` for the cart category (since
+2026-12-24).** The model is `CART_CATEGORY_MODEL` in
+`src/lib/cartClassifier.ts`, because the privacy page names who receives the
+cart. The proxy refuses paid Claude on test keys, so this suite runs the
+production prompt on the pin in `OPENROUTER_MODEL`; score a new
+`CART_CATEGORY_MODEL` by hand and add its `SCOREBOARD.md` row.
 
 ### Routing through the Devino proxy
 

@@ -54,7 +54,9 @@ let suite: EvalSuiteResult
 // names every failing case (no per-case `it` noise failing the run over a
 // single borderline case when the aggregate gate would still pass).
 beforeAll(async () => {
-    suite = await runEvalSuite(activeCases, classifyCart)
+    suite = await runEvalSuite(activeCases, signals =>
+        classifyCart(signals, undefined, env.OPENROUTER_MODEL),
+    )
     console.log(
         `[cart-classifier-eval] ${formatScoreboardRow(suite, env.OPENROUTER_MODEL)}${
             SCRAMBLE ? ' [SCRAMBLE_EVAL smoke]' : ''
