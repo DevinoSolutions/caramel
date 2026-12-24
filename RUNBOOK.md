@@ -681,9 +681,9 @@ Past any of them the route answers `429` and the extension carries on as if the
 rules found nothing. A global or daily trip sends ONE Sentry warning per window
 (`coupon-box-pick global|daily model-call budget exhausted`).
 
-**Switch on.** Set `COUPON_BOX_PICK_MODEL` (an eval-gated model id) and
-`COUPON_BOX_LLM_ENABLED=true`, optionally `COUPON_BOX_PICK_DAILY_CAP=<n>`, then
-redeploy. The extension reads the same condition from `GET /api/extension/features`.
+**Switch on.** Set `COUPON_BOX_LLM_ENABLED=true`, optionally
+`COUPON_BOX_PICK_DAILY_CAP=<n>`, then redeploy. The model is in the code
+(`COUPON_BOX_MODEL`), not a setting. The extension reads the same condition from `GET /api/extension/features`.
 
 **Kill switch.**
 

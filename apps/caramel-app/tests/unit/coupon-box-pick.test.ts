@@ -114,7 +114,6 @@ async function readFeatures() {
 
 beforeEach(() => {
     envMock.COUPON_BOX_LLM_ENABLED = true
-    envMock.COUPON_BOX_PICK_MODEL = 'test/box-model'
     chatMock.mockReset()
     chatMock.mockImplementation(async () => answer({ input: 7, button: 8 }))
     captureExceptionMock.mockClear()
@@ -134,21 +133,8 @@ describe('feature switch', () => {
         expect(chatMock).not.toHaveBeenCalled()
     })
 
-    it('flag on but no model configured: still disabled, no model call', async () => {
-        envMock.COUPON_BOX_PICK_MODEL = undefined
-        const res = await post({ domain: freshDomain(), outline: OUTLINE })
-        expect(await res.json()).toEqual({
-            outcome: 'no_pick',
-            reason: 'disabled',
-        })
-        expect(chatMock).not.toHaveBeenCalled()
-    })
-
     it('features route reports couponBoxLlm with the same condition', async () => {
         expect((await readFeatures()).couponBoxLlm).toBe(true)
-        envMock.COUPON_BOX_PICK_MODEL = undefined
-        expect((await readFeatures()).couponBoxLlm).toBe(false)
-        envMock.COUPON_BOX_PICK_MODEL = 'test/box-model'
         envMock.COUPON_BOX_LLM_ENABLED = false
         expect((await readFeatures()).couponBoxLlm).toBe(false)
     })
@@ -222,7 +208,7 @@ describe('the pick', () => {
             content: `Store: ${domain}\n\n${OUTLINE}`,
         })
         expect(opts).toMatchObject({
-            model: 'test/box-model',
+            model: 'anthropic/claude-haiku-5-5',
             temperature: 0,
             responseFormat: 'json_object',
         })

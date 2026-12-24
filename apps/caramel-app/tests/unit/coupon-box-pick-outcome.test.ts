@@ -84,7 +84,7 @@ const OUTLINE = [
     '    - [7] textbox "Promo code"',
     '    - [8] button "Apply"',
 ].join('\n')
-const MODEL = 'test/box-model'
+const MODEL = 'anthropic/claude-haiku-5-5'
 const answer = (a: object) => JSON.stringify({ confidence: 90, why: 'x', ...a })
 const freshDomain = () => `shop-${randomUUID().slice(0, 8)}.example`
 
@@ -129,7 +129,6 @@ function expectOutcome(outcome: CouponBoxPickOutcome) {
 
 beforeEach(() => {
     envMock.COUPON_BOX_LLM_ENABLED = true
-    envMock.COUPON_BOX_PICK_MODEL = MODEL
     chatMock.mockReset()
     chatMock.mockImplementation(async () => answer({ input: 7, button: 8 }))
     captureMock.mockReset()
@@ -192,13 +191,6 @@ describe('coupon_box_pick_outcome: one event per handler exit', () => {
         expect(props).not.toHaveProperty('cached')
         expect(props).not.toHaveProperty('model_ms')
         expect(props.latency_ms).toEqual(expect.any(Number))
-    })
-
-    it('no_pick:disabled: flag on but no model configured, so no model property either', async () => {
-        envMock.COUPON_BOX_PICK_MODEL = undefined
-        await post({ domain: freshDomain(), outline: OUTLINE })
-        const props = expectOutcome('no_pick:disabled')
-        expect(props).not.toHaveProperty('model')
     })
 
     it('no_pick:model_error carries model_ms (the call was made)', async () => {

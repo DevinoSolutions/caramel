@@ -192,8 +192,8 @@ the coupon input, its apply button, or the toggle that reveals the box.
   rate. An outline
   over the route's size cap (`MAX_OUTLINE_BYTES`) is refused exactly as in
   production and counts as no pick.
-- Needs `COUPON_BOX_PICK_MODEL` (the model under test; there is no code
-  default) besides `OPENROUTER_API_KEY` / `OPENROUTER_API_URL`. Without it
+- Needs `COUPON_BOX_PICK_MODEL` (the model under test; the live pick
+  asks `COUPON_BOX_MODEL`, which CI's test key may not use) besides `OPENROUTER_API_KEY` / `OPENROUTER_API_URL`. Without it
   the suite fails loudly, so `pnpm eval` with no model set fails this suite.
   Run it alone with
   `pnpm exec vitest run --config vitest.eval.config.ts evals/couponBoxPick.eval.ts`.

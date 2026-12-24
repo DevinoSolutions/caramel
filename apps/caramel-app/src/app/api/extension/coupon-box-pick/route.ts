@@ -7,6 +7,7 @@ import { handleRouteError } from '@/lib/api/handleRouteError'
 import { readBodyCapped } from '@/lib/api/readBodyCapped'
 import { preflight, withRoute } from '@/lib/api/withRoute'
 import {
+    COUPON_BOX_MODEL,
     couponBoxLlmEnabled,
     couponBoxPickRequestSchema,
     MAX_OUTLINE_BYTES,
@@ -14,7 +15,6 @@ import {
     type CouponBoxPickResult,
 } from '@/lib/couponBoxPick'
 import { admitCouponBoxPickModelCall } from '@/lib/couponBoxPickBudget'
-import { env } from '@/lib/env'
 import { ModelCallBudgetExceededError } from '@/lib/modelCallBudget'
 import { getClientIp } from '@/lib/rateLimit'
 import { NextResponse, type NextRequest } from 'next/server'
@@ -63,7 +63,7 @@ export const POST = withRoute(
         // that reaches this handler, whichever way it ends. Requests withRoute
         // refuses first (the Origin gate, the rate limit) are not recorded.
         const startedAt = performance.now()
-        const model = env.COUPON_BOX_PICK_MODEL ?? null
+        const model = couponBoxLlmEnabled() ? COUPON_BOX_MODEL : null
         let exit: PickExit
         try {
             exit = await handlePick(req)

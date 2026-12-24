@@ -7,7 +7,9 @@
 // NOT collected by the unit suite (vitest.config.ts excludes `**/*.eval.*`);
 // only vitest.eval.config.ts picks it up. Needs OPENROUTER_API_KEY (and
 // OPENROUTER_API_URL when the model lives behind another OpenAI-compatible
-// base) plus COUPON_BOX_PICK_MODEL — the model under test. With no model the
+// base) plus COUPON_BOX_PICK_MODEL — the model under test. The live pick asks
+// COUPON_BOX_MODEL (Claude); the proxy refuses paid Claude on test keys, so CI
+// guards the prompt on a free model. With no model the
 // suite fails loudly instead of passing vacuously. Costs one short completion
 // per case (65), temperature 0.
 //
@@ -75,10 +77,11 @@ function judge(c: CouponBoxCase, picked: Pick): boolean {
 async function runCase(c: CouponBoxCase): Promise<CaseOutcome> {
     const started = Date.now()
     try {
-        const result = await pickCouponBox({
-            domain: c.store,
-            outline: c.outline,
-        })
+        const result = await pickCouponBox(
+            { domain: c.store, outline: c.outline },
+            undefined,
+            env.COUPON_BOX_PICK_MODEL,
+        )
         const picked = pickOf(result)
         return {
             store: c.store,

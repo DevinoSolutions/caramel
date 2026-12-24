@@ -278,26 +278,16 @@ const serverObjectSchema = z.object({
     // extension's rules cannot find a store's coupon box, it may send a
     // trimmed page outline and a model picks the box. OFF by default; a strict
     // two-value enum like SHOPPER_CODE_CAPTURE_ENABLED, so a typo fails boot
-    // instead of silently reading as on or off. The feature is live only when
-    // this is 'true' AND COUPON_BOX_PICK_MODEL names a model; the extension
-    // reads the same condition from GET /api/extension/features.
+    // instead of silently reading as on or off. The extension reads the same
+    // switch from GET /api/extension/features.
     COUPON_BOX_LLM_ENABLED: z
         .enum(['true', 'false'])
         .default('false')
         .transform(value => value === 'true'),
-    // The model id the coupon-box pick sends to OPENROUTER_API_URL (same base
-    // and key as the cart classifier). No default on purpose: the pick is
-    // eval-gated per model (evals/couponBoxPick.eval.ts), so an unset or
-    // blank value keeps the feature off rather than guessing a model.
+    // The model the coupon-box EVAL runs (evals/couponBoxPick.eval.ts). The
+    // live pick ignores it: its model is COUPON_BOX_MODEL in couponBoxPick.ts.
+    // No default on purpose, so an unset value fails the eval by name.
     COUPON_BOX_PICK_MODEL: z
-        .string()
-        .optional()
-        .transform(v => v?.trim() || undefined),
-    // A FREE model the Devino proxy may answer the pick with when the pinned
-    // model is slow, down or answers blank, before it pays (sent as
-    // X-ORF-Free-Second-Model; the proxy ignores a paid id, a tier name or the
-    // pin itself). Optional: unset sends nothing. Eval-gate it like the pin.
-    COUPON_BOX_PICK_SECOND_MODEL: z
         .string()
         .optional()
         .transform(v => v?.trim() || undefined),

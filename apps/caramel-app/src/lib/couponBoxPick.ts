@@ -46,13 +46,20 @@ const SYSTEM_PROMPT = [
     '- No coupon box and no toggle on the page: input null and toggle null. A wrong field is worse than none. But a visible control whose own text says code, coupon or discount (never a gift code, never a rewards redemption) means the box is behind it: answer that control as the toggle, not no box.',
 ].join('\n')
 
+// The model is named here, not in an env var, like the cart category's
+// (cartClassifier.ts): the privacy page names who reads the outline, and which
+// model answers must not depend on the proxy's free stand-ins. From 2026-12-15
+// a small free stand-in answered most live picks; it says "no box" on 13-14 of
+// the 64 eval pages that have one, and in the same weeks the share of live
+// answers with a box fell from 25% to 13%. Claude got 64 of 64, twice. Only the paid fallback below may answer for Claude.
+export const COUPON_BOX_MODEL = 'anthropic/claude-haiku-5-5'
+
 // A reasoning model's hidden reasoning counts against max_tokens (the F-017
 // lesson in evals/SCOREBOARD.md), so this is sized for the reasoning plus a
-// one-line JSON answer, not for the answer alone. The free second model gets
-// the same body: at 1000, cohere/command-a-plus-05-2026 returned empty replies
-// cut off at the cap on 6-10 of 64 eval calls; at 3000 it returned none.
+// one-line JSON answer, not for the answer alone (Claude's longest on the eval
+// pages: 653 tokens).
 const MAX_TOKENS = 3000
-// Measured on the eval set (sequential): p50 ~4s, slowest answer 13.6s.
+// Measured on the eval set (sequential): p50 1.9s, slowest answer 5.1s.
 const TIMEOUT_MS = 20_000
 const WHY_MAX_CHARS = 200
 const RAW_REPLY_LOG_MAX = 300
@@ -128,10 +135,9 @@ export class CouponBoxOutlineTooLargeError extends Error {
     }
 }
 
-/** The feature switch the route and the extension's feature read share: on
- * only when explicitly enabled AND a model is configured. */
+/** The feature switch the route and the extension's feature read share. */
 export function couponBoxLlmEnabled(): boolean {
-    return env.COUPON_BOX_LLM_ENABLED && Boolean(env.COUPON_BOX_PICK_MODEL)
+    return env.COUPON_BOX_LLM_ENABLED
 }
 
 interface OutlineLine {
@@ -701,33 +707,21 @@ const cache = createCouponBoxAnswerCache<CachedAnswer>({
  * budget, couponBoxPickBudget.ts); that refusal propagates. The eval harness
  * omits it — evals measure the model, not the budget.
  *
+ * `model` is for the eval harness only: the proxy refuses paid Claude on test
+ * keys, so CI runs the same prompt on the free pin in COUPON_BOX_PICK_MODEL.
+ *
  * Never throws for a model failure: an error or an unusable reply is logged
  * to Sentry and answered as `no_pick`. Throws CouponBoxOutlineTooLargeError
  * for an outline over MAX_OUTLINE_BYTES (the route rejects those first).
  */
-/**
- * The X-ORF-Free-Second-Model header for the pick: a FREE model the Devino
- * proxy dials when the pinned model has no answer by 75% of the paid timer, or
- * fails or answers blank, so a slow free pin is answered free instead of on
- * the paid key (T-19233). Nothing is sent when COUPON_BOX_PICK_SECOND_MODEL is
- * unset or names the pin itself (the proxy would ignore it as same_model).
- */
-export function freeSecondModelHeader(pin: string): Record<string, string> {
-    const second = env.COUPON_BOX_PICK_SECOND_MODEL
-    if (!second || second === pin) return {}
-    return { 'X-ORF-Free-Second-Model': second }
-}
-
 export async function pickCouponBox(
     request: CouponBoxPickRequest,
     admitModelCall?: () => Promise<void>,
+    model: string = COUPON_BOX_MODEL,
 ): Promise<CouponBoxPickResult> {
     const bytes = Buffer.byteLength(request.outline, 'utf8')
     if (bytes > MAX_OUTLINE_BYTES)
         throw new CouponBoxOutlineTooLargeError(bytes)
-
-    const model = env.COUPON_BOX_PICK_MODEL
-    if (!model) return { outcome: 'no_pick', reason: 'disabled' }
 
     const outline = scrubOutline(request.outline)
     const hit = cache.get(request.domain, outline)
@@ -759,29 +753,18 @@ export async function pickCouponBox(
                 // field: a provider that rejects it turns every pick into
                 // no_pick, which the eval reports as red.
                 reasoningEffort: 'low',
-                // No X-ORF-Strict: the pin (super-vl:free) is in no proxy
-                // tier and this request carries no image, so its only
-                // failover is the same model on its other hosts, and the
-                // proxy hedges to them only on a non-strict request. With
-                // Strict it waited on OpenRouter's silent copy while Kilo's
-                // sat idle, and the paid timer answered (prod 2026-11-18
-                // 17:42Z, request 4ebafb2680b94385). A pin on a model a tier
-                // lists would fail over to its tier-mates, so re-check this
-                // when the pin changes.
                 // The paid-fallback headers
                 // (Aladdin approved 2026-10-23, reversing the #346 rule that
                 // kept the paid key off this guest-reachable route) let the
-                // proxy answer on Caramel's own OpenRouter key when the free
-                // host is slow or down. The spend is bounded three ways: the
+                // proxy answer on Caramel's own OpenRouter key when Claude is
+                // slow or down. The spend is bounded three ways: the
                 // daily model-call cap above (COUPON_BOX_PICK_DAILY_CAP), the
                 // per-call budget, and the key's own $5/week limit at
                 // OpenRouter. No key set = no headers, behaviour unchanged.
                 // TIMEOUT_MS must stay at or above
-                // MIN_PAID_PATH_DEADLINE_SECONDS, pinned by a test.
-                headers: {
-                    ...proxyFallbackHeaders(env.OPENROUTER_API_URL),
-                    ...freeSecondModelHeader(model),
-                },
+                // MIN_PAID_PATH_DEADLINE_SECONDS, pinned by a test. No free
+                // second model is named: see COUPON_BOX_MODEL.
+                headers: proxyFallbackHeaders(env.OPENROUTER_API_URL),
             },
         )
     } catch (error) {

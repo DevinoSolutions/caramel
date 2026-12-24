@@ -176,7 +176,8 @@ jobs:
       # the model under test. COUPON_BOX_PICK_MODEL has no code default on
       # purpose (src/lib/env.ts), so the repo VARIABLE is required here: an
       # unset one fails this step by name instead of the suite failing with
-      # no model. Set it to the same model id the deploy pins.
+      # no model. The live pick asks Claude (COUPON_BOX_MODEL), which test
+      # keys may not use, so this guards the prompt on a free model.
       - name: Verify OPENROUTER_API_KEY secret and COUPON_BOX_PICK_MODEL variable
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
