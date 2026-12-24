@@ -85,6 +85,7 @@ it('tells the model what every category covers', async () => {
     }
 })
 
-it('stops at 1,000 model calls a day', () => {
-    expect(CLASSIFY_MODEL_BUDGET.daily).toBe(1000)
+it('stops at 300 model calls a day and warns at 200', () => {
+    expect(CLASSIFY_MODEL_BUDGET.daily).toBe(300)
+    expect(CLASSIFY_MODEL_BUDGET.dailyWarnAt).toBe(200)
 })
