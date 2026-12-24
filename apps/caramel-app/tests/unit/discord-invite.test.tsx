@@ -117,3 +117,24 @@ describe('the Caramel Discord invite', () => {
         expect(html).toContain('href="/support"')
     })
 })
+
+// Until 2026-12-24 the footer, the open-source section and the JSON-LD `sameAs`
+// linked to instagram.com/grab.caramel, an account that does not exist. Anybody
+// could have registered the name and received our visitors.
+describe('Caramel on Instagram', () => {
+    it('is not linked anywhere, because we have no account there', () => {
+        const links = [
+            path.join(APP_ROOT, 'src'),
+            path.join(REPO_ROOT, 'apps', 'caramel-extension'),
+            path.join(REPO_ROOT, 'packages', 'caramel-ui', 'src'),
+        ]
+            .flatMap(sourceFiles)
+            .filter(file =>
+                /instagram\.com\/[^\s'"`]*caramel/i.test(
+                    readFileSync(file, 'utf8'),
+                ),
+            )
+            .map(file => path.relative(REPO_ROOT, file))
+        expect(links).toEqual([])
+    }, 60_000)
+})

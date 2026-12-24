@@ -23,13 +23,8 @@ import {
     FaStore,
     FaUsers,
 } from 'react-icons/fa'
-import { RiInstagramFill } from 'react-icons/ri'
 
-const platformsIcons = [
-    <FaGithub key="0" />,
-    <FaDiscord key="1" />,
-    <RiInstagramFill key="2" />,
-]
+const platformsIcons = [<FaGithub key="0" />, <FaDiscord key="1" />]
 const platforms = HOME_PLATFORMS.map((item, index) => ({
     ...item,
     icon: platformsIcons[index],
@@ -168,7 +163,7 @@ export default function OpenSourceSection() {
                     <h3 className="mb-12 text-center text-3xl font-extrabold tracking-tight text-gray-900 lg:text-2xl dark:text-white">
                         {HOME_OPEN_SOURCE_COPY.communityHeading}
                     </h3>
-                    <div className="grid grid-cols-3 gap-8 sm:grid-cols-1 lg:grid-cols-2">
+                    <div className="grid grid-cols-2 gap-8 sm:grid-cols-1">
                         {platforms.map((platform, index) => (
                             <m.a
                                 key={platform.name}
