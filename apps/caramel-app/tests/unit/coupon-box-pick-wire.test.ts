@@ -46,7 +46,7 @@ beforeEach(() => {
 })
 
 describe('coupon-box pick request', () => {
-    it('sends the Claude model with no X-ORF-Strict, temperature 0, low reasoning effort and a JSON response format', async () => {
+    it('sends the free model with no X-ORF-Strict, temperature 0, low reasoning effort and a JSON response format', async () => {
         const result = await pickCouponBox({
             domain: 'wire-test.example',
             outline: '- form:\n  - [7] textbox "Promo code"',
@@ -61,7 +61,7 @@ describe('coupon-box pick request', () => {
         expect(headers['Authorization']).toBe('Bearer test-openrouter-key')
         const body = JSON.parse(init.body as string)
         expect(body).toMatchObject({
-            model: 'anthropic/claude-haiku-5-5',
+            model: 'nvidia/nemotron-3.5-super-vl:free',
             temperature: 0,
             response_format: { type: 'json_object' },
             // At the default effort the model can reason through its whole
@@ -74,8 +74,8 @@ describe('coupon-box pick request', () => {
     })
 
     // A free stand-in named here answered most live picks from 2026-12-15 and
-    // missed the box on many pages. Claude is asked, whatever the settings say.
-    it('names no free second model, and asks Claude even when a setting names another model', async () => {
+    // missed the box on many pages.
+    it('names no free second model, and asks the model in the code even when a setting names another', async () => {
         await pickCouponBox({
             domain: 'no-second-model.example',
             outline: '- form:\n  - [7] textbox "Promo code"',
@@ -85,7 +85,68 @@ describe('coupon-box pick request', () => {
         expect(headers['X-ORF-Free-Second-Model']).toBeUndefined()
         expect(headers['X-ORF-Strict']).toBeUndefined()
         expect(JSON.parse(init.body as string).model).toBe(
-            'anthropic/claude-haiku-5-5',
+            'nvidia/nemotron-3.5-super-vl:free',
         )
+    })
+
+    describe('on the Devino proxy, only the two models we name may answer', () => {
+        const answeredBy = (headers: Record<string, string>) =>
+            fetchMock.mockResolvedValue(
+                new Response(
+                    JSON.stringify({
+                        choices: [
+                            {
+                                message: {
+                                    content:
+                                        '{"input": 7, "button": null, "toggle": null, "confidence": 80, "why": "promo field"}',
+                                },
+                            },
+                        ],
+                    }),
+                    { status: 200, headers },
+                ),
+            )
+        const pick = async (domain: string) => {
+            const onRoute = vi.fn()
+            envMock.OPENROUTER_API_URL = 'https://proxyai.devino.ca/v1'
+            try {
+                const result = await pickCouponBox(
+                    { domain, outline: '- [7] textbox "Promo code"' },
+                    undefined,
+                    { onRoute },
+                )
+                return { result, onRoute }
+            } finally {
+                envMock.OPENROUTER_API_URL = 'https://openrouter.ai/api/v1'
+            }
+        }
+
+        it.each([
+            ['kilo', 'nvidia/nemotron-3.5-super-vl:free'],
+            ['anthropic-paid', 'claude-haiku-5-5'],
+            ['openrouter-paid', 'anthropic/claude-haiku-5.5'],
+        ])('uses an answer from %s by %s', async (provider, model) => {
+            answeredBy({ 'x-orf-provider': provider, 'x-orf-model': model })
+            const { result, onRoute } = await pick(`${provider}.example`)
+            expect(result).toMatchObject({ outcome: 'box', input: 7 })
+            expect(onRoute).toHaveBeenCalledWith({ provider, model })
+        })
+
+        it.each([
+            [
+                'the small stand-in',
+                { 'x-orf-model': 'nvidia/nemotron-3.5-lightning:free' },
+            ],
+            ['nobody named', {} as Record<string, string>],
+        ])('drops an answer by %s', async (label, headers) => {
+            answeredBy(headers)
+            const { result } = await pick(
+                `${label.replace(/\W+/g, '-')}.example`,
+            )
+            expect(result).toEqual({
+                outcome: 'no_pick',
+                reason: 'model_error',
+            })
+        })
     })
 })

@@ -13,6 +13,12 @@ export interface ChatMessage {
     content: string
 }
 
+/** Who wrote a reply, from `X-ORF-Provider` and `X-ORF-Model`. */
+export interface ProxyRoute {
+    provider: string | null
+    model: string | null
+}
+
 export interface ChatOptions {
     model?: string
     temperature?: number
@@ -26,6 +32,13 @@ export interface ChatOptions {
      * (`X-ORF-Provider`). Any other name, or none, is an OpenRouterError: the
      * text is never read. For a call whose provider we name to users. */
     onlyProvider?: string
+    /** Same, by model: accept the reply only when the proxy names a model
+     * (`X-ORF-Model`) that contains one of these. Checked on the Devino proxy
+     * only; any other base URL sends no such header. */
+    onlyModels?: readonly string[]
+    /** Told who answered, as the Devino proxy reports it, before the reply is
+     * read (null = not reported). */
+    onRoute?: (route: ProxyRoute) => void
     /** Extra request headers for this call only (none by default, so every
      * existing caller sends exactly the headers it always did). Merged
      * UNDER the fixed headers below: a caller can add a header but never
@@ -199,6 +212,18 @@ export async function chat(
         if (opts.onlyProvider && provider !== opts.onlyProvider) {
             throw new OpenRouterError(
                 `answered by "${provider ?? 'unknown'}" instead of "${opts.onlyProvider}": reply dropped`,
+                res.status,
+            )
+        }
+        const answeredBy = res.headers.get('x-orf-model')
+        opts.onRoute?.({ provider, model: answeredBy })
+        if (
+            opts.onlyModels &&
+            isDevinoProxyUrl(env.OPENROUTER_API_URL) &&
+            !opts.onlyModels.some(name => answeredBy?.includes(name))
+        ) {
+            throw new OpenRouterError(
+                `answered by model "${answeredBy ?? 'unknown'}" instead of ${opts.onlyModels.join(' or ')}: reply dropped`,
                 res.status,
             )
         }

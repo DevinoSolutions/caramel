@@ -22,7 +22,7 @@
 import { createCouponBoxAnswerCache } from '@/lib/couponBoxPickAnswerCache'
 import { env } from '@/lib/env'
 import { firstJsonObject } from '@/lib/llmJson'
-import { chat, OpenRouterError } from '@/lib/openrouter'
+import { chat, OpenRouterError, type ProxyRoute } from '@/lib/openrouter'
 import { scrubOutline } from '@/lib/outlineScrub'
 import { proxyFallbackHeaders } from '@/lib/proxy-fallback-env'
 import * as Sentry from '@sentry/nextjs'
@@ -46,20 +46,30 @@ const SYSTEM_PROMPT = [
     '- No coupon box and no toggle on the page: input null and toggle null. A wrong field is worse than none. But a visible control whose own text says code, coupon or discount (never a gift code, never a rewards redemption) means the box is behind it: answer that control as the toggle, not no box.',
 ].join('\n')
 
-// The model is named here, not in an env var, like the cart category's
-// (cartClassifier.ts): the privacy page names who reads the outline, and which
-// model answers must not depend on the proxy's free stand-ins. From 2026-12-15
-// a small free stand-in answered most live picks; it says "no box" on 13-14 of
-// the 64 eval pages that have one, and in the same weeks the share of live
-// answers with a box fell from 25% to 13%. Claude got 64 of 64, twice. Only the paid fallback below may answer for Claude.
-export const COUPON_BOX_MODEL = 'anthropic/claude-haiku-5-5'
+// Who may answer, in the order the Devino proxy asks them in ONE request: the
+// free model for PAID_AFTER_SECONDS, then Claude on Devino's credit, then
+// Claude on Caramel's own OpenRouter key. The names are here, not in env vars:
+// the privacy page names who reads the outline, and the proxy's own stand-ins
+// must not answer (from 2026-12-15 a small one answered most live picks; it
+// says "no box" on 13-14 of the 64 eval pages that have one). A reply from any
+// other model is dropped. The free model's misses on the eval pages are all
+// missing answers, never a wrong pick, so its answer is used as it is and only
+// a slow or failed one goes on to Claude (evals/SCOREBOARD.md 2026-12-24).
+export const COUPON_BOX_MODEL = 'nvidia/nemotron-3.5-super-vl:free'
+export const COUPON_BOX_PAID_MODEL = 'anthropic/claude-haiku-5.5'
+const ANSWERING_MODELS = ['nemotron-3.5-super-vl', 'claude-haiku-5'] as const
+/** Seconds the free model gets to start its answer. */
+const PAID_AFTER_SECONDS = '5'
+/** Seconds the proxy may take in all. With it, a SLOW Claude also moves on to
+ * our own key, not only a failed one. Under TIMEOUT_MS, pinned by a test. */
+export const PROXY_DEADLINE_SECONDS = 19
 
 // A reasoning model's hidden reasoning counts against max_tokens (the F-017
 // lesson in evals/SCOREBOARD.md), so this is sized for the reasoning plus a
 // one-line JSON answer, not for the answer alone (Claude's longest on the eval
 // pages: 653 tokens).
 const MAX_TOKENS = 3000
-// Measured on the eval set (sequential): p50 1.9s, slowest answer 5.1s.
+// The extension hangs up after 23s (background.js).
 const TIMEOUT_MS = 20_000
 const WHY_MAX_CHARS = 200
 const RAW_REPLY_LOG_MAX = 300
@@ -699,6 +709,15 @@ const cache = createCouponBoxAnswerCache<CachedAnswer>({
     maxStores: 2000,
 })
 
+export interface CouponBoxPickOptions {
+    /** Eval harness only: ask this one model and accept its reply as it is. The
+     * proxy refuses paid Claude on test keys, so CI measures the prompt on the
+     * free model alone. */
+    model?: string
+    /** Told which model answered and on whose account (openrouter.ts). */
+    onRoute?: (route: ProxyRoute) => void
+}
+
 /**
  * Pick the coupon box on one page outline.
  *
@@ -707,9 +726,6 @@ const cache = createCouponBoxAnswerCache<CachedAnswer>({
  * budget, couponBoxPickBudget.ts); that refusal propagates. The eval harness
  * omits it — evals measure the model, not the budget.
  *
- * `model` is for the eval harness only: the proxy refuses paid Claude on test
- * keys, so CI runs the same prompt on the free pin in COUPON_BOX_PICK_MODEL.
- *
  * Never throws for a model failure: an error or an unusable reply is logged
  * to Sentry and answered as `no_pick`. Throws CouponBoxOutlineTooLargeError
  * for an outline over MAX_OUTLINE_BYTES (the route rejects those first).
@@ -717,7 +733,7 @@ const cache = createCouponBoxAnswerCache<CachedAnswer>({
 export async function pickCouponBox(
     request: CouponBoxPickRequest,
     admitModelCall?: () => Promise<void>,
-    model: string = COUPON_BOX_MODEL,
+    { model, onRoute }: CouponBoxPickOptions = {},
 ): Promise<CouponBoxPickResult> {
     const bytes = Buffer.byteLength(request.outline, 'utf8')
     if (bytes > MAX_OUTLINE_BYTES)
@@ -740,7 +756,9 @@ export async function pickCouponBox(
                 },
             ],
             {
-                model,
+                model: model ?? COUPON_BOX_MODEL,
+                onlyModels: model ? undefined : ANSWERING_MODELS,
+                onRoute,
                 temperature: 0,
                 maxTokens: MAX_TOKENS,
                 responseFormat: 'json_object',
@@ -753,18 +771,9 @@ export async function pickCouponBox(
                 // field: a provider that rejects it turns every pick into
                 // no_pick, which the eval reports as red.
                 reasoningEffort: 'low',
-                // The paid-fallback headers
-                // (Aladdin approved 2026-10-23, reversing the #346 rule that
-                // kept the paid key off this guest-reachable route) let the
-                // proxy answer on Caramel's own OpenRouter key when Claude is
-                // slow or down. The spend is bounded three ways: the
-                // daily model-call cap above (COUPON_BOX_PICK_DAILY_CAP), the
-                // per-call budget, and the key's own $5/week limit at
-                // OpenRouter. No key set = no headers, behaviour unchanged.
-                // TIMEOUT_MS must stay at or above
-                // MIN_PAID_PATH_DEADLINE_SECONDS, pinned by a test. No free
-                // second model is named: see COUPON_BOX_MODEL.
-                headers: proxyFallbackHeaders(env.OPENROUTER_API_URL),
+                // No X-ORF-Strict: it would stop the proxy asking the same
+                // model at its other hosts (prod 2026-11-18 17:42Z).
+                headers: paidFallbackHeaders(),
             },
         )
     } catch (error) {
@@ -792,7 +801,7 @@ export async function pickCouponBox(
             ],
             extra: {
                 domain: request.domain,
-                model,
+                model: model ?? COUPON_BOX_MODEL,
                 timeoutMs: TIMEOUT_MS,
                 ...(error instanceof OpenRouterError && error.finishReason
                     ? { finishReason: error.finishReason }
@@ -814,7 +823,7 @@ export async function pickCouponBox(
             fingerprint: ['coupon-box-pick', 'unusable-reply'],
             extra: {
                 domain: request.domain,
-                model,
+                model: model ?? COUPON_BOX_MODEL,
                 reply: raw.slice(0, RAW_REPLY_LOG_MAX),
             },
         })
@@ -837,4 +846,23 @@ export async function pickCouponBox(
         value,
     )
     return { ...value, cached: false }
+}
+
+/**
+ * The paid-fallback headers (Aladdin approved 2026-10-23, reversing the #346
+ * rule that kept the paid key off this guest-reachable route). The spend is
+ * bounded three ways: the daily model-call cap (COUPON_BOX_PICK_DAILY_CAP), the
+ * per-call budget, and the key's own $5/week limit at OpenRouter. No key set, or
+ * a base URL off the Devino proxy = no headers. OPENROUTER_FALLBACK_MODEL and
+ * _AFTER_SECONDS do not apply here: who answers is fixed above.
+ */
+function paidFallbackHeaders(): Record<string, string> {
+    const headers = proxyFallbackHeaders(env.OPENROUTER_API_URL)
+    if (Object.keys(headers).length === 0) return headers
+    return {
+        ...headers,
+        'X-ORF-Fallback-After': PAID_AFTER_SECONDS,
+        'X-ORF-Fallback-Model': COUPON_BOX_PAID_MODEL,
+        'X-ORF-Deadline': String(PROXY_DEADLINE_SECONDS),
+    }
 }

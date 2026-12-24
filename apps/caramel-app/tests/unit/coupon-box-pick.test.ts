@@ -59,6 +59,7 @@ import {
     CouponBoxOutlineTooLargeError,
     MAX_OUTLINE_BYTES,
     pickCouponBox,
+    PROXY_DEADLINE_SECONDS,
 } from '@/lib/couponBoxPick'
 import {
     COUPON_BOX_PICK_BUDGET,
@@ -208,7 +209,9 @@ describe('the pick', () => {
             content: `Store: ${domain}\n\n${OUTLINE}`,
         })
         expect(opts).toMatchObject({
-            model: 'anthropic/claude-haiku-5-5',
+            model: 'nvidia/nemotron-3.5-super-vl:free',
+            // A reply by any other model is dropped (openrouter.ts).
+            onlyModels: ['nemotron-3.5-super-vl', 'claude-haiku-5'],
             temperature: 0,
             responseFormat: 'json_object',
         })
@@ -250,7 +253,7 @@ describe('the pick', () => {
             }
         })
 
-        it('with a key and the Devino proxy, sends the key, model and wait', async () => {
+        it('with a key and the Devino proxy: Claude after 5 s and our own key in time, whatever the settings say', async () => {
             envMock.OPENROUTER_API_URL = 'https://proxyai.devino.ca/v1'
             envMock.OPENROUTER_FALLBACK_API_KEY = KEY
             envMock.OPENROUTER_FALLBACK_MODEL = 'deepseek/deepseek-v4.1-flash'
@@ -259,8 +262,9 @@ describe('the pick', () => {
                 await pickCouponBox({ domain: freshDomain(), outline: OUTLINE })
                 expect(sentHeaders()).toEqual({
                     'X-ORF-Fallback-Key': KEY,
-                    'X-ORF-Fallback-Model': 'deepseek/deepseek-v4.1-flash',
-                    'X-ORF-Fallback-After': '6',
+                    'X-ORF-Fallback-Model': 'anthropic/claude-haiku-5.5',
+                    'X-ORF-Fallback-After': '5',
+                    'X-ORF-Deadline': '19',
                 })
             } finally {
                 restore()
@@ -286,6 +290,10 @@ describe('the pick', () => {
             ]
             expect(opts.timeoutMs).toBeGreaterThanOrEqual(
                 MIN_PAID_PATH_DEADLINE_SECONDS * 1000,
+            )
+            // The proxy must give up before we hang up, or its last step is lost.
+            expect(opts.timeoutMs).toBeGreaterThan(
+                PROXY_DEADLINE_SECONDS * 1000,
             )
         })
     })

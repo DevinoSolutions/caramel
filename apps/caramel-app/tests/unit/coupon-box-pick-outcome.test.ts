@@ -84,7 +84,7 @@ const OUTLINE = [
     '    - [7] textbox "Promo code"',
     '    - [8] button "Apply"',
 ].join('\n')
-const MODEL = 'anthropic/claude-haiku-5-5'
+const MODEL = 'nvidia/nemotron-3.5-super-vl:free'
 const answer = (a: object) => JSON.stringify({ confidence: 90, why: 'x', ...a })
 const freshDomain = () => `shop-${randomUUID().slice(0, 8)}.example`
 
@@ -162,6 +162,24 @@ describe('coupon_box_pick_outcome: one event per handler exit', () => {
         expect(props.latency_ms).toBeGreaterThanOrEqual(
             props.model_ms as number,
         )
+    })
+
+    it('names the model that answered and on whose account', async () => {
+        chatMock.mockImplementation((async (
+            _messages: unknown,
+            opts: { onRoute?: (route: unknown) => void },
+        ) => {
+            opts.onRoute?.({
+                provider: 'anthropic-paid',
+                model: 'claude-haiku-5-5',
+            })
+            return answer({ input: 7, button: 8 })
+        }) as never)
+        await post({ domain: freshDomain(), outline: OUTLINE })
+        expect(expectOutcome('box')).toMatchObject({
+            model: 'claude-haiku-5-5',
+            provider: 'anthropic-paid',
+        })
     })
 
     it('a cache hit is a box with cached true and no model_ms', async () => {

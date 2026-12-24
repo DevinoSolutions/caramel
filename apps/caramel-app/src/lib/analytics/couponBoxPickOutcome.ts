@@ -70,8 +70,13 @@ export interface CouponBoxPickOutcomeEvent {
     modelMs: number | null
     /** The request's domain, only once parsed and valid. */
     store: string | null
-    /** The model asked (COUPON_BOX_MODEL); null when the feature is off. */
+    /** The model that answered, or the one asked first when none did; null when
+     * no model was asked (off, cached, refused). */
     model: string | null
+    /** On whose account it answered, as the Devino proxy names it: `kilo`,
+     * `openrouter` = free, `anthropic-paid` = Devino's credit,
+     * `openrouter-paid` = Caramel's own key. */
+    provider: string | null
 }
 
 export const COUPON_BOX_PICK_OUTCOME_EVENT = 'coupon_box_pick_outcome'
@@ -101,6 +106,7 @@ export async function recordCouponBoxPickOutcome(
                     : { model_ms: Math.round(event.modelMs) }),
                 ...(event.store ? { store: event.store } : {}),
                 ...(event.model ? { model: event.model } : {}),
+                ...(event.provider ? { provider: event.provider } : {}),
                 $process_person_profile: false,
             },
         })
