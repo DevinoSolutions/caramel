@@ -464,7 +464,12 @@ module.exports = [
         // (shop.app/checkout/...) the popup's store comes from the page, which
         // the worker asks (getActiveTabDomainRecord storeHost). Measured
         // 25.61 kB (+0.27 kB).
-        limit: '25.9 KB',
+        // 2026-12-24, raised 25.9 -> 28.9 kB: the toolbar badge decides on the
+        // device whether a tab is a supported store, so the worker now holds the
+        // store list's reader (store-list.js: the cache format and the host rule
+        // it shares with the page) and the list's own refresh. Measured 28.59 kB
+        // (25.64 kB before, +2.95 kB).
+        limit: '28.9 KB',
         brotli: false,
     },
     {

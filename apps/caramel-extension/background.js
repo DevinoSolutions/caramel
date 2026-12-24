@@ -28,6 +28,13 @@ import {
     finderFlagMemoryEntry,
 } from './finder-flag-memory.js'
 import { saveInstallId } from './install-attribution.js'
+import {
+    STORE_CACHE_KEY,
+    _hostMatchesDomain,
+    _packStoreList,
+    _unpackStoreList,
+    publicStoreHost,
+} from './store-list.js'
 import { caramelTabHandoffs } from './tab-handoff.js'
 // The server's own redaction rules (T-9959), bundled from the app so the cart
 // rows, the box-pick outline and a store's refusal are cleaned BEFORE they
@@ -843,8 +850,24 @@ function keepAlive() {
  * from the public coupons endpoint (limit=1 — only `total` is read),
  * cached per domain so tab switching doesn't refetch. Deliberately
  * anonymous (fetchWithTimeout, no bearer): it's a public aggregate that
- * fires on every tab switch, nothing user-scoped to gain. */
+ * fires on every tab switch, nothing user-scoped to gain.
+ *
+ * Whether a tab is a store is decided HERE, from the supported-store list the
+ * extension already keeps (store-detect.js writes it, this worker reads it),
+ * so the address of a tab that is not a supported store is never sent
+ * anywhere. The only request that carries a hostname is the count for a tab
+ * whose host matched that list. The list itself is fetched with no hostname
+ * at all, on the content script's own schedule (see _supportedStoreDomains). */
 const BADGE_CACHE_TTL_MS = 10 * 60 * 1000
+// The same hour the content script keeps the list for (store-detect.js,
+// STORE_CACHE_PROD_TTL): one refresh a day-part, not one per tab switch.
+const BADGE_STORE_LIST_TTL_MS = 60 * 60 * 1000
+// After a failed list refresh, wait before the next one; the bulk list is
+// ~1 MB and a server that is down must not be asked again on every tab switch.
+const BADGE_STORE_LIST_RETRY_MS = 5 * 60 * 1000
+let _badgeStoreDomains = null // { domains: string[], ts }
+let _badgeStoreListInFlight = null
+let _badgeStoreListRetryAt = 0
 const _badgeCounts = new Map() // domain -> { count, ts }
 // One request per domain at a time: a navigation reports both the URL change
 // and the load completing, and both used to fetch before either was cached.
@@ -906,16 +929,132 @@ async function _fetchCouponCount(domain) {
     return count
 }
 
+function _readCachedStoreList() {
+    return new Promise(resolve => {
+        try {
+            currentBrowser.storage.local.get([STORE_CACHE_KEY], res => {
+                if (currentBrowser.runtime.lastError) {
+                    resolve(null)
+                    return
+                }
+                const entry = res?.[STORE_CACHE_KEY]
+                const list = _unpackStoreList(entry)
+                resolve(
+                    Array.isArray(list) && list.length
+                        ? { list, ts: Number(entry.ts) || 0 }
+                        : null,
+                )
+            })
+        } catch {
+            resolve(null)
+        }
+    })
+}
+
+// Same entry, same packed format and same key the content script writes
+// (store-detect.js), so whichever of the two refreshed it last, both read it.
+function _writeCachedStoreList(list) {
+    const entry = { ..._packStoreList(list), ts: Date.now() }
+    let reported = false
+    const refused = err => {
+        if (reported) return
+        reported = true
+        logError('badgeStoreListWrite', err)
+    }
+    try {
+        const pending = currentBrowser.storage.local.set(
+            { [STORE_CACHE_KEY]: entry },
+            () => {
+                const err = currentBrowser.runtime?.lastError
+                if (err) refused(err)
+            },
+        )
+        if (typeof pending?.catch === 'function') pending.catch(refused)
+    } catch (err) {
+        refused(err)
+    }
+}
+
+const _domainsOf = list =>
+    list
+        .map(row => String(row?.domain ?? '').toLowerCase())
+        .filter(domain => domain !== '')
+
+// The store list is fetched with no parameters: nothing about the tab that
+// made it necessary is in the request.
+async function _refreshStoreList() {
+    const r = await fetchWithTimeout(
+        caramelUrl('api/extension/supported-stores'),
+        {},
+        FETCH_TIMEOUT_BULK_MS,
+    )
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    const body = await r.json()
+    // An empty or malformed answer says nothing about which stores exist
+    // (store-detect.js keeps it out of the cache for the same reason).
+    if (!Array.isArray(body?.supported) || body.supported.length === 0)
+        throw new Error('the store list answer held no stores')
+    _writeCachedStoreList(body.supported)
+    return body.supported
+}
+
+/* The lower-cased domains of the supported stores, or null when no list is
+ * known at all. A list younger than BADGE_STORE_LIST_TTL_MS is used as is; a
+ * missing or older one is refreshed once (concurrent tabs share the request),
+ * and an older one still stands in when the refresh fails, as it does for the
+ * content script. */
+async function _supportedStoreDomains() {
+    const now = Date.now()
+    if (
+        _badgeStoreDomains &&
+        now - _badgeStoreDomains.ts < BADGE_STORE_LIST_TTL_MS
+    )
+        return _badgeStoreDomains.domains
+    // Inside the wait after a failed refresh, a stand-in already held is the
+    // answer: no storage read, no request.
+    if (_badgeStoreDomains && now < _badgeStoreListRetryAt)
+        return _badgeStoreDomains.domains
+    const stored = await _readCachedStoreList()
+    if (stored && now - stored.ts < BADGE_STORE_LIST_TTL_MS) {
+        _badgeStoreDomains = { domains: _domainsOf(stored.list), ts: stored.ts }
+        return _badgeStoreDomains.domains
+    }
+    // Stale (or cold). What stands in if the refresh does not happen or fails.
+    if (stored && !_badgeStoreDomains)
+        _badgeStoreDomains = { domains: _domainsOf(stored.list), ts: stored.ts }
+    if (now < _badgeStoreListRetryAt) return _badgeStoreDomains?.domains ?? null
+    if (!_badgeStoreListInFlight) {
+        _badgeStoreListInFlight = _refreshStoreList()
+            .then(list => {
+                _badgeStoreDomains = {
+                    domains: _domainsOf(list),
+                    ts: Date.now(),
+                }
+            })
+            .catch(err => {
+                _badgeStoreListRetryAt = Date.now() + BADGE_STORE_LIST_RETRY_MS
+                logError('badgeStoreList', err)
+            })
+            .finally(() => {
+                _badgeStoreListInFlight = null
+            })
+    }
+    await _badgeStoreListInFlight
+    return _badgeStoreDomains?.domains ?? null
+}
+
 // Exported for tests/badge.test.mjs, which drives the badge directly.
 export async function updateBadgeForTab(tabId, tabUrl) {
-    if (!tabId || !tabUrl || !/^https?:/.test(tabUrl)) {
+    // Only a public-looking https page can be a store page, and only a host
+    // that matches the supported-store list is ever asked about; any other tab
+    // is badged empty on this device, with nothing sent.
+    const domain = tabId && tabUrl ? publicStoreHost(tabUrl) : null
+    if (!domain) {
         _setBadge(tabId, 0)
         return
     }
-    let domain
-    try {
-        domain = new URL(tabUrl).hostname.replace(/^www\./, '')
-    } catch {
+    const stores = await _supportedStoreDomains()
+    if (!stores?.some(store => _hostMatchesDomain(domain, store))) {
         _setBadge(tabId, 0)
         return
     }

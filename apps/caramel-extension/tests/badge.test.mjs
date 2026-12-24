@@ -1,8 +1,14 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { STORE_CACHE_KEY, _packStoreList } from '../store-list.js'
 
 // Pins the toolbar badge: per-tab coupon count for the active site,
 // sourced from GET /api/coupons?site=<domain>&limit=1 (only `total` is
-// read), cached per domain, cleared on non-http tabs, capped at "99+".
+// read), cached per domain, cleared on non-http tabs, capped at "99+". A host
+// is counted only when it is one of the supported stores the extension holds
+// (tests/badge-local-decision.test.mjs pins what that means).
+const STORES = ['example.com', 'busy-store.com', 'unreachable-store.com'].map(
+    domain => ({ domain, couponInput: '//input' }),
+)
 let updateBadgeForTab
 let badgeCalls
 let fetchCalls
@@ -45,6 +51,13 @@ function installWorkerRealm() {
         stub.storage[area].set = (_items, cb) => cb?.()
         stub.storage[area].remove = (_keys, cb) => cb?.()
     }
+    // The badge looks a tab up only when its host is in the supported-store
+    // list the content script keeps in storage.local (store-detect.js), so the
+    // worker finds a fresh one there, as it does after any store visit.
+    stub.storage.local.get = (_keys, cb) =>
+        cb?.({
+            [STORE_CACHE_KEY]: { ..._packStoreList(STORES), ts: Date.now() },
+        })
     stub.runtime.lastError = undefined
     const listeners = []
     stub.runtime.onMessage.addListener = fn => listeners.push(fn)
@@ -98,6 +111,12 @@ describe('background.js toolbar badge', () => {
     it('clears the badge on non-http tabs', async () => {
         await updateBadgeForTab(3, 'chrome://extensions')
         expect(badgeCalls).toEqual([{ tabId: 3, text: '' }])
+        expect(fetchCalls).toEqual([])
+    })
+
+    it('clears the badge on a tab whose host is not a supported store, asking nothing', async () => {
+        await updateBadgeForTab(6, 'https://not-a-listed-store.com/')
+        expect(badgeCalls).toEqual([{ tabId: 6, text: '' }])
         expect(fetchCalls).toEqual([])
     })
 
