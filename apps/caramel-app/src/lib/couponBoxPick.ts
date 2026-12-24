@@ -607,6 +607,27 @@ function toAnswer(o: Record<string, unknown>): Answer {
     }
 }
 
+/** The free model sometimes leaves out the quote that opens `why`, its last
+ * field (3 of 64 eval pages on 2026-12-24, each with the right pick). `why` is
+ * only a note, so read the reply without it, but only when every field that
+ * decides the pick stands before it: a missing one would read as "no box". */
+function withoutBrokenWhy(raw: string): unknown {
+    const start = raw.indexOf('{')
+    const why = raw.search(/,\s*"why"\s*:/)
+    if (start === -1 || why < start) return null
+    try {
+        const parsed: unknown = JSON.parse(`${raw.slice(start, why)}}`)
+        const fields = ['input', 'button', 'toggle', 'confidence']
+        return parsed &&
+            typeof parsed === 'object' &&
+            fields.every(field => field in parsed)
+            ? parsed
+            : null
+    } catch {
+        return null
+    }
+}
+
 function parseAnswer(raw: string): Answer | null {
     let parsed: unknown
     try {
@@ -615,7 +636,7 @@ function parseAnswer(raw: string): Answer | null {
         try {
             parsed = firstJsonObject(raw)
         } catch {
-            return null
+            parsed = withoutBrokenWhy(raw)
         }
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))

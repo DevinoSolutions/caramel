@@ -992,6 +992,11 @@ describe('the pick', () => {
             answer({ input: 7, button: 'eight' }),
             { input: 7, button: null },
         ],
+        [
+            'no opening quote before why (the free model, 2026-12-24)',
+            '{"input": 7, "button": 8, "toggle": null, "confidence": 100, "why": Coupon input, apply button found"}',
+            { input: 7, button: 8, confidence: 100, why: '' },
+        ],
     ])(
         'keeps the pick when the reply has %s',
         async (_label, reply, expected) => {
@@ -1008,6 +1013,10 @@ describe('the pick', () => {
     it.each([
         ['non-JSON prose', 'I think the promo box is number seven.'],
         ['a JSON array', '[7, 8]'],
+        [
+            'a broken why with a deciding field missing before it',
+            '{"button": 8, "why": Coupon input found", "input": 7}',
+        ],
     ])(
         'malformed output (%s) is no_pick/unparsable, logged to Sentry, never cached',
         async (_label, reply) => {
