@@ -2045,6 +2045,45 @@ export function caramelHandleUrlChanged(url) {
     return true
 }
 
+/* The session the website's sign-in relay (ExtensionSessionRelay.tsx) hands
+ * over, or null for any message that is not exactly that. It is only taken from
+ * this very window (a frame or popup posting to us has another `source`), from
+ * this page's own origin, and only when that origin is one of ours. The message
+ * is an object { token, username, image } whose token is a string of a plausible
+ * length. A username that is not a short string falls back to the default, and
+ * an image that is not an https URL is left out: both only decorate the popup,
+ * so neither is a reason to refuse a sign-in. */
+const CARAMEL_RELAY_TOKEN_MAX = 512
+const CARAMEL_RELAY_USERNAME_MAX = 200
+function caramelSessionFromRelay(ev) {
+    if (ev.source !== window) return null
+    if (ev.origin !== location.origin) return null
+    if (!CARAMEL_ALLOWED_ORIGINS.has(ev.origin)) return null
+    const data = ev.data
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+    const { token, username, image } = data
+    if (
+        typeof token !== 'string' ||
+        token === '' ||
+        token.length > CARAMEL_RELAY_TOKEN_MAX
+    )
+        return null
+    return {
+        token,
+        user: {
+            username:
+                typeof username === 'string' &&
+                username.length <= CARAMEL_RELAY_USERNAME_MAX
+                    ? username || 'CaramelUser'
+                    : 'CaramelUser',
+            image:
+                image == null || image === '' || /^https:\/\//i.test(image)
+                    ? image
+                    : undefined,
+        },
+    }
+}
+
 /* --------------------------------------------------  listeners
  *
  * Everything this file used to DO at load time lives here, in its original
@@ -2061,19 +2100,8 @@ export function initCouponRunner() {
         window.__caramel_listeners_bound = true
 
         window.addEventListener('message', ev => {
-            if (!CARAMEL_ALLOWED_ORIGINS.has(ev.origin)) return
-            if (ev.data?.token) {
-                caramelSetSession(
-                    {
-                        token: ev.data.token,
-                        user: {
-                            username: ev.data.username || 'CaramelUser',
-                            image: ev.data.image,
-                        },
-                    },
-                    tryInitialize,
-                )
-            }
+            const session = caramelSessionFromRelay(ev)
+            if (session) caramelSetSession(session, tryInitialize)
         })
         // Website→extension sign-in relay: on our own site, when the extension
         // has no session yet, announce ourselves — a signed-in page answers
