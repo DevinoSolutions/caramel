@@ -1,3 +1,4 @@
+import { env } from '@/lib/env'
 import { firstJsonObject } from '@/lib/llmJson'
 import { chat, OpenRouterError } from '@/lib/openrouter'
 import { createTtlLruCache } from '@/lib/ttlLruCache'
@@ -25,6 +26,35 @@ export const CATEGORY_ENUM = [
 ] as const
 
 export type Category = (typeof CATEGORY_ENUM)[number]
+
+// What each label covers, in the prompt. Without it Claude Haiku 5.5 filed a
+// tent under "travel" and a sofa under "apparel" (36-38 of the 41 eval carts;
+// 40-41 with it, evals/SCOREBOARD.md 2026-12-24).
+const CATEGORY_MEANING: Record<Category, string> = {
+    apparel: 'clothing and everyday shoes',
+    beauty: 'makeup, skincare, hair care, fragrance',
+    books_media: 'books, music, films',
+    electronics: 'computers, phones, audio, appliances with a screen or chip',
+    food_grocery: 'food and drink',
+    health_supplements: 'vitamins, supplements, medical and wellness products',
+    home_garden: 'furniture, bedding, kitchen, decor, garden',
+    jewelry_accessories: 'jewelry, watches, bags, small accessories',
+    office_supplies: 'paper, ink, desk and school supplies',
+    pet: 'anything for animals',
+    services_subscriptions:
+        'paid plans, software, memberships, online services',
+    sports_outdoors:
+        'sports, fitness, running, camping and hiking gear, including sports shoes',
+    tools_hardware: 'power tools, hand tools, building hardware',
+    toys_games: 'toys, board games, video games',
+    travel: 'flights, hotels, car rental, trips',
+    other: 'nothing above fits, or the page is not a shop (documentation, news, social media, sign-in pages, gibberish)',
+}
+
+// An `anthropic/...` name reaches only Claude through the Devino proxy, and the
+// proxy names who answered in a reply header. The privacy page says Claude does
+// this, so an answer from anybody else is dropped: no category, no stand-in.
+const ANTHROPIC_PIN = 'anthropic/'
 
 // Abort deadline for the model call (eval-gated together with maxTokens).
 const CLASSIFY_TIMEOUT_MS = 7000
@@ -75,7 +105,9 @@ function buildMessages(s: CartSignals) {
         site_name: s.og_site_name || '',
         cart_items: (s.cart_items || []).slice(0, 6),
     }
-    const allowed = CATEGORY_ENUM.join(', ')
+    const allowed = CATEGORY_ENUM.map(
+        category => `${category}: ${CATEGORY_MEANING[category]}`,
+    ).join('\n')
     return [
         {
             role: 'system' as const,
@@ -83,7 +115,8 @@ function buildMessages(s: CartSignals) {
                 'You classify e-commerce carts into a category so the app can show relevant coupons. ' +
                 'You get a compact JSON snapshot of the shop and cart. ' +
                 `Return JSON ONLY, schema: {"primary":"<one_of>","secondary":"<one_of_or_null>","confidence":0..1}. ` +
-                `Allowed categories: ${allowed}. ` +
+                'Judge by what the cart items are and what the shop mainly sells. ' +
+                `Allowed categories, spelled exactly like this:\n${allowed}\n` +
                 `Use "other" only when nothing fits. Use secondary when two categories are plausibly valid (e.g. a gift store with both jewelry and apparel).`,
         },
         {
@@ -257,22 +290,23 @@ export async function classifyCart(
     try {
         raw = await chat(messages, {
             responseFormat: 'json_object',
-            // F-017: 600, not the original 120 — the default model
-            // (openai/gpt-5-mini) is a REASONING model whose hidden
-            // reasoning tokens count against max_tokens; at 120 nearly
-            // every call spent the whole budget reasoning and truncated
-            // (finish_reason "length") with content:null before emitting
-            // any visible JSON -> "empty response" on ~95% of live calls.
-            // Sized empirically against the eval suite (see
-            // evals/SCOREBOARD.md, 2026-07-11): observed completion max
-            // 316 tokens (256 reasoning + the JSON answer), so 600 is ~2x
-            // headroom; measured cost is identical to a 400 cap (the
-            // model stops naturally under both) and p95 latency 5965ms
-            // fits timeoutMs below with margin. Change this only through
-            // another eval-gated run (evals/README.md §Codify).
+            // F-017: 600, not the original 120. Hidden reasoning counts against
+            // max_tokens, and at 120 a reasoning model spent it all before the
+            // JSON ("empty response" on ~95% of live calls, 2026-07-11). Claude
+            // Haiku 5.5 used at most 37 tokens at `low` on the eval carts.
+            // Change this only through an eval-gated run (evals/README.md
+            // §Codify).
             maxTokens: 600,
+            // Ignored for Claude Haiku 5.5, which takes no temperature (the
+            // proxy leaves it out); kept for the free pin the CI eval runs on.
             temperature: 0,
+            // Haiku 5.5 thinks before it answers; `low` scored the same as
+            // `medium` on the eval carts with a shorter tail.
+            reasoningEffort: 'low',
             timeoutMs: CLASSIFY_TIMEOUT_MS,
+            onlyProvider: env.OPENROUTER_MODEL.startsWith(ANTHROPIC_PIN)
+                ? 'anthropic'
+                : undefined,
             // No paid-fallback headers: the 7 s abort is under MIN_PAID_PATH_DEADLINE_SECONDS (20 s) and the route is guest-reachable.
         })
     } catch (e) {

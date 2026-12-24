@@ -193,7 +193,7 @@ describe('parseServerEnv', () => {
     it('(e) optional vars absent succeed with schema defaults', () => {
         const parsed = parseServerEnv(validServerFixture)
         expect(parsed.BCRYPT_SALT_ROUNDS).toBe(10)
-        expect(parsed.OPENROUTER_MODEL).toBe('anthropic/claude-haiku-4.5')
+        expect(parsed.OPENROUTER_MODEL).toBe('anthropic/claude-haiku-5-5')
         expect(parsed.ALLOWED_ORIGINS).toBe('')
         expect(parsed.SENDLY_FROM_EMAIL).toBe('no_reply@grabcaramel.com')
         expect(parsed.SENDLY_FROM_NAME).toBe('Caramel')

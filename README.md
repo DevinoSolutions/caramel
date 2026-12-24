@@ -124,7 +124,7 @@ The app serves its own coupon catalog from `DATABASE_URL`, so this is **unset in
 | `BCRYPT_SALT_ROUNDS`                     | `10`                                   |
 | `ALLOWED_ORIGINS`                        | blank (same-origin + extensions only)  |
 | `SENDLY_FROM_EMAIL` / `SENDLY_FROM_NAME` | `no_reply@grabcaramel.com` / `Caramel` |
-| `OPENROUTER_MODEL`                       | `anthropic/claude-haiku-4.5`           |
+| `OPENROUTER_MODEL`                       | `anthropic/claude-haiku-5-5`           |
 
 (`NODE_ENV` is deliberately absent from `.env.example`: it is framework-managed — Next.js sets it per command and env files cannot override it.)
 

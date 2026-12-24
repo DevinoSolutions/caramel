@@ -273,7 +273,7 @@ const serverObjectSchema = z.object({
             (v?.trim() || DEFAULT_OPENROUTER_API_URL).replace(/\/+$/, ''),
         )
         .pipe(z.url()),
-    OPENROUTER_MODEL: z.string().default('anthropic/claude-haiku-4.5'),
+    OPENROUTER_MODEL: z.string().default('anthropic/claude-haiku-5-5'),
     // Coupon-box pick (POST /api/extension/coupon-box-pick): when the
     // extension's rules cannot find a store's coupon box, it may send a
     // trimmed page outline and a model picks the box. OFF by default; a strict
