@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { STORE_CACHE_KEY, _packStoreList } from '../store-list.js'
 
 // The badge count shares the per-IP burst budget (20 requests in 2s) with the
 // coupon list a shopper opens at checkout. Restoring a window of tabs used to
@@ -38,6 +39,13 @@ function installWorkerRealm() {
         stub.storage[area].set = (_items, cb) => cb?.()
         stub.storage[area].remove = (_keys, cb) => cb?.()
     }
+    // The badge looks a tab up only when its host is in the supported-store
+    // list the content script keeps in storage.local (store-detect.js), so the
+    // worker finds a fresh one there, as it does after any store visit.
+    stub.storage.local.get = (_keys, cb) =>
+        cb?.({
+            [STORE_CACHE_KEY]: { ..._packStoreList(STORES), ts: Date.now() },
+        })
     stub.runtime.lastError = undefined
     const listeners = []
     stub.runtime.onMessage.addListener = fn => listeners.push(fn)
@@ -75,7 +83,13 @@ beforeEach(() => {
 
 const flush = () => new Promise(r => setTimeout(r, 0))
 let n = 0
-const fresh = () => `store-${++n}-${Date.now()}.example`
+// Every host this suite uses is a listed store of its own, so each one has a
+// count of its own to ask for (the request names the list's row, not the host).
+const STORES = Array.from({ length: 300 }, (_, i) => ({
+    domain: `store-${i + 1}.example.com`,
+    couponInput: '//input',
+}))
+const fresh = () => `store-${++n}.example.com`
 
 describe('the toolbar badge does not burst the shared rate limit', () => {
     it('counts nothing for tabs that load out of sight', async () => {

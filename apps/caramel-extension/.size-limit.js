@@ -472,7 +472,12 @@ module.exports = [
         // another extension, refuses the popup's account calls from a content
         // script, and checks a coupon id and a caller id before using them.
         // Measured 26.17 kB (+0.53 kB).
-        limit: '26.5 KB',
+        // 2026-12-24, raised 26.5 -> 29.5 kB: the toolbar badge decides on the
+        // device whether a tab is a supported store, so the worker now holds the
+        // store list's reader (store-list.js: the cache format and the host rule
+        // it shares with the page) and the list's own refresh. Measured 29.15 kB
+        // with both changes (25.64 kB before them: +0.53 kB and +2.97 kB).
+        limit: '29.5 KB',
         brotli: false,
     },
     {
