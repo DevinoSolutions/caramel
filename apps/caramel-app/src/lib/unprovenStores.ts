@@ -9,9 +9,9 @@ import type { CouponStatus } from './coupons'
  * A store belongs here only when EVERY `valid` it has is unproven, because the
  * list works per store. Left out for that reason, although their check accepts
  * anything too: hellofresh.com, petcarerx.com and wearewild.com (some codes
- * passed a different check, in the store's own cart API), ford.com and
- * beginningboutique.com (codes there took money off in an earlier check). Their
- * unproven codes need a new check instead.
+ * passed a different check, in the store's own cart API), ford.com,
+ * beginningboutique.com and spirithalloween.com (codes there took money off in
+ * an earlier check). Their unproven codes need a new check instead.
  *
  * Display only: the catalog keeps its `valid`, and the store page's index
  * verdict still counts it. New checks at such a store already store `valid`
@@ -37,7 +37,6 @@ export const STORES_THAT_ACCEPT_ANY_CODE: readonly string[] = [
     'regatta.com',
     'rosettastone.com',
     'smartbuyglasses.com',
-    'spirithalloween.com',
     'zgallerie.com',
 ]
 

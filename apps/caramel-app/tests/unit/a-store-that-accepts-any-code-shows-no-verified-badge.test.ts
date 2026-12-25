@@ -73,6 +73,7 @@ describe('a store that also accepted a made-up code', () => {
         'ford.com',
         'hellofresh.com',
         'petcarerx.com',
+        'spirithalloween.com',
         'wearewild.com',
     ])('%s keeps its badges: not every code there is unproven', store => {
         expect(shopperStatus(store, 'valid')).toBe('valid')
