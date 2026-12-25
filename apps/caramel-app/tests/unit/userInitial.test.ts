@@ -31,7 +31,7 @@ describe('userInitial', () => {
     })
 
     it('uppercases a lowercase source', () => {
-        expect(userInitial({ email: 'ben.amos94@hotmail.com' })).toBe('B')
+        expect(userInitial({ email: 'bella@example.com' })).toBe('B')
     })
 })
 
