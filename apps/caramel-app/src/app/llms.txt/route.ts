@@ -7,6 +7,7 @@ import {
 } from '@/lib/brandLinks'
 import { BASE_URL } from '@/lib/env.client'
 import { DOCS_PATH } from '@/lib/marketing/docsContent'
+import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 
@@ -53,6 +54,9 @@ const LLMS_TXT = `# Caramel
 - [The Honey extension, explained](${origin}${HONEY_GUIDE_PATH}): what PayPal
   Honey does, how it makes money, the affiliate-link controversy and
   lawsuit, and how Caramel differs, every claim sourced.
+- [Coupon code not working?](${origin}${CODE_REFUSED_PATH}): what the exact
+  message at a Shopify, WooCommerce, PrestaShop or Magento checkout means when
+  it refuses a code, and what to change.
 - [Agent setup](${origin}/agent-setup): onboard an AI coding agent; the
   machine-readable instructions are at ${origin}/agent-setup/prompt.md.
 - [Coupon API](${origin}/api/coupons): public, read-only JSON; query with

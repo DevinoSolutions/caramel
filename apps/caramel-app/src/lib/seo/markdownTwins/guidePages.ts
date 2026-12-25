@@ -1,6 +1,13 @@
 import { attachSignals } from '@/lib/couponSignals'
 import { listCoupons, listTopSites } from '@/lib/couponsRepo'
 import {
+    CODE_REFUSED_BODY,
+    CODE_REFUSED_CHECKED_ON,
+    CODE_REFUSED_FAQ,
+    REFUSAL_REASONS,
+    REFUSAL_SOURCES,
+} from '@/lib/seo/codeRefusedGuide'
+import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
     COMPARISON_FAQ,
@@ -112,6 +119,44 @@ function buildHoneyGuide(): MarkdownPageContent {
             ),
             `${markdownText(HONEY_GUIDE_BODY.onwardBefore)}${markdownLink(HONEY_GUIDE_BODY.homeLink, `${origin}/`)}${markdownText(HONEY_GUIDE_BODY.onwardBetween)}${markdownLink(HONEY_GUIDE_BODY.comparisonLink, `${origin}${COMPARISON_PATH}`)}${markdownText(HONEY_GUIDE_BODY.onwardAfter)}`,
             sources(order),
+        ].join('\n\n'),
+    }
+}
+
+function buildCodeRefusedGuide(): MarkdownPageContent {
+    return {
+        title: CODE_REFUSED_BODY.heading,
+        summary: CODE_REFUSED_BODY.summary,
+        body: [
+            ...REFUSAL_REASONS.flatMap(reason => [
+                `## ${markdownText(reason.heading)}`,
+                `${CODE_REFUSED_BODY.messagesLabel}:`,
+                reason.messages
+                    .map(
+                        message =>
+                            `- "${markdownText(message.text)}" (${REFUSAL_SOURCES[message.source].system})`,
+                    )
+                    .join('\n'),
+                `${CODE_REFUSED_BODY.meaningLabel}: ${markdownText(reason.meaning)}`,
+                `${CODE_REFUSED_BODY.todoLabel}: ${markdownText(reason.todo)}`,
+            ]),
+            `${markdownLink(CODE_REFUSED_BODY.installLead, `${origin}/apps`)} ${markdownText(GUIDE_BODY.installBody)}`,
+            `## ${CODE_REFUSED_BODY.faqHeading}`,
+            ...CODE_REFUSED_FAQ.map(
+                item =>
+                    `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
+            ),
+            `${markdownText(CODE_REFUSED_BODY.onwardBefore)}${markdownLink(CODE_REFUSED_BODY.directoryLink, `${origin}${directoryPath()}`)}${markdownText(CODE_REFUSED_BODY.onwardAfter)}`,
+            `## ${GUIDE_BODY.sourcesHeading}`,
+            markdownText(
+                `${GUIDE_BODY.checkedOn} ${formatComparisonDate(CODE_REFUSED_CHECKED_ON)}${CODE_REFUSED_BODY.sourceNote}`,
+            ),
+            Object.values(REFUSAL_SOURCES)
+                .map(
+                    source =>
+                        `- ${source.system}: ${markdownLink(source.title, source.url)}`,
+                )
+                .join('\n'),
         ].join('\n\n'),
     }
 }
@@ -260,6 +305,7 @@ async function buildStoreDirectory(): Promise<MarkdownPageContent> {
 export const guidePageBuilders = {
     '/honey-extension': buildHoneyGuide,
     '/compare/coupon-extensions': buildComparison,
+    '/coupon-code-not-working': buildCodeRefusedGuide,
     '/coupons': buildCouponHub,
     '/coupons/stores': buildStoreDirectory,
 } satisfies Record<

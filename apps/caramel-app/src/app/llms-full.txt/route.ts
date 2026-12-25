@@ -10,6 +10,13 @@ import { BASE_URL } from '@/lib/env.client'
 import { faqItems } from '@/lib/faqItems'
 import { DOCS_PATH } from '@/lib/marketing/docsContent'
 import {
+    CODE_REFUSED_BODY,
+    CODE_REFUSED_FAQ,
+    CODE_REFUSED_PATH,
+    REFUSAL_REASONS,
+    REFUSAL_SOURCES,
+} from '@/lib/seo/codeRefusedGuide'
+import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
     COMPARISON_FAQ,
@@ -59,6 +66,20 @@ const comparisonFaq = COMPARISON_FAQ.map(
 // list above (honeyExtensionGuide.ts states nothing extensionComparison.ts
 // does not), so this section adds no second list.
 const honeyGuideFaq = HONEY_GUIDE_FAQ.map(
+    item => `### ${item.question}\n\n${item.answer}`,
+).join('\n\n')
+
+const refusalReasons = REFUSAL_REASONS.map(
+    reason =>
+        `### ${reason.heading}\n\n${reason.messages
+            .map(
+                message =>
+                    `- "${message.text}" (${REFUSAL_SOURCES[message.source].system})`,
+            )
+            .join('\n')}\n\n${reason.meaning} ${reason.todo}`,
+).join('\n\n')
+
+const codeRefusedFaq = CODE_REFUSED_FAQ.map(
     item => `### ${item.question}\n\n${item.answer}`,
 ).join('\n\n')
 
@@ -133,6 +154,16 @@ ${HONEY_GUIDE_SUMMARY}
 
 ${honeyGuideFaq}
 
+## ${CODE_REFUSED_BODY.heading}
+
+The page, with its sources: ${origin}${CODE_REFUSED_PATH}
+
+${CODE_REFUSED_BODY.summary}
+
+${refusalReasons}
+
+${codeRefusedFaq}
+
 ## Key pages
 
 - [Home](${origin}/): what Caramel is and how it works.
@@ -144,6 +175,8 @@ ${honeyGuideFaq}
 - [The Honey extension, explained](${origin}${HONEY_GUIDE_PATH}): what PayPal
   Honey does, how it makes money, the controversy and lawsuit, and how Caramel
   differs.
+- [Coupon code not working?](${origin}${CODE_REFUSED_PATH}): what the exact
+  message at a checkout means when it refuses a code, and what to change.
 - [Coupons](${origin}/coupons): browse the full coupon catalog.
 - [Store coupon pages](${origin}/coupons/amazon.com): per-store codes, one page
   per store domain, e.g. /coupons/amazon.com or /coupons/nike.com.

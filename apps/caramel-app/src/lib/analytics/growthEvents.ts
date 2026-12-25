@@ -29,6 +29,7 @@ export type InstallCtaPlacement =
     | 'supported_stores'
     | 'compare_extensions'
     | 'honey_extension'
+    | 'code_refused_guide'
     | 'home_features'
     | 'coupons_section'
     | 'coupons_inline'

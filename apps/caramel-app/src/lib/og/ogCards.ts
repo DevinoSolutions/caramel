@@ -132,6 +132,11 @@ const PAGE_CARDS = {
         support: 'What changed, every claim sourced',
         icon: 'brand:honey',
     },
+    'coupon-code-not-working': {
+        type: 'help',
+        headline: 'Coupon code not working?',
+        support: 'What the checkout message means',
+    },
     // The index of the agent guides names no single agent: general icon.
     'agent-setup': {
         type: 'agent-setup',

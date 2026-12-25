@@ -8,6 +8,7 @@ export const MARKDOWN_TWIN_PATHS = [
     '/docs',
     '/honey-extension',
     '/compare/coupon-extensions',
+    '/coupon-code-not-working',
     '/coupons',
     '/coupons/stores',
     '/coupons/:store',
