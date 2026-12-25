@@ -26,8 +26,7 @@
 // extension was pulled from Chrome (its install link showed "This item is not
 // available" from Canada; could be regional); that SimplyCodes needs no
 // account (its site blocks automated reads and no store listing says so);
-// Edge builds of SimplyCodes and Coupert (the Edge store page only renders in
-// a browser); that Honey stopped earning commissions when no code applies;
+// that Honey stopped earning commissions when no code applies;
 // any Honey user-loss or merchant-count figure; other affiliate networks
 // dropping Honey. PayPal's "merchants ultimately decide" line is USA TODAY's
 // reported speech, so it is attributed to USA TODAY, never quoted.
@@ -111,6 +110,11 @@ export const COMPARISON_SOURCES = {
         publisher: 'Chrome Web Store',
         url: 'https://chromewebstore.google.com/detail/gfkpklgmocbcbdabfellcnikamdaeajd',
     },
+    simplyCodesEdge: {
+        title: 'SimplyCodes: Verified Coupons',
+        publisher: 'Microsoft Edge Add-ons',
+        url: 'https://microsoftedge.microsoft.com/addons/detail/simplycodes-coupons-code/onkfibnhmkfjacdcodpdfdlmnhjleafm',
+    },
     simplyCodesFirefoxVersions: {
         title: 'SimplyCodes version history (release notes for 2.10.0, August 3, 2026)',
         publisher: 'Firefox Add-ons',
@@ -145,6 +149,11 @@ export const COMPARISON_SOURCES = {
         title: 'Coupert',
         publisher: 'Chrome Web Store',
         url: 'https://chromewebstore.google.com/detail/mfidniedemcgceagapgdekdbmanojomk',
+    },
+    coupertEdge: {
+        title: 'Coupert - Automatic Coupon Finder & Cash Back',
+        publisher: 'Microsoft Edge Add-ons',
+        url: 'https://microsoftedge.microsoft.com/addons/detail/coupert-automatic-coupo/pefhciejnkgdgoahgfeklebcbpmhnhhd',
     },
     coupertFirefox: {
         title: 'Coupert',
@@ -269,10 +278,11 @@ export const COMPARED_EXTENSIONS: ReadonlyArray<ComparedExtension> = [
         revenue: 'Says it may earn a commission when you buy through its links',
         rewards: 'Tokens and prize bags, removed in August 2026',
         account: 'Not stated in its store listings',
-        browsers: 'Chrome, Firefox, Safari',
+        browsers: 'Chrome, Edge, Firefox, Safari',
         sourceCode: 'None found',
         sources: [
             'simplyCodesChrome',
+            'simplyCodesEdge',
             'simplyCodesFirefoxVersions',
             'simplyCodesSafari',
         ],
@@ -297,12 +307,13 @@ export const COMPARED_EXTENSIONS: ReadonlyArray<ComparedExtension> = [
         rewards: 'Cash Back',
         account:
             'Firefox and Safari how-tos have you sign up or log in; on Chrome, signing in is for tracking and withdrawing Cash Back',
-        browsers: 'Chrome, Firefox, Safari',
+        browsers: 'Chrome, Edge, Firefox, Safari',
         sourceCode: 'None found',
         sources: [
             'coupertFree',
             'coupertMoney',
             'coupertChrome',
+            'coupertEdge',
             'coupertFirefox',
             'coupertSafari',
             'coupertPureChrome',
