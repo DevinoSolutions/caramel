@@ -23,6 +23,8 @@ import {
     type ComparisonFaqItem,
     type ComparisonSourceId,
     HONEY_TIMELINE,
+    STORE_LISTINGS_CHECKED_ON,
+    formatComparisonDate,
 } from '@/lib/seo/extensionComparison'
 
 export const HONEY_GUIDE_PATH = '/honey-extension'
@@ -44,12 +46,13 @@ export const CARAMEL_ROW = /*#__PURE__*/ compared('Caramel')
 
 /** The opening answer: what an answer engine should be able to quote alone. */
 export const HONEY_GUIDE_SUMMARY =
-    "Honey is a free browser extension from PayPal that looks for coupon codes at checkout and applies them for you. It is still available in 2026. It says merchants may pay it affiliate commissions when you use it, and it gives PayPal Rewards points. Since December 2024 it has faced allegations that it replaced creators' affiliate links with its own, and a proposed class action brought by creators over Honey is going forward in a U.S. federal court."
+    "Honey is a free browser extension from PayPal that looks for coupon codes at checkout and applies them for you. It is still available in 2026 for Chrome, Edge, Safari and Opera, but PayPal ends it on Firefox on December 30, 2026. It says merchants may pay it affiliate commissions when you use it, and it gives PayPal Rewards points. Since December 2024 it has faced allegations that it replaced creators' affiliate links with its own, and a proposed class action brought by creators over Honey is going forward in a U.S. federal court."
 
 /** The sources behind HONEY_GUIDE_SUMMARY, footnoted right after it. */
 export const HONEY_GUIDE_SUMMARY_SOURCES: ReadonlyArray<ComparisonSourceId> = [
     'honeyHelpWhat',
     'honeyChrome',
+    'honeyHelpFirefox',
     'honeyHelpMoney',
     'fortune',
     'courtOrder2026',
@@ -128,11 +131,11 @@ export const HONEY_GUIDE_FAQ: ReadonlyArray<HoneyGuideFaqItem> = [
         answer: /*#__PURE__*/ comparisonAnswer(
             'Is Honey still available in 2026?',
         ),
-        sources: ['honeyChrome', 'honeyFirefox', 'honeyHelpWhat'],
+        sources: ['honeyChrome', 'honeyHelpFirefox', 'honeyHelpWhat'],
     },
     {
         question: 'Is there a Honey Chrome extension?',
-        answer: 'Yes. PayPal Honey has a Chrome extension, listed on the Chrome Web Store as "Honey: Automated Coupons & Rewards". When checked on September 26, 2026, the listing showed 13,000,000 users and a September 8, 2026 update. Caramel also ships as a Chrome extension.',
+        answer: `Yes. PayPal Honey has a Chrome extension, listed on the Chrome Web Store as "Honey: Automated Coupons & Rewards". When checked on ${formatComparisonDate(STORE_LISTINGS_CHECKED_ON)}, the listing showed 11 million users and an October 29, 2026 update. Caramel also ships as a Chrome extension.`,
         sources: ['honeyChrome', 'caramelSource'],
     },
     {
@@ -142,8 +145,8 @@ export const HONEY_GUIDE_FAQ: ReadonlyArray<HoneyGuideFaqItem> = [
     },
     {
         question: 'Is Honey available for Firefox?',
-        answer: 'Honey has a Firefox add-on, but its listing on Firefox Add-ons was last updated in February 2021, while its Chrome Web Store listing was updated on September 8, 2026. Caramel ships the same extension for Firefox as for Chrome, Edge and Safari.',
-        sources: ['honeyFirefox', 'honeyChrome', 'caramelSource'],
+        answer: 'Not from December 30, 2026 on. PayPal says the Honey extension "will no longer be available on Firefox beginning December 30, 2026"; it stays on Chrome, Safari, Edge and Opera. Honey rewards and settings are not affected, and you can still manage them on the Honey website in Firefox. If you want a coupon extension in Firefox, Caramel runs there, free and without an account.',
+        sources: ['honeyHelpFirefox', 'honeyFirefox', 'caramelSource'],
     },
     {
         question: 'How is Caramel different from Honey?',
