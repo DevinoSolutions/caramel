@@ -135,9 +135,26 @@ describe('storeSearchTerm', () => {
         expect(storeSearchTerm('amaz')).toBe('amaz')
         expect(storeSearchTerm('https://www.ama')).toBe('ama')
         expect(storeSearchTerm('amazon.c')).toBe('amazon.c')
-        expect(storeSearchTerm('spanish boot company')).toBe(
-            'spanish boot company',
-        )
+    })
+
+    it('joins a store name the way its domain writes it', () => {
+        expect(storeSearchTerm('Best Buy')).toBe('bestbuy')
+        expect(storeSearchTerm("Macy's")).toBe('macys')
+        expect(storeSearchTerm('Macy’s')).toBe('macys')
+        expect(storeSearchTerm('H&M')).toBe('hm')
+        expect(storeSearchTerm('Bath & Body Works')).toBe('bathandbodyworks')
+        expect(storeSearchTerm('Lancôme')).toBe('lancome')
+        expect(storeSearchTerm('best buy.com')).toBe('bestbuy.com')
+        expect(storeSearchTerm('coca-cola')).toBe('coca-cola')
+        expect(storeSearchTerm('Dr. Martens')).toBe('drmartens')
+        expect(storeSearchTerm('H & M')).toBe('hm')
+        expect(storeSearchTerm('Barnes&Noble')).toBe('barnesandnoble')
+        expect(storeSearchTerm('Macy’s.com')).toBe('macys.com')
+    })
+
+    it('keeps text no domain can hold, so it finds nothing instead of everything', () => {
+        expect(storeSearchTerm('アマゾン')).not.toBe('')
+        expect(storeSearchTerm('アマゾン.c')).toBe('アマゾン.c')
     })
 
     it('does not turn an email address into its mail provider', () => {

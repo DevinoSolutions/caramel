@@ -2,6 +2,7 @@
 
 import InstallCallout from '@/components/growth/InstallCallout'
 import Loader from '@/components/Loader'
+import { isValidUrl } from '@/lib/urlHelper'
 import { AnimatePresence, motion } from 'framer-motion'
 import debounce from 'lodash.debounce'
 import { useEffect, useRef, useState } from 'react'
@@ -27,8 +28,15 @@ export default function SearchSection({
     const topSites = initialTopSites
     const [loading, setLoading] = useState(false)
     const [searched, setSearched] = useState(false)
+    const [failed, setFailed] = useState(false)
+    // Only the newest search may answer: a slow earlier reply must not replace
+    // it, nor land in a box that has been cleared since.
+    const latestSearch = useRef(0)
 
     const runSearch = async (q: string) => {
+        const thisSearch = ++latestSearch.current
+        let found: string[] = []
+        let searchFailed = false
         setLoading(true)
         try {
             setSites([])
@@ -37,11 +45,18 @@ export default function SearchSection({
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ query: q }),
             })
+            if (!res.ok) throw new Error(`search answered ${res.status}`)
             const data = await res.json()
-            setSites(data.sites || [])
+            found = data.sites || []
         } catch (err) {
+            // A failed search says nothing about the store, so it must not end
+            // in "We don't support that store yet".
+            searchFailed = true
             console.error('[search-supported-sites]', err)
         }
+        if (thisSearch !== latestSearch.current) return
+        setSites(found)
+        setFailed(searchFailed)
         setLoading(false)
         setSearched(true)
     }
@@ -50,12 +65,15 @@ export default function SearchSection({
     useEffect(() => () => debouncedSearch.cancel(), [debouncedSearch])
 
     useEffect(() => {
+        // Any edit makes an unanswered earlier search stale.
+        latestSearch.current++
         // The API answers nothing for a one-character term (T-6226), so the
         // box stays idle until there are two characters to look up.
         if (query.trim().length < 2) {
             // A search queued for an earlier, longer value must not land on
             // top of the idle state.
             debouncedSearch.cancel()
+            setLoading(false)
             setSites([])
             setSearched(false)
         } else {
@@ -77,11 +95,15 @@ export default function SearchSection({
                 </h1>
 
                 <input
-                    type="url"
-                    inputMode="url"
+                    // Not type/inputMode "url": the iPhone's URL keyboard has
+                    // no space bar, and shoppers type names like "Best Buy".
+                    type="text"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={query}
                     onChange={e => setQuery(e.target.value)}
-                    placeholder="https://example.com"
+                    placeholder="Store name or website"
                     aria-label="Search for a supported store"
                     className="border-caramel/30 focus:border-caramel dark:bg-darkSurface w-full rounded-full border-2 bg-white px-6 py-4 text-lg placeholder-gray-400 shadow-md outline-none transition-all focus:shadow-lg sm:text-base dark:text-white dark:placeholder-gray-500 dark:focus:border-orange-400"
                 />
@@ -133,14 +155,34 @@ export default function SearchSection({
                             </div>
                         ) : (
                             <>
-                                {searched && (
+                                {searched && failed && (
+                                    <div
+                                        role="alert"
+                                        className="border-caramel/20 flex flex-col items-center gap-4 rounded-3xl border p-8 text-center text-gray-700 sm:p-6 dark:text-gray-300"
+                                    >
+                                        <p>
+                                            The search didn’t go through. Please
+                                            try again.
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={() => runSearch(query)}
+                                            className="bg-caramel focus-visible:ring-caramel dark:focus-visible:ring-offset-darkBg rounded-full px-8 py-3 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                                        >
+                                            Search again
+                                        </button>
+                                    </div>
+                                )}
+                                {searched && !failed && (
                                     <SuggestionForm
                                         resetValue={() => {
                                             setQuery('')
                                             setSites([])
                                             setSearched(false)
                                         }}
-                                        initialValue={query}
+                                        initialValue={
+                                            isValidUrl(query) ? query : ''
+                                        }
                                     />
                                 )}{' '}
                                 {/* Freshest first: this strip is the proof that
