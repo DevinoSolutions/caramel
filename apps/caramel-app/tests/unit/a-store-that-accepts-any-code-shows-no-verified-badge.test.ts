@@ -66,13 +66,17 @@ describe('a store that also accepted a made-up code', () => {
         },
     )
 
-    // Some of their codes passed a check in the store's own cart API.
-    it.each(['hellofresh.com', 'petcarerx.com', 'wearewild.com'])(
-        '%s keeps its badges: not every code there is unproven',
-        store => {
-            expect(shopperStatus(store, 'valid')).toBe('valid')
-        },
-    )
+    // Some of their codes passed a check in the store's own cart API, or took
+    // money off in an earlier one.
+    it.each([
+        'beginningboutique.com',
+        'ford.com',
+        'hellofresh.com',
+        'petcarerx.com',
+        'wearewild.com',
+    ])('%s keeps its badges: not every code there is unproven', store => {
+        expect(shopperStatus(store, 'valid')).toBe('valid')
+    })
 
     it('leaves every other store and every other status alone', () => {
         expect(shopperStatus('example.com', 'valid')).toBe('valid')

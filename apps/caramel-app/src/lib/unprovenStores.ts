@@ -2,13 +2,16 @@ import type { CouponStatus } from './coupons'
 
 /**
  * Stores where our check also accepted a made-up code (measured 2026-12-23,
- * T-24939; seven more on 2026-12-24). There "accepted" proves nothing about a
- * code, so none of their codes may carry the Verified badge.
+ * T-24939; six more on 2026-12-24 and six on 2026-12-25). There "accepted"
+ * proves nothing about a code, so none of their codes may carry the Verified
+ * badge.
  *
  * A store belongs here only when EVERY `valid` it has is unproven, because the
- * list works per store. hellofresh.com, petcarerx.com and wearewild.com are
- * left out for that reason: some of their codes passed a different check, in
- * the store's own cart API. Their unproven codes need a new check instead.
+ * list works per store. Left out for that reason, although their check accepts
+ * anything too: hellofresh.com, petcarerx.com and wearewild.com (some codes
+ * passed a different check, in the store's own cart API), ford.com and
+ * beginningboutique.com (codes there took money off in an earlier check). Their
+ * unproven codes need a new check instead.
  *
  * Display only: the catalog keeps its `valid`, and the store page's index
  * verdict still counts it. New checks at such a store already store `valid`
@@ -17,16 +20,21 @@ import type { CouponStatus } from './coupons'
  */
 export const STORES_THAT_ACCEPT_ANY_CODE: readonly string[] = [
     'allivet.com',
+    'autodoc.co.uk',
     'bananarepublic.ca',
     'bananarepublicfactory.gapfactory.com',
     'benefitcosmetics.com',
-    'ford.com',
+    'brownies.com',
+    'crewclothing.co.uk',
+    'harrys.com',
     'inkcartridges.com',
     'jensonusa.com',
     'jjill.com',
     'keds.com',
     'lacoste.com',
+    'lulus.com',
     'movavi.com',
+    'regatta.com',
     'rosettastone.com',
     'smartbuyglasses.com',
     'spirithalloween.com',
