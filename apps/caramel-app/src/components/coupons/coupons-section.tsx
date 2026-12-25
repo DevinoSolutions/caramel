@@ -473,6 +473,7 @@ export default function CouponsSection({
                                             coupon={coupon}
                                             index={index}
                                             now={now}
+                                            showStore={!groupFailing}
                                         />
                                     ))}
                                 </AnimatePresence>

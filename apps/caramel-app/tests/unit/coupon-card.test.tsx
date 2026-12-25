@@ -36,6 +36,29 @@ const baseCoupon: Coupon = {
 
 afterEach(cleanup)
 
+describe('CouponCard names its store where a list mixes stores', () => {
+    it('links the store above the title', () => {
+        render(
+            <CouponCard
+                now={Date.now()}
+                coupon={baseCoupon}
+                index={0}
+                showStore
+            />,
+        )
+        expect(
+            screen
+                .getByRole('link', { name: 'example.com' })
+                .getAttribute('href'),
+        ).toBe('/coupons/example.com')
+    })
+
+    it("stays without it on a store's own page", () => {
+        render(<CouponCard now={Date.now()} coupon={baseCoupon} index={0} />)
+        expect(screen.queryByTestId('coupon-store')).toBeNull()
+    })
+})
+
 describe('CouponCard — worked-ago trust line (W1)', () => {
     it('shows "Worked Xh ago" when lastWorkedAt is recent', () => {
         const twoHoursAgo = new Date(
