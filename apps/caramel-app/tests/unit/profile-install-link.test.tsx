@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import GetStartedChecklist from '@/app/profile/sections/GetStartedChecklist'
 import ProfileInstallLink from '@/components/profile/ProfileInstallLink'
+import type { ProfileOverview } from '@/lib/profile/types'
 import { SurfaceProvider } from '@/lib/surface/SurfaceProvider'
 import {
     cleanup,
@@ -23,16 +25,15 @@ const CHROME =
 const ANDROID =
     'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Mobile Safari/537.36'
 
-function openOn(userAgent: string) {
+function openOn(
+    userAgent: string,
+    page = <ProfileInstallLink placement="profile_checklist" />,
+) {
     Object.defineProperty(window.navigator, 'userAgent', {
         value: userAgent,
         configurable: true,
     })
-    render(
-        <SurfaceProvider>
-            <ProfileInstallLink placement="profile_checklist" />
-        </SurfaceProvider>,
-    )
+    render(<SurfaceProvider>{page}</SurfaceProvider>)
     return () => screen.getByRole('link', { name: 'Get the extension' })
 }
 
@@ -65,5 +66,23 @@ describe('"Get the extension" on the profile page', () => {
 
     it('opens /apps on a phone', () => {
         expect(openOn(ANDROID)().getAttribute('href')).toBe('/apps')
+    })
+
+    it('is what the "Get started" list of the page itself shows', async () => {
+        // Only the fields the list reads.
+        const overview = {
+            hasExtensionActivity: false,
+            favorites: [],
+            savings: { syncEnabled: false },
+        } as unknown as ProfileOverview
+        const link = openOn(
+            FIREFOX,
+            <GetStartedChecklist overview={overview} />,
+        )
+        await waitFor(() =>
+            expect(link().getAttribute('href')).toMatch(
+                /^https:\/\/addons\.mozilla\.org\//,
+            ),
+        )
     })
 })
