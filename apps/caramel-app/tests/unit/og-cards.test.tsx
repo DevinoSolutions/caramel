@@ -506,6 +506,16 @@ describe('every public page has its own link-preview card', () => {
         }
     })
 
+    // Next replaces the root layout's `openGraph` whole, so a page that
+    // declares its own loses og:site_name unless it repeats it.
+    it('a page that declares openGraph names the site in it', () => {
+        const nameless = pages
+            .filter(page => page.source.includes('openGraph: {'))
+            .filter(page => !/siteName: (?:'Caramel'|APP_NAME)/.test(page.source))
+            .map(page => page.route)
+        expect(nameless).toEqual([])
+    })
+
     it('no two pages share a literal card id', () => {
         const ids = pages.flatMap(page =>
             [...page.source.matchAll(/ogCardMeta\('([^']+)'\)/g)].map(

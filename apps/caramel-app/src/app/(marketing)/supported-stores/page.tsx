@@ -35,6 +35,7 @@ export const metadata: Metadata = {
         url: canonicalUrl,
         title,
         description,
+        siteName: 'Caramel',
         locale: 'en_US',
         images: card.openGraph,
     },
