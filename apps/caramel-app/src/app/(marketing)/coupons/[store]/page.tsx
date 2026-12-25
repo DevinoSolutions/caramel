@@ -5,6 +5,7 @@ import StoreFavoriteStar from '@/components/coupons/store-favorite-star'
 import StoreIntentPilotNote from '@/components/coupons/store-intent-pilot-note'
 import StoreNeighbours from '@/components/coupons/store-neighbours'
 import SuggestionForm from '@/components/supported-site/suggestion-form'
+import { isCodesOnlyStore } from '@/lib/codesOnlyStores'
 import { attachSignals } from '@/lib/couponSignals'
 import {
     type StoreCouponFacts,
@@ -348,6 +349,9 @@ export default async function StoreCouponsPage({
         })),
     }
 
+    // Amazon: the extension shows the codes and never tries them.
+    const codesOnly = isCodesOnlyStore(base)
+
     // BreadcrumbList mirrors the crumb trail Google shows in the snippet; the
     // final item carries no `item` URL per the spec (it IS the current page).
     const breadcrumbData = {
@@ -398,7 +402,11 @@ export default async function StoreCouponsPage({
                     base ? <StoreFavoriteStar store={base} /> : undefined
                 }
                 heroTitle={pilot?.h1 ?? `Best ${name} ${codeNoun} codes today`}
-                heroSubtitle={`Save at ${base} with Caramel—the privacy-first coupon finder that applies the top deals automatically at checkout.`}
+                heroSubtitle={
+                    codesOnly
+                        ? `Codes for ${base} from Caramel, the privacy-first coupon finder. They only work for specific products, so copy the one that matches your item.`
+                        : `Save at ${base} with Caramel—the privacy-first coupon finder that applies the top deals automatically at checkout.`
+                }
                 heroNote={
                     pilot ? (
                         <StoreIntentPilotNote
@@ -454,15 +462,24 @@ export default async function StoreCouponsPage({
                     The Caramel coupon extension is free, open source, and
                     available for Chrome, Firefox, Edge, and Safari.
                 </p>
-                <p className="leading-relaxed text-gray-600 dark:text-gray-400">
-                    When you reach checkout on {base}, Caramel looks up the
-                    codes for that store from its own catalog, tries them in the
-                    promo-code field, and keeps the one with the biggest
-                    discount. It never replaces affiliate links, and it reports
-                    back whether a code worked (linked to your account only when
-                    you're signed in) so code rankings stay accurate for every
-                    shopper.
-                </p>
+                {codesOnly ? (
+                    <p className="leading-relaxed text-gray-600 dark:text-gray-400">
+                        On {base}, Caramel shows you its codes but doesn&apos;t
+                        try them, because they only work for specific products.
+                        Copy one if it matches your item. Caramel never replaces
+                        affiliate links.
+                    </p>
+                ) : (
+                    <p className="leading-relaxed text-gray-600 dark:text-gray-400">
+                        When you reach checkout on {base}, Caramel looks up the
+                        codes for that store from its own catalog, tries them in
+                        the promo-code field, and keeps the one with the biggest
+                        discount. It never replaces affiliate links, and it
+                        reports back whether a code worked (linked to your
+                        account only when you're signed in) so code rankings
+                        stay accurate for every shopper.
+                    </p>
+                )}
             </section>
             {faqItems.length > 0 && (
                 // Visible questions and answers, not a collapsed accordion:

@@ -829,3 +829,33 @@ describe('StoreCouponsPage — T-7856 store-intent pilot', () => {
         expect(workedQueries).toBe(0)
     })
 })
+
+describe('StoreCouponsPage — a store whose codes the extension never tries', () => {
+    const pageText = async (store: string) => {
+        mockRows(
+            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
+            [{ ...supplierRow, site: store }],
+        )
+        mockRows(
+            sql => sql.includes('COUNT(*)::int AS total'),
+            [storeAggregateRow(1)],
+        )
+        const main = (await StoreCouponsPage({
+            params: { store },
+        })) as ReactElement<{ children: ReactElement[] }>
+        return JSON.stringify(main.props.children)
+    }
+
+    it('says at Amazon that it shows the codes and does not try them', async () => {
+        const text = await pageText('amazon.com')
+        expect(text).toContain("Caramel shows you its codes but doesn't try")
+        expect(text).not.toMatch(/tries them|automatically at checkout/)
+        expect(text).not.toContain('keeps the one with the biggest')
+    })
+
+    it('keeps the sentence for every other store', async () => {
+        const text = await pageText('nike.com')
+        expect(text).toContain('tries them in the')
+        expect(text).toContain('automatically at checkout')
+    })
+})

@@ -22,7 +22,12 @@ const BROWSER_ICONS: ReadonlyArray<ReactNode> = [
     <FaEdge key="edge" />,
 ]
 
-export default function CouponsInstallStrip() {
+export default function CouponsInstallStrip({
+    codesOnly = false,
+}: {
+    /** A store whose codes the extension shows but never tries. */
+    codesOnly?: boolean
+}) {
     return (
         <InstallSurfaceGate className="mb-4">
             <div
@@ -30,8 +35,9 @@ export default function CouponsInstallStrip() {
                 className="dark:bg-darkSurface flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm dark:border-white/10"
             >
                 <p className="mr-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
-                    Add the free extension and Caramel tries these codes at
-                    checkout:
+                    {codesOnly
+                        ? 'Add the free extension and see these codes while you shop:'
+                        : 'Add the free extension and Caramel tries these codes at checkout:'}
                 </p>
                 {COUPONS_BODY.browsers.map((browser, index) => (
                     <a
