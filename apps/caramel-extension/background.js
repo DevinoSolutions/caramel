@@ -1155,6 +1155,9 @@ export function initBackground() {
             } else if (message.action === 'keepAlive') {
                 sendResponse({ status: 'alive' }) // Respond to the message
             } else if (message.action === 'classifyCart') {
+                // TODO(cart-category): nothing sends this since the run stopped waiting for it; it goes
+                // together with cart-signals.js and the parity goldens. The server route stays for
+                // installed older versions.
                 fetchCaramelApi(caramelUrl('api/classify-cart'), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },

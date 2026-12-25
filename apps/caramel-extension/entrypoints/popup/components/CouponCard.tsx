@@ -126,18 +126,7 @@ export function CouponCard({
                             <path d="M12 17h.01" />
                         </svg>
                     </span>
-                    <span className="coupon-restriction-text">
-                        {baseMsg}
-                        {coupon.cartCategory && (
-                            <>
-                                {' — your cart looks like '}
-                                <b>{coupon.cartCategory}</b>
-                                {coupon.cartCategorySecondary
-                                    ? ` / ${coupon.cartCategorySecondary}`
-                                    : ''}
-                            </>
-                        )}
-                    </span>
+                    <span className="coupon-restriction-text">{baseMsg}</span>
                     {coupon.verificationMessage && (
                         <div className="coupon-restriction-detail">
                             {coupon.verificationMessage}
