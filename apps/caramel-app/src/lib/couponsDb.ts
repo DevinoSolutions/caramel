@@ -200,6 +200,12 @@ export const KnownStoreRowSchema = z.object({
     known: z.boolean(),
 })
 
+/** `SELECT site AS "merchantId", (...) AS shared` — couponsRepo.readCouponMerchant. */
+export const CouponMerchantRowSchema = z.object({
+    merchantId: z.string().nullable(),
+    shared: z.boolean(),
+})
+
 /** `SELECT ... AS name` — couponsRepo.findCatalogStoreNames. */
 export const CatalogStoreNameRowSchema = z.object({
     name: z.string(),
