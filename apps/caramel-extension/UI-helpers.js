@@ -30,6 +30,7 @@ import {
     log,
     logError,
 } from './caramel-base.js'
+import { caramelIsCodesOnlyStore } from './coupon-fetch.js'
 // coupon-runner.js imports showTestingModal/updateTestingModal/hideTestingModal/
 // showFinalModal back from here. The cycle is fine: neither side READS the
 // other's binding during module evaluation, only inside functions.
@@ -157,9 +158,18 @@ export async function insertCaramelPrompt(domainRecord) {
         host.style.top = `max(${_top}px, env(safe-area-inset-top))`
     host.setAttribute('role', 'button')
     host.setAttribute('tabindex', '0')
+    // On a store whose codes are only shown to copy, a click never tries one,
+    // so the pill must not promise it (coupon-fetch.js caramelIsCodesOnlyStore).
+    const copyOnly = caramelIsCodesOnlyStore(
+        domainRecord?.domain || caramelStoreHost(),
+    )
+    const label = copyOnly ? "See Caramel's codes" : 'Try Caramel Coupons'
+    const promise = copyOnly
+        ? 'Copy one if it matches your item'
+        : 'Auto-apply the best code at checkout'
     host.setAttribute(
         'aria-label',
-        'Try Caramel Coupons — auto-apply the best code at checkout',
+        `${label} — ${promise[0].toLowerCase()}${promise.slice(1)}`,
     )
     const logoUrl = currentBrowser.runtime.getURL('assets/logo-light.png')
     const pill = document.createElement('div')
@@ -169,8 +179,8 @@ export async function insertCaramelPrompt(domainRecord) {
 <div class="caramel-prompt-row">
 <img class="caramel-prompt-logo" src="${logoUrl}" alt=""/>
 <div class="caramel-prompt-copy">
-<div class="caramel-prompt-label">Try Caramel Coupons</div>
-<small>Auto-apply the best code at checkout</small>
+<div class="caramel-prompt-label">${label}</div>
+<small>${promise}</small>
 </div>
 <svg class="caramel-prompt-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
 <path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -249,7 +259,7 @@ export async function showTestingModal(title = '', noLoading = false) {
     modal.id = 'caramel-testing-modal'
     modal.setAttribute('role', 'dialog')
     modal.setAttribute('aria-modal', 'true')
-    modal.setAttribute('aria-label', 'Applying coupons')
+    modal.setAttribute('aria-label', title || 'Applying coupons')
 
     const logoUrl = currentBrowser.runtime.getURL('assets/logo-light.png')
 

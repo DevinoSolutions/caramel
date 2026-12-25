@@ -402,7 +402,14 @@ export async function startApplyingCoupons(rec, options) {
     }
     log('AUTO_INSERT_START', { domain: rec.domain, t: performance.now() })
     globalThis._caramelCancelled = false
-    await showTestingModal(resumed ? 'Still checking codes…' : '')
+    const codesOnly = caramelIsCodesOnlyStore(rec.domain || caramelStoreHost())
+    await showTestingModal(
+        codesOnly
+            ? 'Getting the codes…'
+            : resumed
+              ? 'Still checking codes…'
+              : '',
+    )
 
     let coupons
     try {
@@ -433,7 +440,7 @@ export async function startApplyingCoupons(rec, options) {
     // A store whose codes we show but never try (caramelIsCodesOnlyStore:
     // Amazon's seller/product codes, which never won a shopper try). The shopper
     // gets the list to copy straight away instead of a minute of failed tries.
-    if (caramelIsCodesOnlyStore(rec.domain || caramelStoreHost())) {
+    if (codesOnly) {
         log('AUTO_INSERT_STOP', {
             result: 'codes-only-store',
             heldCodes: coupons.length,

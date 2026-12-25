@@ -42,6 +42,9 @@ export { isSafariExtensionRuntime }
 export const caramelUrl = path =>
     new URL(path, `${CARAMEL_ENV.baseUrl}/`).toString()
 
+const siteHost = url => new URL(url).hostname.replace(/^www\./, '')
+const isCaramelSite = url => siteHost(url) === siteHost(CARAMEL_ENV.baseUrl)
+
 // Twins of the app's proof-by-use rule — src/lib/coupons.ts (workedAgeMs,
 // couponBadge) and src/lib/relativeTime.ts (formatWorkedAgo). The app and the
 // extension are separate packages and can't share a module, so the LOGIC is a
@@ -240,6 +243,12 @@ export async function resolvePopupState(onSessionInvalid) {
     // introduction view.
     if (url && !/^https?:\/\//i.test(url)) url = null
 
+    // Our own site is no store either. /welcome opens right after the install
+    // and asks people to pin Caramel; opening the popup there said "No coupons
+    // for this site yet".
+    const ownSite = !!url && isCaramelSite(url)
+    if (ownSite) url = null
+
     const session = await caramelGetSession()
     const token = session?.token || null
     const user = session?.user || null
@@ -257,10 +266,9 @@ export async function resolvePopupState(onSessionInvalid) {
             // getActiveTabDomainRecord contract) — parse it rather than
             // regex-stripping, or the path/query would ride along into
             // the coupons API's site parameter.
-            const domain = (storeHost || new URL(url).hostname).replace(
-                /^www\./,
-                '',
-            )
+            const domain = storeHost
+                ? storeHost.replace(/^www\./, '')
+                : siteHost(url)
             // The ENVELOPE, not just the codes: a store can hold far
             // more coupons than one request returns (eBay: 96 against a
             // page of 20), and `total`/`hasMore` are what let the list
@@ -281,8 +289,14 @@ export async function resolvePopupState(onSessionInvalid) {
         }
 
         // no active tab info
-        if (token) return { view: 'profile', user }
-        return { view: 'unsupported', user: null, domain: undefined }
+        // On our own site a signed-in person gets the introduction too: it
+        // carries the "can't run on every store" banner, the profile does not.
+        if (token && !ownSite) return { view: 'profile', user }
+        return {
+            view: 'unsupported',
+            user: token ? user : null,
+            domain: undefined,
+        }
     } catch {
         return await failedToLoad()
     }

@@ -114,7 +114,7 @@ async function captureProducerPayload(tabUrl) {
  * successor to initPopup — it returns the view instead of painting it; the
  * paint itself is the React shell suite's pin), and reports what the popup
  * did: which site (if any) it fetched coupons for, and which view it chose. */
-async function runPopupAgainst(payload) {
+async function runPopupAgainst(payload, stored = {}) {
     // Same realm inits, in the same order, as entrypoints/popup/main.tsx.
     vi.resetModules()
     realmStub.onMessageListeners.length = 0
@@ -147,7 +147,7 @@ async function runPopupAgainst(payload) {
             cb(undefined)
         }
     }
-    globalThis.currentBrowser.storage.sync.get = (_keys, cb) => cb({})
+    globalThis.currentBrowser.storage.sync.get = (_keys, cb) => cb(stored)
 
     const state = await resolvePopupState()
     return { observed, state }
@@ -183,6 +183,47 @@ describe('getActiveTabDomainRecord producer/consumer contract', () => {
         expect(observed.fetchedSite).toBeNull()
         expect(state.view).toBe('unsupported')
         expect(state.domain).toBeUndefined()
+    })
+})
+
+// /welcome opens right after the install and asks people to pin Caramel.
+describe("Caramel's own site is not a store", () => {
+    it.each(['', 'www.'])(
+        'the popup introduces itself on %sgrabcaramel.com and asks for no codes',
+        async prefix => {
+            const { CARAMEL_ENV } = await import('../caramel-env.js')
+            const base = new URL(CARAMEL_ENV.baseUrl)
+            const { observed, state } = await runPopupAgainst({
+                url: `https://${prefix}${base.hostname}/welcome?src=ext`,
+            })
+            expect(observed.fetchedSite).toBeNull()
+            expect(state.view).toBe('unsupported')
+            expect(state.domain).toBeUndefined()
+        },
+    )
+
+    // The introduction carries the banner that turns Caramel on for every
+    // store; the profile card has no such button.
+    it('a signed-in person gets the introduction there too, not the profile', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('{}', { status: 503 })),
+        )
+        const { CARAMEL_ENV } = await import('../caramel-env.js')
+        const { state } = await runPopupAgainst(
+            { url: `${CARAMEL_ENV.baseUrl}/welcome` },
+            { token: 'made-up', user: { username: 'tester' } },
+        )
+        vi.unstubAllGlobals()
+        expect(state.view).toBe('unsupported')
+        expect(state.user).toEqual({ username: 'tester' })
+    })
+
+    it('a store whose name only contains ours is still a store', async () => {
+        const { observed } = await runPopupAgainst({
+            url: 'https://notgrabcaramel.com/cart',
+        })
+        expect(observed.fetchedSite).toBe('notgrabcaramel.com')
     })
 })
 

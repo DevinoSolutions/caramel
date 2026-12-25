@@ -5,7 +5,10 @@ import {
     log,
     logError,
 } from '../../../caramel-base.js'
-import { fetchCouponsPage } from '../../../coupon-fetch.js'
+import {
+    caramelIsCodesOnlyStore,
+    fetchCouponsPage,
+} from '../../../coupon-fetch.js'
 import {
     COUPON_PAGE_EMPTY_LIMIT,
     GUEST_COUPON_LIMIT,
@@ -555,6 +558,19 @@ export function CouponsView({
                         }}
                     />
                 )}
+
+                {/* The popup only copies. Without this line nothing here says
+                    that Caramel can try the codes itself, or where. Inside the
+                    list, because the room above it is used up
+                    (tests/popup-sizing.test.mjs). */}
+                {main.length > 0 &&
+                    !prompt &&
+                    !caramelIsCodesOnlyStore(domain) && (
+                        <p className="coupon-list-note">
+                            At the cart or checkout, Caramel can offer to try
+                            codes for you.
+                        </p>
+                    )}
 
                 {main.length === 0 ? (
                     <p>
