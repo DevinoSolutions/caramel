@@ -65,7 +65,7 @@ describe('canInstallExtension', () => {
         expect(canInstallExtension('unknown')).toBe(true)
     })
 
-    it('is false on phones and tablets, where no store sells an installable build', () => {
+    it('is false on phones and tablets, which the install prompt leaves out', () => {
         expect(canInstallExtension('ios')).toBe(false)
         expect(canInstallExtension('android')).toBe(false)
     })
