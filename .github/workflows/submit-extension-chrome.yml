@@ -19,6 +19,17 @@ name: Submit – Chrome Web Store
 #
 # Only then does it call the publish endpoint. Google's human review still
 # follows; this submits, it does not make the version live.
+#
+# Protected environment. The submit job names the GitHub Environment
+# `chrome-release`, the same one release-extension.yml uses for its Chrome
+# credentials, and `source_guard` refuses a dispatch from any branch but the
+# default one (or a tag whose commit is on it). Naming an environment that does
+# not exist creates it empty and unprotected, and repository secrets still
+# resolve, so this changes nothing until the owner sets the environment up
+# (required reviewers, a main and v* deployment rule, the secrets copied in, and a
+# tag ruleset for v*). The guard is a step in this file, so it catches mistakes
+# rather than acting as a barrier: the environment and the tag ruleset are the
+# barrier.
 
 on:
   workflow_dispatch:
@@ -40,8 +51,53 @@ permissions:
   contents: read
 
 jobs:
+  source_guard:
+    name: '🔒 Source guard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # No checkout and no secret: it asks the API where the commit sits, so a
+      # run from the wrong place fails before the job that holds a credential.
+      - name: Refuse a run from outside the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEFAULT_BRANCH}" ]; then
+            echo "::error::Could not read the repository's default branch; refusing to continue."
+            exit 1
+          fi
+          if [ "${REF_TYPE}" = "branch" ]; then
+            if [ "${REF}" = "refs/heads/${DEFAULT_BRANCH}" ]; then
+              echo "Run from the default branch (${DEFAULT_BRANCH})."
+              exit 0
+            fi
+            echo "::error::This runs only from ${DEFAULT_BRANCH} or from a tag on it, not from ${REF}."
+            exit 1
+          fi
+          # A tag: its commit must already be part of the default branch.
+          status=$(gh api "repos/${REPO}/compare/${DEFAULT_BRANCH}...${SHA}" --jq '.status')
+          case "${status}" in
+            identical | behind)
+              echo "Tag ${REF} points at a commit on ${DEFAULT_BRANCH} (${status})."
+              ;;
+            *)
+              echo "::error::Tag ${REF} points at ${SHA}, which is not on ${DEFAULT_BRANCH} (compare status: ${status}). Tag a commit that has been merged."
+              exit 1
+              ;;
+          esac
+
   submit:
     name: '🚀 Submit the Chrome draft for review'
+    needs: source_guard
+    environment: chrome-release
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

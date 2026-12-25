@@ -27,6 +27,18 @@ name: Release – Apple App (iOS container + Safari extension)
 # (com.devino.Caramel). No certificate is imported: xcodebuild mints its own
 # through the App Store Connect API key (see the revoke step below).
 #
+# Protected environment. The signing/upload job names the GitHub Environment
+# `apple-release` (the one release-extension.yml's publish_safari uses) on tag and
+# dispatch runs, and `source_guard` refuses a dispatch from any branch but the
+# default one and a tag whose commit is not on it. Pull requests use neither: they
+# build unsigned and touch no credential. Naming an environment that does not
+# exist creates it empty and unprotected, and repository secrets still resolve,
+# so this changes nothing until the owner sets the environment up (required
+# reviewers, a main and apple-v*/v* deployment rule, the secrets copied in, and a
+# tag ruleset for apple-v*). The guard is a step in this file, so it catches
+# mistakes rather than acting as a barrier. A release run waiting for approval
+# holds the `release` concurrency group: approve or reject it promptly.
+#
 # Build number (CFBundleVersion): highest iOS build already on the app + 1,
 # read from the App Store Connect API (asc-testflight.mjs next-build-number).
 # That is the same rule release-extension.yml uses, so both workflows continue
@@ -61,14 +73,66 @@ env:
   TESTFLIGHT_GROUP: Devino
   # The MV3 floor lives in project.yml (deploymentTarget.iOS); asserted after archive.
   IOS_DEPLOYMENT_FLOOR: '16.4'
-  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
 
 jobs:
+  source_guard:
+    name: '🔒 Source guard'
+    # Pull requests build unsigned and use no credential.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # No checkout and no secret: it asks the API where the commit sits, so a
+      # run from the wrong place fails before the job that holds a credential.
+      - name: Refuse a run from outside the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEFAULT_BRANCH}" ]; then
+            echo "::error::Could not read the repository's default branch; refusing to continue."
+            exit 1
+          fi
+          if [ "${REF_TYPE}" = "branch" ]; then
+            if [ "${REF}" = "refs/heads/${DEFAULT_BRANCH}" ]; then
+              echo "Run from the default branch (${DEFAULT_BRANCH})."
+              exit 0
+            fi
+            echo "::error::This runs only from ${DEFAULT_BRANCH} or from a tag on it, not from ${REF}."
+            exit 1
+          fi
+          # A tag: its commit must already be part of the default branch.
+          status=$(gh api "repos/${REPO}/compare/${DEFAULT_BRANCH}...${SHA}" --jq '.status')
+          case "${status}" in
+            identical | behind)
+              echo "Tag ${REF} points at a commit on ${DEFAULT_BRANCH} (${status})."
+              ;;
+            *)
+              echo "::error::Tag ${REF} points at ${SHA}, which is not on ${DEFAULT_BRANCH} (compare status: ${status}). Tag a commit that has been merged."
+              exit 1
+              ;;
+          esac
+
   apple:
     name: ${{ github.event_name == 'pull_request' && 'Build + archive (unsigned, no upload)' || 'Archive, sign, upload to TestFlight' }}
     runs-on: macos-latest
     timeout-minutes: 90
+    needs: source_guard
+    # A pull request skips source_guard (and the environment); every other run
+    # needs the guard to have passed.
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.source_guard.result == 'success') }}
+    environment: ${{ github.event_name != 'pull_request' && 'apple-release' || '' }}
+    # Read from the environment's secrets when it has them.
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
     # The drift-diagnostics upload uses DevinoSolutions/artifact (GitHub OIDC token; T-7021: GitHub
     # artifacts are blocked org-wide); a job-level block replaces the workflow-level one.
     permissions:
