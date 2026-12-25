@@ -137,7 +137,8 @@ function buildPricing(): MarkdownPageContent {
             PRICING_FEATURES.map(feature => `- ${markdownText(feature)}`).join(
                 '\n',
             ),
-            markdownLink(PRICING_COPY.cta, GITHUB_REPO_URL),
+            markdownLink(PRICING_COPY.cta, `${origin}/apps`),
+            markdownLink(PRICING_COPY.sourceLink, GITHUB_REPO_URL),
             heading(PRICING_COPY.whyHeading),
             ...[
                 [PRICING_COPY.transparencyHeading, PRICING_COPY.transparency],
