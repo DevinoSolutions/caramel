@@ -1243,15 +1243,25 @@ export async function writeUsageSignal(
     )
 }
 
-/**
- * Most REQUESTED `sources` rows the anonymous "request a store" endpoint will
- * ever leave waiting (T-6225). The table is read by ops/the pipeline, so an
- * unauthenticated caller must not be able to grow it without bound; a real
- * backlog this deep means the queue needs a human, not more rows.
- */
-export const MAX_REQUESTED_SOURCES = 500
+/** The window the source-request limit counts in. */
+const SOURCE_REQUEST_WINDOW_MS = 24 * 60 * 60 * 1000
 
-export type RequestSourceOutcome = 'created' | 'duplicate' | 'queue_full'
+/**
+ * Most REQUESTED `sources` rows the anonymous "request a store" endpoint
+ * accepts per rolling 24 hours, over all callers (T-6225): an unauthenticated
+ * caller must not be able to grow the table without bound.
+ *
+ * Per DAY, never over all rows: nothing in the app or the pipeline moves a row
+ * out of REQUESTED, so a limit on all of them would one day refuse everybody
+ * for good.
+ */
+export const MAX_SOURCE_REQUESTS_PER_DAY = 500
+
+export type RequestSourceResult =
+    /** `earlierToday`: accepted requests of the last 24 h before this one. */
+    | { kind: 'created'; earlierToday: number }
+    | { kind: 'duplicate' }
+    | { kind: 'over_daily_cap' }
 
 /**
  * api/sources/route.ts POST — "request a store"; caller has already reduced
@@ -1262,23 +1272,31 @@ export type RequestSourceOutcome = 'created' | 'duplicate' | 'queue_full'
  * their @default(now()).
  *
  * Bounded (T-6225): a host that already has a row (any status) is a
- * `duplicate` and writes nothing; once MAX_REQUESTED_SOURCES requests are
- * waiting the answer is `queue_full`. The unique index on `source` closes
- * the check-then-insert race: a concurrent insert throws P2002, caught as
+ * `duplicate` and writes nothing; over MAX_SOURCE_REQUESTS_PER_DAY the answer
+ * is `over_daily_cap`. The unique index on `source` closes the
+ * check-then-insert race: a concurrent insert throws P2002, caught as
  * `duplicate`.
  */
 export async function requestSource(
     host: string,
-): Promise<RequestSourceOutcome> {
+    now: Date = new Date(),
+): Promise<RequestSourceResult> {
     const existing = await prisma.source.findUnique({
         where: { source: host },
         select: { id: true },
     })
-    if (existing) return 'duplicate'
-    const waiting = await prisma.source.count({
-        where: { status: 'REQUESTED' },
+    if (existing) return { kind: 'duplicate' }
+    const earlierToday = await prisma.source.count({
+        where: {
+            status: 'REQUESTED',
+            createdAt: {
+                gte: new Date(now.getTime() - SOURCE_REQUEST_WINDOW_MS),
+            },
+        },
     })
-    if (waiting >= MAX_REQUESTED_SOURCES) return 'queue_full'
+    if (earlierToday >= MAX_SOURCE_REQUESTS_PER_DAY) {
+        return { kind: 'over_daily_cap' }
+    }
     try {
         await prisma.source.create({
             data: {
@@ -1293,11 +1311,11 @@ export async function requestSource(
             error instanceof Prisma.PrismaClientKnownRequestError &&
             error.code === 'P2002'
         ) {
-            return 'duplicate'
+            return { kind: 'duplicate' }
         }
         throw error
     }
-    return 'created'
+    return { kind: 'created', earlierToday }
 }
 
 // Advisory-lock classes: the first int of pg_advisory_xact_lock(int, int).

@@ -13,7 +13,7 @@ import {
     listRecentlyWorkedCoupons,
     listStoreCoupons,
     listStoreSitemapEntries,
-    MAX_REQUESTED_SOURCES,
+    MAX_SOURCE_REQUESTS_PER_DAY,
     requestSource,
     submitShopperCoupon,
     unlinkCodesSubmittedByUser,
@@ -392,7 +392,9 @@ describe('expireCoupons (write, app catalog via prisma.$executeRaw)', () => {
 
 describe('requestSource (write, app sources INSERT via prisma.source.create)', () => {
     it('creates a REQUESTED source row (empty websites[], minted id) and reports created', async () => {
-        await expect(requestSource('example.com')).resolves.toBe('created')
+        await expect(requestSource('example.com')).resolves.toMatchObject({
+            kind: 'created',
+        })
 
         expect(capturedSourceCreates).toHaveLength(1)
         const arg = capturedSourceCreates[0] as {
@@ -414,7 +416,9 @@ describe('requestSource (write, app sources INSERT via prisma.source.create)', (
     it('T-6225: a host that already has a row (any status) is a duplicate and writes nothing', async () => {
         existingSourceRow = { id: 'src-1' }
 
-        await expect(requestSource('example.com')).resolves.toBe('duplicate')
+        await expect(requestSource('example.com')).resolves.toEqual({
+            kind: 'duplicate',
+        })
 
         expect(capturedSourceCreates).toHaveLength(0)
         // An exact match (the route lowercases the host) and NOT status-filtered.
@@ -423,21 +427,36 @@ describe('requestSource (write, app sources INSERT via prisma.source.create)', (
         ])
     })
 
-    it('T-6225: at the REQUESTED cap the request is refused as queue_full and writes nothing', async () => {
-        requestedSourceCount = MAX_REQUESTED_SOURCES
+    it('T-6225: at the daily cap the request is refused and writes nothing', async () => {
+        requestedSourceCount = MAX_SOURCE_REQUESTS_PER_DAY
 
-        await expect(requestSource('example.com')).resolves.toBe('queue_full')
+        await expect(requestSource('example.com')).resolves.toEqual({
+            kind: 'over_daily_cap',
+        })
 
         expect(capturedSourceCreates).toHaveLength(0)
+    })
+
+    it('counts only the last 24 hours, so requests nobody worked through never close the form for good', async () => {
+        const now = new Date('2026-12-26T12:00:00.000Z')
+        await requestSource('example.com', now)
+
         expect(capturedSourceCounts).toEqual([
-            { where: { status: 'REQUESTED' } },
+            {
+                where: {
+                    status: 'REQUESTED',
+                    createdAt: { gte: new Date('2026-12-25T12:00:00.000Z') },
+                },
+            },
         ])
     })
 
     it('T-6225: one below the cap still creates', async () => {
-        requestedSourceCount = MAX_REQUESTED_SOURCES - 1
+        requestedSourceCount = MAX_SOURCE_REQUESTS_PER_DAY - 1
 
-        await expect(requestSource('example.com')).resolves.toBe('created')
+        await expect(requestSource('example.com')).resolves.toMatchObject({
+            kind: 'created',
+        })
 
         expect(capturedSourceCreates).toHaveLength(1)
     })
