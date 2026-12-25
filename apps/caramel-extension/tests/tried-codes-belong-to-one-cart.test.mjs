@@ -1,4 +1,12 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest'
 import { initCaramelBase } from '../caramel-base.js'
 import { _getTriedCodes } from '../coupon-apply.js'
 import { startApplyingCoupons } from '../coupon-runner.js'
@@ -10,14 +18,21 @@ import { tabHandoffBackground } from './_tab-handoff-background.mjs'
 // here; the store, the catalogue and the overlay are TEST DOUBLES.
 
 const handoffs = tabHandoffBackground()
-const stubs = vi.hoisted(() => ({ cart: null, tried: [], cards: [] }))
+const stubs = vi.hoisted(() => ({
+    cart: null,
+    tried: [],
+    cards: [],
+    after: null,
+}))
 
 vi.mock('../coupon-apply.js', async importOriginal => ({
     ...(await importOriginal()),
     probeCartJson: async () => stubs.cart,
     applyViaDiscountLink: async code => {
         stubs.tried.push(code)
-        return { ...stubs.cart, discount_codes: [] }
+        return stubs.after
+            ? stubs.after(code)
+            : { ...stubs.cart, discount_codes: [] }
     },
 }))
 vi.mock('../coupon-fetch.js', async importOriginal => ({
@@ -73,6 +88,7 @@ beforeEach(() => {
     document.body.innerHTML = '<input id="promo" />'
     stubs.tried = []
     stubs.cards = []
+    stubs.after = null
 })
 
 /** Both codes tried on a $40 cart, neither lowered the total. */
@@ -135,5 +151,82 @@ describe('the memory of tried codes', () => {
         stubs.cart = null
         await startApplyingCoupons(REC)
         expect(Object.keys(_getTriedCodes())).toEqual(['OVER50', 'OTHER'])
+    })
+
+    it('stays after a run of ours that changed the cart itself', async () => {
+        stubs.after = () => (stubs.cart = cart(2, 4000))
+        await firstRun()
+        await startApplyingCoupons(REC)
+        expect(stubs.tried).toEqual([])
+    })
+})
+
+// A store that keeps refused codes on the cart, as harney.com was measured
+// doing (own-code-survives-probing.test.mjs): sending an attached code again
+// leaves it dead; after a clear it is taken as new.
+describe('codes the store refused stay attached to the cart', () => {
+    let attached, landed, clears, clearWorks
+    const withCodes = () => ({
+        ...stubs.cart,
+        discount_codes: attached.map(e => ({ ...e })),
+    })
+    beforeEach(() => {
+        attached = []
+        landed = []
+        clears = 0
+        clearWorks = true
+        stubs.after = code => {
+            const at = attached.findIndex(e => e.code === code)
+            if (at < 0) landed.push(code)
+            else attached.splice(at, 1)
+            attached.push({ code, applicable: false })
+            return withCodes()
+        }
+        vi.stubGlobal('fetch', async url => {
+            if (!String(url).includes('/cart/update.js')) return { ok: false }
+            clears++
+            if (clearWorks) attached = []
+            return { ok: clearWorks }
+        })
+    })
+    afterEach(() => vi.unstubAllGlobals())
+
+    /** The first run on a small cart, then something is added to it. */
+    async function cartGrows() {
+        await firstRun()
+        expect(clears).toBe(0)
+        landed = []
+    }
+
+    it('are cleared first, so the store takes them as new', async () => {
+        await cartGrows()
+        stubs.cart = { ...cart(2, 5500), discount_codes: attached }
+        await startApplyingCoupons(REC)
+        expect(clears).toBe(1)
+        expect(landed).toEqual(['OVER50', 'OTHER'])
+    })
+
+    it.each([
+        ['a code of theirs is live', { code: 'MINE', applicable: true }],
+        [
+            'a refused code is not one of ours',
+            { code: 'MINE', applicable: false },
+        ],
+    ])('are not cleared or sent again when %s', async (_, theirs) => {
+        await cartGrows()
+        attached.unshift(theirs)
+        stubs.cart = { ...cart(2, 5500), discount_codes: attached }
+        await startApplyingCoupons(REC)
+        expect(clears).toBe(0)
+        expect(stubs.tried).toEqual([])
+    })
+
+    it('are not sent again when the store does not clear them', async () => {
+        await cartGrows()
+        clearWorks = false
+        stubs.cart = { ...cart(2, 5500), discount_codes: attached }
+        await startApplyingCoupons(REC)
+        expect(clears).toBe(1)
+        expect(stubs.tried).toEqual([])
     })
 })

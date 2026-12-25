@@ -1279,10 +1279,8 @@ async function _caramelResumeLinkRun() {
     const carry = await caramelTakeLinkRun()
     if (!carry) return false
     const cart = await probeCartJson()
-    // Our own run changed this cart (a code that adds a free gift), not the
-    // shopper: note it and forget nothing, or the next click would start over
-    // at the first code.
-    caramelForgetTriedOnNewCart(cart, () => true)
+    // Our own run changed this cart, not the shopper.
+    await caramelForgetTriedOnNewCart(cart, true)
     if (carry.resumed) {
         log('AUTO_INSERT_LINK_RUN_NOT_RESUMED', {
             reason: 'already resumed once for this click',
@@ -1381,6 +1379,8 @@ export async function startCheckoutDetection() {
                     }
                 }
                 showFinalModal(amount, st.code, msg)
+                // Our own code changed this cart, not the shopper.
+                await caramelForgetTriedOnNewCart(await probeCartJson(), true)
                 return
             }
         } catch (err) {

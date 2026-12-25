@@ -2335,9 +2335,16 @@ export function _getTriedCodes() {
  * switch moves that, and swapping one item for another of the same price does
  * not. Only where /cart.js answers; elsewhere the 15 minutes stand.
  *
- * `keeps(code)` names the codes that stay remembered on a changed cart. */
+ * A refused code stays attached to the cart, and sending an attached code again
+ * leaves it dead whatever the cart now holds (_caramelClearCartDiscounts). So
+ * the list is cleared first, but only when every code on it is dead and one we
+ * tried: a live code or one the shopper brought is never taken off. Where the
+ * list is not cleared, the codes on it stay remembered.
+ *
+ * `noteOnly`: our own run changed the cart (a code that adds a free gift), not
+ * the shopper. Note the cart and forget nothing. */
 const CARAMEL_TRIED_CART_KEY = 'caramel_tried_cart'
-export function caramelForgetTriedOnNewCart(cart, keeps) {
+export async function caramelForgetTriedOnNewCart(cart, noteOnly = false) {
     if (!cart?.item_count) return
     try {
         const now = `${cart.item_count}:${(cart.items || []).reduce(
@@ -2345,13 +2352,23 @@ export function caramelForgetTriedOnNewCart(cart, keeps) {
             0,
         )}`
         const before = sessionStorage.getItem(CARAMEL_TRIED_CART_KEY)
-        if (before && before !== now) {
-            const tried = _getTriedCodes()
-            for (const code of Object.keys(tried))
-                if (!keeps(code)) delete tried[code]
-            sessionStorage.setItem(CARAMEL_TRIED_KEY, JSON.stringify(tried))
-        }
         sessionStorage.setItem(CARAMEL_TRIED_CART_KEY, now)
+        if (noteOnly || !before || before === now) return
+        const upper = code => String(code).toUpperCase()
+        const tried = _getTriedCodes()
+        const ours = Object.keys(tried).map(upper)
+        const attached = (cart.discount_codes || []).filter(e => e?.code)
+        const allDeadAndOurs = attached.every(
+            e => e.applicable === false && ours.includes(upper(e.code)),
+        )
+        const cleared =
+            attached.length > 0 &&
+            allDeadAndOurs &&
+            (await _caramelClearCartDiscounts())
+        const kept = cleared ? [] : attached.map(e => upper(e.code))
+        for (const code of Object.keys(tried))
+            if (!kept.includes(upper(code))) delete tried[code]
+        sessionStorage.setItem(CARAMEL_TRIED_KEY, JSON.stringify(tried))
     } catch {
         /* storage unavailable: then no code was remembered either */
     }

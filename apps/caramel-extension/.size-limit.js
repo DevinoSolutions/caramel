@@ -320,7 +320,8 @@ module.exports = [
         // caramelSessionFromRelay). Measured 119.57 kB (+0.30 kB).
         // 2026-12-25, raised 119.9 -> 120.3 kB: the memory of tried codes
         // belongs to one cart, so a changed cart gets every code tried again
-        // (coupon-apply.js caramelForgetTriedOnNewCart). Estimated +0.35 kB.
+        // (coupon-apply.js caramelForgetTriedOnNewCart). Its first version
+        // measured 119.94 kB; clearing dead codes first came on top.
         limit: '120.3 KB',
         brotli: false,
     },

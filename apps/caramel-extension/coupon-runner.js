@@ -451,13 +451,8 @@ export async function startApplyingCoupons(rec, options) {
     }
 
     const _cartNow = await probeCartJson()
-    // A resumed run only notes the cart: a code of ours that adds a free gift
-    // changed it, not the shopper. A click forgets, except a code live on the
-    // cart, because sending that one again is what knocks it off.
-    caramelForgetTriedOnNewCart(
-        _cartNow,
-        code => resumed || _linkCartNamesCode(_cartNow, code),
-    )
+    // A resumed run only notes the cart; a click on a changed cart starts over.
+    await caramelForgetTriedOnNewCart(_cartNow, !!resumed)
 
     // Skip codes this tab already tried recently (navigation-type applies
     // reload the page mid-loop; without this a re-run restarts from code #1).
@@ -548,6 +543,8 @@ export async function startApplyingCoupons(rec, options) {
             // decide whether the no-win card may say "none lowered your total".
             let measuredProbes = carry ? carry.measured : 0
             let sawHollowDrop = carry ? carry.sawHollowDrop : false
+            // The cart as our last probe left it.
+            let cartAfter = null
             // What the page the store's own reload puts up needs to carry on from
             // `next` (T-13322). Rewritten before each try, so a reload in the
             // middle of one tries that code again rather than skipping it.
@@ -604,7 +601,10 @@ export async function startApplyingCoupons(rec, options) {
                 // unreadable — we learned nothing about this code, so don't leave
                 // it blacklisted for the rest of the session (see _unmarkTriedCode).
                 if (!after) _unmarkTriedCode(code)
-                else measuredProbes++
+                else {
+                    measuredProbes++
+                    cartAfter = after
+                }
                 if (
                     after &&
                     after.total_price < bestTotal &&
@@ -829,6 +829,8 @@ export async function startApplyingCoupons(rec, options) {
                 location.reload()
                 return
             }
+            // What our own codes changed on the cart is not a new cart.
+            await caramelForgetTriedOnNewCart(cartAfter, true)
             // Nothing we hold beat what the shopper already had. Probing MAY have
             // taken their code off — and may equally have left it untouched, which
             // is the case that used to be destroyed here. Leaving them worse off
