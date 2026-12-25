@@ -1,9 +1,14 @@
 import type { CouponStatus } from './coupons'
 
 /**
- * Stores whose checkout also accepted a made-up code (measured 2026-12-23,
- * T-24939). There "the store accepted it" proves nothing about a code, so none
- * of their codes may carry the Verified badge.
+ * Stores where our check also accepted a made-up code (measured 2026-12-23,
+ * T-24939; seven more on 2026-12-24). There "accepted" proves nothing about a
+ * code, so none of their codes may carry the Verified badge.
+ *
+ * A store belongs here only when EVERY `valid` it has is unproven, because the
+ * list works per store. hellofresh.com, petcarerx.com and wearewild.com are
+ * left out for that reason: some of their codes passed a different check, in
+ * the store's own cart API. Their unproven codes need a new check instead.
  *
  * Display only: the catalog keeps its `valid`, and the store page's index
  * verdict still counts it. New checks at such a store already store `valid`
@@ -12,12 +17,19 @@ import type { CouponStatus } from './coupons'
  */
 export const STORES_THAT_ACCEPT_ANY_CODE: readonly string[] = [
     'allivet.com',
+    'bananarepublic.ca',
     'bananarepublicfactory.gapfactory.com',
+    'benefitcosmetics.com',
+    'ford.com',
     'inkcartridges.com',
+    'jensonusa.com',
+    'jjill.com',
     'keds.com',
     'lacoste.com',
     'movavi.com',
     'rosettastone.com',
+    'smartbuyglasses.com',
+    'spirithalloween.com',
     'zgallerie.com',
 ]
 
