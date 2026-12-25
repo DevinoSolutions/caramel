@@ -8,10 +8,10 @@ import SourceRefList from '@/components/seo/SourceRefs'
 import { faqPageJsonLd } from '@/lib/jsonLd'
 import {
     COMPARED_EXTENSIONS,
-    COMPARISON_CHECKED_ON,
     COMPARISON_FAQ,
     COMPARISON_SOURCES,
     formatComparisonDate,
+    STORE_LISTINGS_CHECKED_ON,
 } from '@/lib/seo/extensionComparison'
 import {
     CARAMEL_ROW,
@@ -109,10 +109,31 @@ describe('honeyExtensionGuide data', () => {
         expect(item?.sources).toContain('honeyChrome')
         expect(item?.answer).toContain('Chrome Web Store')
         expect(item?.answer).toContain(COMPARISON_SOURCES.honeyChrome.title)
-        expect(item?.answer).toContain('13,000,000')
-        expect(item?.answer).toContain('September 8, 2026')
+        expect(item?.answer).toContain('11 million')
+        expect(item?.answer).toContain('October 29, 2026')
         expect(item?.answer).toContain(
-            formatComparisonDate(COMPARISON_CHECKED_ON),
+            formatComparisonDate(STORE_LISTINGS_CHECKED_ON),
+        )
+    })
+
+    it('says when Honey leaves Firefox, with PayPal as the source, and claims nothing about installed copies', () => {
+        const item = HONEY_GUIDE_FAQ.find(
+            candidate =>
+                candidate.question === 'Is Honey available for Firefox?',
+        )
+        expect(item?.answer).toContain(
+            'will no longer be available on Firefox beginning December 30, 2026',
+        )
+        expect(item?.sources).toContain('honeyHelpFirefox')
+        expect(HONEY_GUIDE_SUMMARY).toContain('December 30, 2026')
+        expect(HONEY_GUIDE_SUMMARY_SOURCES).toContain('honeyHelpFirefox')
+        expect(HONEY_ROW.browsers).toContain('not on Firefox from')
+        const all = [
+            HONEY_GUIDE_SUMMARY,
+            ...HONEY_GUIDE_FAQ.map(entry => entry.answer),
+        ].join(' ')
+        expect(all).not.toMatch(
+            /already installed|stops? working|February 2021/i,
         )
     })
 

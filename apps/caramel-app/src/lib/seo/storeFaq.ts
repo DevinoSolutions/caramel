@@ -15,6 +15,7 @@
 // currency column. The extension answers repeat claims already verified for
 // the landing FAQ (src/lib/faqItems.ts: browsers, affiliate links, open
 // source).
+import { isCodesOnlyStore } from '@/lib/codesOnlyStores'
 import type { StoreCouponFacts } from '@/lib/couponsRepo'
 
 export type StoreFaqItem = { question: string; answer: string }
@@ -49,6 +50,7 @@ export function buildStoreFaq(input: StoreFaqInput): StoreFaqItem[] {
 
     const noun = uk ? 'discount code' : 'coupon code'
     const nouns = `${noun}s`
+    const codesOnly = isCodesOnlyStore(base)
     const otherOffers = total - facts.percentOffCodes - facts.fixedAmountCodes
 
     const items: StoreFaqItem[] = []
@@ -82,7 +84,9 @@ export function buildStoreFaq(input: StoreFaqInput): StoreFaqItem[] {
         bestParts.push(`The one Caramel ranks first is "${title}"${withCode}.`)
     }
     bestParts.push(
-        'Codes can stop working without notice, so the Caramel extension tries them at checkout and keeps the one that gives the biggest discount.',
+        codesOnly
+            ? `Codes for ${base} only work for specific products and can stop working without notice, so copy one that matches your item.`
+            : 'Codes can stop working without notice, so the Caramel extension tries them at checkout and keeps the one that gives the biggest discount.',
     )
     items.push({
         question: `What is the best ${base} ${noun} right now?`,
@@ -132,7 +136,11 @@ export function buildStoreFaq(input: StoreFaqInput): StoreFaqItem[] {
     // 3. How to use one: the copy button on each card, or the extension.
     items.push({
         question: `How do I use a ${base} ${noun}?`,
-        answer: `Choose a code on this page and select "Get Coupon Code" to copy it, then paste it into the promo code box at checkout on ${base}. With the free Caramel extension for Chrome, Firefox, Edge or Safari you can skip the copying: at checkout it tries the ${base} codes for you and applies the one with the biggest discount.`,
+        answer: `Choose a code on this page and select "Get Coupon Code" to copy it, then paste it into the promo code box at checkout on ${base}. ${
+            codesOnly
+                ? `The free Caramel extension for Chrome, Firefox, Edge or Safari shows you the same codes there. It doesn't try them on ${base}, because they only work for specific products.`
+                : `With the free Caramel extension for Chrome, Firefox, Edge or Safari you can skip the copying: at checkout it tries the ${base} codes for you and applies the one with the biggest discount.`
+        }`,
     })
 
     // 4. The trust question (claims verified for the landing FAQ).

@@ -3,6 +3,7 @@
 import InstallSurfaceGate from '@/components/growth/InstallSurfaceGate'
 import Loader from '@/components/Loader'
 import { trackGrowthEvent } from '@/lib/analytics/growthEvents'
+import { isCodesOnlyStore } from '@/lib/codesOnlyStores'
 import { promptSupportOnFailure } from '@/lib/feedback/promptSupportOnFailure'
 import { COUPONS_BODY } from '@/lib/seo/guidePageCopy'
 import { storeLogoUrl } from '@/lib/storeLogo'
@@ -122,9 +123,12 @@ export default function CouponsSection({
 
     const storeDomain = (defaultFilters?.site || filters.site || '').trim()
     const storeLogo = storeDomain ? storeLogoUrl(storeDomain) : '/full-logo.png'
+    const codesOnly = isCodesOnlyStore(storeDomain)
     const sidebarTitle = storeDomain || 'Caramel'
     const sidebarDescription = storeDomain
-        ? `Save at ${storeDomain} with coupon codes. Caramel applies the best deals automatically at checkout.`
+        ? codesOnly
+            ? `Coupon codes for ${storeDomain}. They only work for specific products, so copy the one that matches your item.`
+            : `Save at ${storeDomain} with coupon codes. Caramel applies the best deals automatically at checkout.`
         : COUPONS_BODY.sidebarDescription
 
     useEffect(() => {
@@ -379,7 +383,7 @@ export default function CouponsSection({
                 <div className="flex-1">
                     {/* Tabs removed until we have distinct categories backed by data */}
 
-                    <CouponsInstallStrip />
+                    <CouponsInstallStrip codesOnly={codesOnly} />
 
                     <CouponFiltersComponent
                         filters={filters}

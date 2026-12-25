@@ -41,6 +41,16 @@ import { GITHUB_REPO_URL } from '@/lib/brandLinks'
 /** The day every competitor fact below was last read from its source. */
 export const COMPARISON_CHECKED_ON = new Date('2026-09-26T00:00:00Z')
 
+/** The day the Chrome Web Store user counts and update dates of Honey and
+ *  SimplyCodes were last read. Change it only together with those numbers. */
+export const STORE_LISTINGS_CHECKED_ON = new Date('2026-12-25T00:00:00Z')
+
+/** PayPal's own words (help center article 474, updated November 2, 2026, and
+ *  the text of Honey's Firefox listing). It does not say what happens to a copy
+ *  that is already installed, so no page of ours says anything about that.
+ *  Read on December 25, 2026; the source notes in guidePageCopy.ts say so. */
+const HONEY_FIREFOX_END = 'December 30, 2026'
+
 export const COMPARISON_PATH = '/compare/coupon-extensions'
 
 /** "September 26, 2026", in UTC so the server's timezone never shifts the
@@ -80,6 +90,11 @@ export const COMPARISON_SOURCES = {
         title: 'Honey',
         publisher: 'Firefox Add-ons',
         url: 'https://addons.mozilla.org/en-US/firefox/addon/honey/',
+    },
+    honeyHelpFirefox: {
+        title: 'Honey on Firefox',
+        publisher: 'PayPal Honey Help Center, updated November 2, 2026',
+        url: 'https://help.joinhoney.com/article/474-honey-on-firefox',
     },
     capitalOneHelp: {
         title: 'Help Center',
@@ -226,14 +241,14 @@ export const COMPARED_EXTENSIONS: ReadonlyArray<ComparedExtension> = [
         revenue: 'Says merchants may pay it affiliate commissions',
         rewards: 'PayPal Rewards points',
         account: 'Signing up is the first step in its help guide',
-        browsers:
-            'Chrome, Edge, Safari, Opera; Firefox listing last updated February 2021',
+        browsers: `Chrome, Edge, Safari, Opera; not on Firefox from ${HONEY_FIREFOX_END}`,
         sourceCode: 'None found',
         sources: [
             'honeyHelpWhat',
             'honeyHelpMoney',
             'honeyChrome',
             'honeyFirefox',
+            'honeyHelpFirefox',
         ],
     },
     {
@@ -356,9 +371,14 @@ export const HONEY_TIMELINE: ReadonlyArray<ComparisonEvent> = [
         sources: ['courtOrder2026'],
     },
     {
-        date: '2026-09-26',
-        text: 'Honey is still a live PayPal product: its Chrome Web Store listing shows 13,000,000 users and an update on September 8, 2026.',
+        date: '2026-12-25',
+        text: 'Honey is still a live PayPal product: its Chrome Web Store listing shows 11 million users and an update on October 29, 2026.',
         sources: ['honeyChrome'],
+    },
+    {
+        date: '2026-12-30',
+        text: "PayPal's date for the end of Honey on Firefox. It stays on Chrome, Safari, Edge and Opera. PayPal says rewards, Droplist and settings are not affected and can still be managed on the Honey website in any browser.",
+        sources: ['honeyHelpFirefox'],
     },
 ]
 
@@ -371,7 +391,7 @@ export const COMPARISON_FAQ: ReadonlyArray<ComparisonFaqItem> = [
     },
     {
         question: 'SimplyCodes vs Honey: which is better?',
-        answer: "Both are free and both surface coupon codes at checkout: Honey says it looks for and applies them automatically, while SimplyCodes shows verified codes and leaves you in control. Both say they may earn commissions. Honey pays PayPal Rewards points; SimplyCodes removed its token rewards in August 2026, saying they never made the codes better. Honey is also far larger, with 13,000,000 Chrome Web Store users against SimplyCodes' 90,000 (September 26, 2026). We found no published source code for either.",
+        answer: "Both are free and both surface coupon codes at checkout: Honey says it looks for and applies them automatically, while SimplyCodes shows verified codes and leaves you in control. Both say they may earn commissions. Honey pays PayPal Rewards points; SimplyCodes removed its token rewards in August 2026, saying they never made the codes better. Honey is also far larger, with 11 million Chrome Web Store users against SimplyCodes' 70,000 (December 25, 2026). We found no published source code for either.",
     },
     {
         question: 'Do coupon extensions make money from affiliate links?',
@@ -384,7 +404,7 @@ export const COMPARISON_FAQ: ReadonlyArray<ComparisonFaqItem> = [
     },
     {
         question: 'Is Honey still available in 2026?',
-        answer: 'Yes. PayPal Honey is still on the Chrome Web Store, where its listing showed 13,000,000 users and a September 8, 2026 update when checked on September 26, 2026. It is also listed for Edge and Safari; its Firefox add-on was last updated in February 2021.',
+        answer: 'Yes. PayPal Honey is still on the Chrome Web Store, where its listing showed 11 million users and an October 29, 2026 update when checked on December 25, 2026. It is also available for Edge, Safari and Opera. PayPal says it will no longer be available on Firefox beginning December 30, 2026.',
     },
     {
         question: 'Is there an open-source coupon extension?',
