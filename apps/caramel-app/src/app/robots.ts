@@ -36,6 +36,24 @@ const DISALLOWED_PATHS = [
     '/*&_rsc=',
 ]
 
+// Link-preview fetchers: they draw the card of one link a person shared and
+// index nothing. X and LinkedIn honour robots.txt, so the `*` group left a
+// shared sign-in or sign-up link with no card at all.
+const LINK_PREVIEW_FETCHERS = [
+    'Twitterbot',
+    'LinkedInBot',
+    'facebookexternalhit',
+    'Slackbot',
+    'Slackbot-LinkExpanding',
+    'Discordbot',
+    'WhatsApp',
+    'TelegramBot',
+]
+
+// Closed to crawlers, but public pages with a card of their own. They stay out
+// of the index through the `noindex` in each page's metadata.
+const PREVIEWABLE_PATHS = new Set(['/login', '/signup', '/verify'])
+
 export default function robots(): MetadataRoute.Robots {
     if (!isProduction) {
         return { rules: [{ userAgent: '*', disallow: '/' }] }
@@ -56,6 +74,13 @@ export default function robots(): MetadataRoute.Robots {
                 userAgent: [...AI_CRAWLERS],
                 allow: ['/', '/api/coupons'],
                 disallow: DISALLOWED_PATHS,
+            },
+            {
+                userAgent: LINK_PREVIEW_FETCHERS,
+                allow: '/',
+                disallow: DISALLOWED_PATHS.filter(
+                    path => !PREVIEWABLE_PATHS.has(path),
+                ),
             },
         ],
         sitemap: `${origin}/sitemap.xml`,

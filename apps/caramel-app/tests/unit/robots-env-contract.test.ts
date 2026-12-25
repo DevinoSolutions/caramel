@@ -100,7 +100,7 @@ describe('robots.ts env-aware indexing contract', () => {
         async origin => {
             const result = await robotsFor(origin)
             const rules = rulesOf(result)
-            expect(rules).toHaveLength(2)
+            expect(rules).toHaveLength(3)
             const [wildcard] = rules
             expect(wildcard.userAgent).toBe('*')
             expect(wildcard.allow).toBe('/')
@@ -108,6 +108,23 @@ describe('robots.ts env-aware indexing contract', () => {
             expect(result.sitemap).toBe(`${origin}/sitemap.xml`)
         },
     )
+
+    // X and LinkedIn obey robots.txt before they fetch a shared link's card.
+    it('link-preview fetchers may read the sign-in pages, and no other closed path', async () => {
+        const result = await robotsFor('https://grabcaramel.com')
+        const group = rulesOf(result).find(rule =>
+            rule.userAgent?.includes('Twitterbot'),
+        )
+        expect(group?.userAgent).toEqual(
+            expect.arrayContaining(['LinkedInBot', 'facebookexternalhit']),
+        )
+        expect(group?.allow).toBe('/')
+        expect(group?.disallow).toEqual(
+            DISALLOWED_PATHS.filter(
+                path => !['/login', '/signup', '/verify'].includes(path),
+            ),
+        )
+    })
 
     it('production adds a second, explicit allow group for the 18 AI crawlers with the SAME disallow set', async () => {
         const result = await robotsFor('https://grabcaramel.com')
