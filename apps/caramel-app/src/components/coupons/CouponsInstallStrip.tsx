@@ -11,6 +11,8 @@
 import InstallSurfaceGate from '@/components/growth/InstallSurfaceGate'
 import { trackGrowthEvent } from '@/lib/analytics/growthEvents'
 import { COUPONS_BODY } from '@/lib/seo/guidePageCopy'
+import { phoneBrowserFor } from '@/lib/surface/detectPlatform'
+import { useSurface } from '@/lib/surface/SurfaceProvider'
 import type { ReactNode } from 'react'
 import { FaChrome, FaEdge, FaFirefox, FaSafari } from 'react-icons/fa'
 
@@ -22,7 +24,17 @@ const BROWSER_ICONS: ReadonlyArray<ReactNode> = [
     <FaEdge key="edge" />,
 ]
 
+// A phone is shown the one browser that can run the extension there. The server
+// and the first client render hold all four links, but until the device is known a
+// small screen keeps the room of ONE button free (md: is BELOW 768 px here), so the
+// codes underneath do not jump when the other three go.
+const WHILE_UNKNOWN = (index: number) =>
+    index === 0 ? 'md:invisible' : 'md:hidden'
+
 export default function CouponsInstallStrip() {
+    const { surface, platform } = useSurface()
+    const only = phoneBrowserFor(platform)
+
     return (
         <InstallSurfaceGate className="mb-4">
             <div
@@ -33,24 +45,27 @@ export default function CouponsInstallStrip() {
                     Add the free extension and Caramel tries these codes at
                     checkout:
                 </p>
-                {COUPONS_BODY.browsers.map((browser, index) => (
-                    <a
-                        key={browser.name}
-                        href={browser.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() =>
-                            trackGrowthEvent('install_cta_click', {
-                                store: browser.name.toLowerCase(),
-                                placement: 'coupons_inline',
-                            })
-                        }
-                        className="focus-visible:ring-caramel dark:focus-visible:ring-offset-darkSurface inline-flex items-center gap-2 rounded-full bg-gray-50 px-4 py-2 text-sm font-medium text-gray-800 shadow-sm transition hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 md:min-h-11 dark:bg-white/5 dark:text-gray-100 dark:hover:bg-white/10"
-                    >
-                        {BROWSER_ICONS[index]}
-                        {browser.name}
-                    </a>
-                ))}
+                {COUPONS_BODY.browsers.map((browser, index) =>
+                    only !== null &&
+                    browser.name.toLowerCase() !== only ? null : (
+                        <a
+                            key={browser.name}
+                            href={browser.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() =>
+                                trackGrowthEvent('install_cta_click', {
+                                    store: browser.name.toLowerCase(),
+                                    placement: 'coupons_inline',
+                                })
+                            }
+                            className={`focus-visible:ring-caramel dark:focus-visible:ring-offset-darkSurface inline-flex items-center gap-2 rounded-full bg-gray-50 px-4 py-2 text-sm font-medium text-gray-800 shadow-sm transition hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 md:min-h-11 dark:bg-white/5 dark:text-gray-100 dark:hover:bg-white/10 ${surface === 'unknown' ? WHILE_UNKNOWN(index) : ''}`}
+                        >
+                            {BROWSER_ICONS[index]}
+                            {browser.name}
+                        </a>
+                    ),
+                )}
             </div>
         </InstallSurfaceGate>
     )

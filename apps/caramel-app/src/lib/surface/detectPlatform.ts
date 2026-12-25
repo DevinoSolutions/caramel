@@ -42,19 +42,29 @@ export function detectPlatform(
 }
 
 /**
- * Whether this device can install Caramel from a browser store at all. A phone
- * cannot: Android Chrome has no extensions, and Caramel's Safari build is a Mac
- * app (the App Store listing is `mt=12`, the Mac App Store). `unknown` is
+ * Whether this is a computer, where every browser we have a listing for can
+ * install Caramel. A phone can too, but only in ONE browser: Safari on iPhone
+ * and iPad (App Store, iOS 16.4 or later) and Firefox on Android (120 or
+ * later). See phoneBrowserFor below. `unknown` is
  * Linux / ChromeOS / anything unrecognised on a desktop — treated as desktop,
  * because every Chromium and Firefox there installs from the stores.
  *
- * The ONE place this rule lives: the install prompt and the /supported-stores
- * callout both ask it, so they cannot disagree about a phone.
+ * The install prompt and the /supported-stores callout ask this and still leave
+ * phones out; the install strip on the coupon pages offers a phone the browser that works there.
  */
 export function canInstallExtension(platform: DevicePlatform): boolean {
     return (
         platform === 'macos' || platform === 'windows' || platform === 'unknown'
     )
+}
+
+/** The only browser in which a phone can run the extension; null on a computer. */
+export function phoneBrowserFor(
+    platform: DevicePlatform,
+): 'safari' | 'firefox' | null {
+    if (platform === 'ios') return 'safari'
+    if (platform === 'android') return 'firefox'
+    return null
 }
 
 /**
