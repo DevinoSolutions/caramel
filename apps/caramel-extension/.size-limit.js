@@ -369,7 +369,10 @@ module.exports = [
         // that the banner now shows too, because Safari's permissions.request()
         // resolves without granting and left the banner's Enable button dead.
         // Main already sat ~0.1 kB under 41 kB; this measured 41.04 kB.
-        limit: '42 KB',
+        // 2026-12-25, raised 42 -> 42.5 kB: the popup says when the server ended
+        // the session and offers the sign-in (SessionEndedCard, T-27403).
+        // Measured 42.3 kB.
+        limit: '42.5 KB',
         brotli: false,
     },
     {

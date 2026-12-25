@@ -63,6 +63,12 @@ export const auth = betterAuth({
     emailAndPassword: {
         enabled: true,
         requireEmailVerification: true,
+        // A reset ends every session of the account: website, extension and
+        // phone apps sign in again with the new password. The library leaves
+        // them alone unless told. A connected AI assistant is not a session
+        // and stays (oauthRefreshGuard.ts). Pinned by
+        // tests/integration/password-reset-sessions.itest.ts.
+        revokeSessionsOnPasswordReset: true,
         // Until this landed there was NO password recovery at all: no
         // sendResetPassword here, no /forgot-password route, and no client
         // call to forgetPassword — so an email+password user who forgot their

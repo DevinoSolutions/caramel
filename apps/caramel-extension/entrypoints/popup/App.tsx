@@ -1,6 +1,7 @@
 import { Spinner } from 'caramel-ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { resolvePopupState, setAfterLoginRerender } from '../../popup-core.js'
+import { SessionEndedCard } from './components/SessionEndedCard'
 import { ToastProvider } from './components/toast'
 import { UsageDiagnosticsCard } from './components/UsageDiagnosticsCard'
 import type { AppApi, ResolvedState } from './types'
@@ -37,24 +38,36 @@ export function App() {
     const [resolved, setResolved] = useState<ResolvedState | null>(null)
     const [booted, setBooted] = useState(false)
     const [overlay, setOverlay] = useState<Overlay>(null)
+    // The server ended this session (a password reset, 30 days without use):
+    // say so, instead of quietly painting the signed-out popup.
+    const [sessionEnded, setSessionEnded] = useState(false)
+    const sessionEndedRef = useRef(false)
 
     // A slow older resolve must never clobber a newer one (e.g. retry clicked
     // twice, or a 401-triggered refresh racing a manual one).
     const runSeq = useRef(0)
     const refreshRef = useRef<() => void>(() => {})
 
+    const onSessionInvalid = useCallback(() => {
+        sessionEndedRef.current = true
+        refreshRef.current()
+    }, [])
+
     const refresh = useCallback(() => {
         const seq = ++runSeq.current
         // onSessionInvalid: a dead session re-resolves logged-out, exactly the
         // vanilla caramelClearSession(() => initPopup()) loop.
-        void resolveState(() => refreshRef.current()).then(next => {
+        void resolveState(onSessionInvalid).then(next => {
             if (runSeq.current !== seq) return
             setResolved(next)
+            // Signed in again: the notice has done its job.
+            if ('user' in next && next.user) sessionEndedRef.current = false
+            setSessionEnded(sessionEndedRef.current)
             // A refresh lands on the RESOLVED view — vanilla re-inits
             // always repainted over whatever overlay was up.
             setOverlay(null)
         })
-    }, [])
+    }, [onSessionInvalid])
     refreshRef.current = refresh
 
     useEffect(() => {
@@ -67,7 +80,7 @@ export function App() {
         const minDisplay = new Promise(r => {
             bootTimer = setTimeout(r, 400)
         })
-        const first = resolveState(() => refreshRef.current()).then(next => {
+        const first = resolveState(onSessionInvalid).then(next => {
             if (runSeq.current === seq) setResolved(next)
         })
         void Promise.all([first, minDisplay]).then(() => setBooted(true))
@@ -85,7 +98,7 @@ export function App() {
             clearTimeout(bootTimer)
             runSeq.current++
         }
-    }, [])
+    }, [onSessionInvalid])
 
     const api: AppApi = {
         openSignIn: () => setOverlay('signin'),
@@ -165,6 +178,9 @@ export function App() {
                 </header>
 
                 <main id="mainContent">
+                    {booted && sessionEnded && overlay !== 'signin' && (
+                        <SessionEndedCard onSignIn={api.openSignIn} />
+                    )}
                     {/* The one-time diagnostics ask: only over a resolved view
                         (never over sign-in, settings or an error), and it is
                         gone for good once answered. */}
