@@ -26,6 +26,7 @@ import {
     applyViaDiscountLink,
     CARAMEL_STORE_REQUEST_MS,
     caramelCodeOnOrder,
+    caramelForgetTriedOnNewCart,
     caramelRefusedForExistingDiscount,
     caramelRowReadsRejected,
     caramelSinkTriedCodes,
@@ -449,6 +450,15 @@ export async function startApplyingCoupons(rec, options) {
         return
     }
 
+    const _cartNow = await probeCartJson()
+    // A resumed run only notes the cart: a code of ours that adds a free gift
+    // changed it, not the shopper. A click forgets, except a code live on the
+    // cart, because sending that one again is what knocks it off.
+    caramelForgetTriedOnNewCart(
+        _cartNow,
+        code => resumed || _linkCartNamesCode(_cartNow, code),
+    )
+
     // Skip codes this tab already tried recently (navigation-type applies
     // reload the page mid-loop; without this a re-run restarts from code #1).
     const _tried = _getTriedCodes()
@@ -482,7 +492,6 @@ export async function startApplyingCoupons(rec, options) {
     // synthetic events, while the link path is fast (~0.5s/code, no page
     // freeze), measurable (live totals), and works even when the coupon UI
     // lives behind an untrusted-click gate.
-    const _cartNow = await probeCartJson()
     /* A link run the store's own reload cut short carries on here from what it
      * knew (T-13322, dom-utils.js caramelHoldLinkRun): the total it started
      * from, its best code so far, the shopper's own code, and where it was in

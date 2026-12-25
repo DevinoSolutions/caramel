@@ -2327,6 +2327,36 @@ export function _getTriedCodes() {
         return {}
     }
 }
+/* That memory is about ONE cart. A code refused below its minimum, or for the
+ * wrong items, can work once the cart has changed, and until 2026-12-25 a
+ * second click skipped it for 15 minutes and tried only the codes left over.
+ *
+ * What makes a cart: its variants and quantities. Not its price: a currency
+ * switch moves that, and swapping one item for another of the same price does
+ * not. Only where /cart.js answers; elsewhere the 15 minutes stand.
+ *
+ * `keeps(code)` names the codes that stay remembered on a changed cart. */
+const CARAMEL_TRIED_CART_KEY = 'caramel_tried_cart'
+export function caramelForgetTriedOnNewCart(cart, keeps) {
+    if (!cart?.item_count) return
+    try {
+        const now = `${cart.item_count}:${(cart.items || []).reduce(
+            (sum, i) => sum + i.variant_id * i.quantity,
+            0,
+        )}`
+        const before = sessionStorage.getItem(CARAMEL_TRIED_CART_KEY)
+        if (before && before !== now) {
+            const tried = _getTriedCodes()
+            for (const code of Object.keys(tried))
+                if (!keeps(code)) delete tried[code]
+            sessionStorage.setItem(CARAMEL_TRIED_KEY, JSON.stringify(tried))
+        }
+        sessionStorage.setItem(CARAMEL_TRIED_CART_KEY, now)
+    } catch {
+        /* storage unavailable: then no code was remembered either */
+    }
+}
+
 /* Order a copy-list so the codes we already spent an attempt on sit at the
  * bottom.
  *
