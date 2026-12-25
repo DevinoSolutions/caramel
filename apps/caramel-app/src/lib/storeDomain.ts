@@ -114,6 +114,10 @@ export function storeSearchTerm(raw: string): string {
 function joinedStoreName(name: string): string {
     const joined = name
         .normalize('NFKD')
+        // `J.Crew` -> `jcrew`, `L.L.Bean` -> `llbean`; `amazon.c` stays
+        .replace(/^(?:[a-z]{1,2}\.)+(?=[a-z]{3,}$)/, initials =>
+            initials.replace(/\./g, ''),
+        )
         // `Dr. Martens` -> `drmartens`, `J. Crew` -> `jcrew`
         .replace(/\b([a-z]{1,3})\.\s+/g, '$1')
         // `H & M` -> `hm`
