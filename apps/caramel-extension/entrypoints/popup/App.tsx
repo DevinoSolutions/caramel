@@ -60,8 +60,6 @@ export function App() {
         void resolveState(onSessionInvalid).then(next => {
             if (runSeq.current !== seq) return
             setResolved(next)
-            // Signed in again: the notice has done its job.
-            if ('user' in next && next.user) sessionEndedRef.current = false
             setSessionEnded(sessionEndedRef.current)
             // A refresh lands on the RESOLVED view — vanilla re-inits
             // always repainted over whatever overlay was up.
@@ -73,7 +71,10 @@ export function App() {
     useEffect(() => {
         // Login success without a caller tab re-resolves this popup — the
         // registration the caller-relay pins require at boot.
-        setAfterLoginRerender(() => refreshRef.current())
+        setAfterLoginRerender(() => {
+            sessionEndedRef.current = false
+            refreshRef.current()
+        })
 
         const seq = ++runSeq.current
         let bootTimer: ReturnType<typeof setTimeout> | undefined

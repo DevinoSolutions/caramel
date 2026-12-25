@@ -1,5 +1,6 @@
 import { POST as extensionLogin } from '@/app/api/extension/login/route'
 import { GET as extensionMe } from '@/app/api/extension/me/route'
+import { POST as extensionSession } from '@/app/api/extension/session/route'
 import { auth } from '@/lib/auth/auth'
 import prisma from '@/lib/prisma'
 import { NextRequest } from 'next/server'
@@ -9,7 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // T-27403: a password reset signs the account out everywhere, on the REAL
 // better-auth instance (src/lib/auth/auth.ts) and a live Postgres. Two sessions
 // of one person, a browser cookie and an extension bearer, are both working
-// before the reset and both dead after it.
+// before the reset and both dead after it, at once: the browser presents every
+// cookie it was given, and cannot get a new extension session either.
 //
 // Two things must NOT end with it: another person's session, and a connected AI
 // assistant, whose refresh token is unbound from website sessions on purpose
@@ -39,7 +41,7 @@ async function createPerson(email: string): Promise<string> {
     return user.id
 }
 
-/** A browser: signs in on the website and keeps its session cookie. */
+/** A browser: signs in on the website and keeps EVERY cookie it is given. */
 async function signInOnTheWebsite(email: string, password: string) {
     const { headers } = await auth.api.signInEmail({
         body: { email, password },
@@ -47,10 +49,28 @@ async function signInOnTheWebsite(email: string, password: string) {
     })
     const cookie = headers
         .getSetCookie()
-        .find(value => value.includes('session_token='))
-        ?.split(';')[0]
-    if (!cookie) throw new Error('a website sign-in sets its session cookie')
-    return () => auth.api.getSession({ headers: new Headers({ cookie }) })
+        .map(value => value.split(';')[0])
+        .join('; ')
+    if (!cookie.includes('session_token='))
+        throw new Error('a website sign-in sets its session cookie')
+    return {
+        session: () =>
+            auth.api.getSession({ headers: new Headers({ cookie }) }),
+        /** What a signed-in page asks for when the extension has no session. */
+        newExtensionSession: async () =>
+            (
+                await extensionSession(
+                    new NextRequest(`${ORIGIN}/api/extension/session`, {
+                        method: 'POST',
+                        headers: {
+                            cookie,
+                            origin: ORIGIN,
+                            host: new URL(ORIGIN).host,
+                        },
+                    }),
+                )
+            ).status,
+    }
 }
 
 /** Another device: signs in through the extension's own route, keeps the bearer. */
@@ -121,12 +141,14 @@ describe('a password reset ends every session of that account (T-27403)', () => 
                 expiresAt: new Date(Date.now() + 86_400_000),
             },
         })
-        expect((await website())?.user.id).toBe(userId)
+        expect((await website.session())?.user.id).toBe(userId)
+        expect(await website.newExtensionSession()).toBe(200)
         expect(await extension()).toBe(200)
 
         await resetPassword(userId, NEW_PASSWORD)
 
-        expect(await website()).toBeNull()
+        expect(await website.session()).toBeNull()
+        expect(await website.newExtensionSession()).toBe(401)
         expect(await extension()).toBe(401)
         expect(await prisma.session.count({ where: { userId } })).toBe(0)
 

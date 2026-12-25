@@ -51,6 +51,7 @@ function installChromeStub() {
 let chromeStub: any
 let local: Record<string, unknown>
 let meStatus: number | 'offline'
+let couponsAnswer: unknown
 
 beforeAll(() => {
     initCouponConstants()
@@ -59,10 +60,7 @@ beforeAll(() => {
     chromeStub.runtime.sendMessage = (message: any, cb: any) => {
         if (message?.action === 'getActiveTabDomainRecord')
             cb({ url: 'https://www.example.com/cart' })
-        else if (message?.action === 'fetchCoupons')
-            cb({
-                coupons: [{ code: 'SAVE10', title: 'Save', status: 'valid' }],
-            })
+        else if (message?.action === 'fetchCoupons') cb(couponsAnswer)
         else cb(undefined)
     }
     const read = (cb: any) => {
@@ -79,7 +77,14 @@ beforeAll(() => {
 beforeEach(() => {
     local = { token: 'tok-1', user: { username: 'caramel-fan', image: '' } }
     meStatus = 200
-    ;(globalThis as any).fetch = async () => {
+    couponsAnswer = {
+        coupons: [{ code: 'SAVE10', title: 'Save', status: 'valid' }],
+    }
+    ;(globalThis as any).fetch = async (url: string) => {
+        if (String(url).includes('/api/extension/login'))
+            return new Response(
+                JSON.stringify({ token: 'tok-2', username: 'caramel-fan' }),
+            )
         if (meStatus === 'offline') throw new TypeError('Failed to fetch')
         return new Response(
             JSON.stringify({ username: 'caramel-fan', image: '' }),
@@ -88,8 +93,15 @@ beforeEach(() => {
     }
 })
 
+/** The loader has gone too: before that the card could not show in any case. */
 const popupIsUp = () =>
-    waitFor(() => expect(screen.getByText('SAVE10')).toBeInTheDocument())
+    waitFor(
+        () => {
+            expect(screen.getByText('SAVE10')).toBeInTheDocument()
+            expect(document.getElementById('loading-container')).toBeNull()
+        },
+        { timeout: 5000 },
+    )
 
 describe('a session the server ended', () => {
     it('is said in the popup, with the way back in, and the coupons stay', async () => {
@@ -105,6 +117,31 @@ describe('a session the server ended', () => {
         await waitFor(() =>
             expect(
                 document.getElementById('googleSignInBtn'),
+            ).toBeInTheDocument(),
+        )
+        expect(screen.queryByText(ENDED)).not.toBeInTheDocument()
+    })
+
+    it('is no longer said after signing in again, even when the coupons then fail to load', async () => {
+        meStatus = 401
+        render(<App />)
+        await waitFor(() => expect(screen.getByText(ENDED)).toBeInTheDocument())
+        const card = document.getElementById('sessionEndedCard')!
+        fireEvent.click(card.querySelector('button')!)
+
+        meStatus = 200
+        couponsAnswer = { error: 'HTTP 500' }
+        fireEvent.change(screen.getByLabelText('Email'), {
+            target: { value: 'fan@example.com' },
+        })
+        fireEvent.change(screen.getByLabelText('Password'), {
+            target: { value: 'New@password12345' },
+        })
+        fireEvent.submit(screen.getByLabelText('Email').closest('form')!)
+
+        await waitFor(() =>
+            expect(
+                screen.getByText("Couldn't load coupons"),
             ).toBeInTheDocument(),
         )
         expect(screen.queryByText(ENDED)).not.toBeInTheDocument()

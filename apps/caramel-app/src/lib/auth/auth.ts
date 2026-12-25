@@ -192,10 +192,12 @@ export const auth = betterAuth({
         // 30 days, renewed daily on use.
         expiresIn: 60 * 60 * 24 * 30,
         updateAge: 60 * 60 * 24,
-        cookieCache: {
-            enabled: true,
-            maxAge: 5 * 60,
-        },
+        // No cookie cache: with it a session that was ended (a password reset,
+        // a deleted account) kept answering for up to 5 minutes in another
+        // browser, which could mint a fresh extension session in that time
+        // (T-27403). Every check reads the sessions row instead: one indexed
+        // read, and only for a request that carries a session.
+        cookieCache: { enabled: false },
     },
     secret: authSecret(),
     baseURL,
