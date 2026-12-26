@@ -417,18 +417,24 @@ describe('validation of a single event', () => {
         })
     }
 
-    it('rejects an event dated beyond the clock-skew allowance', async () => {
+    it('a device clock that runs far ahead does not cost the shopper the saving: it is stored with the time it reached us', async () => {
         signedIn()
+        const before = Date.now()
         const { json } = await post({
             events: [
                 event({
                     occurredAt: new Date(
-                        Date.now() + 60 * 60 * 1000,
+                        before + 26 * 60 * 60 * 1000,
                     ).toISOString(),
                 }),
             ],
         })
-        expect(json.rejected[0]!.reason).toContain('future')
+        expect(json.rejected).toEqual([])
+        expect(json.stored).toHaveLength(1)
+        const rows = prismaMock.savingsEvent.createMany.mock.calls[0]![0].data
+        const stored = rows[0]!.occurredAt.getTime()
+        expect(stored).toBeGreaterThanOrEqual(before)
+        expect(stored).toBeLessThanOrEqual(Date.now())
     })
 
     it('tolerates a device clock that runs a couple of minutes fast', async () => {

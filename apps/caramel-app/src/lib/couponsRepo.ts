@@ -100,6 +100,7 @@ import {
     UnknownStoreError,
     normalizeShopperCode,
 } from '@/lib/shopperCoupons'
+import { storeSearchTerm } from '@/lib/storeDomain'
 import { shopperStatus } from '@/lib/unprovenStores'
 import { randomUUID } from 'node:crypto'
 
@@ -263,12 +264,24 @@ const deadAtSourceSql = () =>
  * could only reorder one page — a failing code on page 1 would still outrank a
  * good one on page 2.
  *
- * Store-scoped reads only. A site-less listing (the /coupons browse/search
- * page) keeps rankingOrderSql() alone: the extra keys would force a sort over
- * the whole catalog for a page nobody uses to apply codes.
+ * Every list uses it. The site-less one (/coupons) kept rankingOrderSql() alone
+ * until 2026-12-26, to spare a sort over the whole catalog. No index serves that
+ * order, so the sort was always paid, and none of its first 150 codes was a
+ * proven one while the catalog held 24,288.
  */
 const storeRankingOrderSql = () =>
     Prisma.sql`${failingSinkSql()} ASC, ${keepsFailingSql()} ASC, ${proofTierSql()}, ${rankingOrderSql()}`
+
+/**
+ * A search that names a store puts that store's codes first: "nike" listed 17
+ * other stores' codes before the first nike.com one. Empty for other searches.
+ */
+const searchedStoreFirstSql = (search: string | undefined) => {
+    const name = search ? storeSearchTerm(search) : ''
+    if (!/^[a-z0-9][a-z0-9.-]*$/.test(name)) return Prisma.empty
+    // IS TRUE: a code without a store compares as NULL, which DESC puts first.
+    return Prisma.sql`(site = ${name} OR site LIKE ${`${likeLiteral(name)}.%`}) IS TRUE DESC, `
+}
 
 /**
  * coupons/stats/route.ts's census predicate. Deliberately NOT
@@ -423,7 +436,7 @@ export async function listCoupons(
                    ${minimumSpendColumnsSql()}
             FROM coupons
             WHERE ${whereClause}
-            ORDER BY ${baseSite ? storeRankingOrderSql() : rankingOrderSql()}
+            ORDER BY ${searchedStoreFirstSql(search)}${storeRankingOrderSql()}
             LIMIT ${limit} OFFSET ${skip}
         `),
         prisma.$queryRaw(

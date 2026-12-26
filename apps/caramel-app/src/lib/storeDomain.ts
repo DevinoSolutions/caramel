@@ -129,6 +129,23 @@ function joinedStoreName(name: string): string {
 }
 
 /**
+ * The domains a bare store NAME may stand for, likeliest first: `nike` and
+ * `Best Buy` are `nike.com` and `bestbuy.com`, `argos` is `argos.co.uk`. The
+ * caller checks which of them Caramel carries. Empty for anything that is a
+ * host already, or no name at all.
+ */
+export function storeNameDomains(raw: string): string[] {
+    // Written like a name: letters, digits and what names hold between them.
+    if (
+        !/^[a-z0-9\u00c0-\u024f][a-z0-9\u00c0-\u024f .&'’-]*$/i.test(raw.trim())
+    )
+        return []
+    const name = storeSearchTerm(raw)
+    if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(name)) return []
+    return [`${name}.com`, `${name}.co.uk`]
+}
+
+/**
  * Whether a store domain sits under a UK public suffix (`co.uk`, `org.uk`,
  * `uk`, ...), so its page can speak the words UK shoppers search with.
  *

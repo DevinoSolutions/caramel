@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
     isUkStoreDomain,
     resolveStoreDomain,
+    storeNameDomains,
     storeSearchTerm,
 } from '../../src/lib/storeDomain'
 
@@ -186,5 +187,18 @@ describe('isUkStoreDomain', () => {
         expect(isUkStoreDomain('uk.example.com')).toBe(false)
         expect(isUkStoreDomain('amazon.com.au')).toBe(false)
         expect(isUkStoreDomain('')).toBe(false)
+    })
+})
+
+describe('storeNameDomains', () => {
+    it('gives a bare store name its likeliest addresses', () => {
+        expect(storeNameDomains('nike')).toEqual(['nike.com', 'nike.co.uk'])
+        expect(storeNameDomains("Macy's")[0]).toBe('macys.com')
+        expect(storeNameDomains('Best Buy')[0]).toBe('bestbuy.com')
+    })
+
+    it('gives nothing for a host, a bare suffix or text that is no name', () => {
+        for (const raw of ['nike.com', 'co.uk', '', 'x', '!!!nope!!!', '../a'])
+            expect(storeNameDomains(raw)).toEqual([])
     })
 })

@@ -34,7 +34,7 @@ export async function sendVerificationEmail({
         const html = await render(VerificationRequestTemplate({ url }))
         await sendEmail({
             to: user.email,
-            subject: 'Verify your email for Caramel',
+            subject: 'Confirm your email for Caramel',
             html,
         })
     } catch (error) {

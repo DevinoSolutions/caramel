@@ -1,4 +1,6 @@
 import { safeReturnPath } from '@/lib/auth/safeReturnPath'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 describe('safeReturnPath', () => {
@@ -29,6 +31,21 @@ describe('safeReturnPath', () => {
         expect(safeReturnPath('//evil.com/path')).toBe('/')
     })
 
+    it.each([
+        '/.//evil.com',
+        '/x/..//evil.com',
+        '/%2e//evil.com',
+        '/./%2E%2e//evil.com/path',
+    ])('rejects %s, which the URL parser shortens to another site', path => {
+        expect(safeReturnPath(path)).toBe('/')
+    })
+
+    it('keeps a dot path that stays on this site', () => {
+        expect(safeReturnPath('/x/../coupons/nike.com')).toBe(
+            '/coupons/nike.com',
+        )
+    })
+
     it('rejects scheme injection via colon', () => {
         expect(safeReturnPath('/javascript:alert(1)')).toBe('/')
     })
@@ -57,4 +74,20 @@ describe('safeReturnPath', () => {
     it('preserves hash fragments', () => {
         expect(safeReturnPath('/coupons#top')).toBe('/coupons#top')
     })
+})
+
+describe('pages that take ?next=', () => {
+    it.each(['signup', 'verify', 'login'])(
+        '%s passes on a string only: ?next=/a&next=/b arrives as a list',
+        page => {
+            const source = readFileSync(
+                join(
+                    import.meta.dirname,
+                    `../../src/app/(auth)/${page}/page.tsx`,
+                ),
+                'utf8',
+            )
+            expect(source).toMatch(/typeof [\w.]*next === 'string'/)
+        },
+    )
 })

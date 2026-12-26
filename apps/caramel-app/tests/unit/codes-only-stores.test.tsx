@@ -24,7 +24,7 @@ const AMAZON = [
 ]
 const ORDINARY = ['nike.com', 'notamazon.com', 'amazon.example.com', 'ebay.com']
 const PROMISES_A_TRY =
-    /tries (them|it|these|the)|try (them|it) at checkout|automatically at checkout|biggest discount\./i
+    /tries (them|it|these|the)|can try|try (them|it) at checkout|automatically at checkout/i
 
 const facts: StoreCouponFacts = {
     percentOffCodes: 12,

@@ -38,6 +38,13 @@ vi.mock('@/lib/prisma', () => ({
     },
 }))
 
+const redirect = vi.hoisted(() =>
+    vi.fn((url: string) => {
+        throw new Error(`REDIRECT ${url}`)
+    }),
+)
+vi.mock('next/navigation', () => ({ redirect, notFound: vi.fn() }))
+
 const captureException = vi.hoisted(() => vi.fn())
 vi.mock('@sentry/nextjs', () => ({ captureException }))
 
@@ -509,6 +516,35 @@ describe('StoreCouponsPage — "Add a code" form is offered for known stores onl
     })
 })
 
+describe('StoreCouponsPage — a bare store name in the address', () => {
+    const visit = (store: string) => StoreCouponsPage({ params: { store } })
+
+    it('goes to the page of the store Caramel carries under that name', async () => {
+        await expect(visit('nike')).rejects.toThrow(
+            'REDIRECT /coupons/nike.com',
+        )
+        await expect(visit('Best%20Buy')).rejects.toThrow(
+            'REDIRECT /coupons/bestbuy.com',
+        )
+    })
+
+    it('keeps the honest empty page when Caramel carries no such store', async () => {
+        rules = [{ match: KNOWN_STORE_SQL, rows: [{ known: false }] }]
+        await expect(visit('zzqqnope')).resolves.toBeTruthy()
+        expect(captureException).not.toHaveBeenCalled()
+    })
+
+    it('a failed lookup keeps the page up and tells Sentry', async () => {
+        rules = [{ match: KNOWN_STORE_SQL, rows: new Error('db down') }]
+        await expect(visit('nike')).resolves.toBeTruthy()
+        expect(captureException).toHaveBeenCalledTimes(1)
+    })
+
+    it('a full address is never sent anywhere else', async () => {
+        await expect(visit('nike.com')).resolves.toBeTruthy()
+    })
+})
+
 describe('StoreCouponsPage — an unknown store offers "request support" instead of a dead end', () => {
     // Support ticket 81148a07 (2026-11-24): a shopper on /coupons/tryquinn.com
     // saw "No coupons found" and no way forward, because the "Add a code" form
@@ -849,13 +885,12 @@ describe('StoreCouponsPage — a store whose codes the extension never tries', (
     it('says at Amazon that it shows the codes and does not try them', async () => {
         const text = await pageText('amazon.com')
         expect(text).toContain("Caramel shows you its codes but doesn't try")
-        expect(text).not.toMatch(/tries them|automatically at checkout/)
-        expect(text).not.toContain('keeps the one with the biggest')
+        expect(text).not.toMatch(/tries up to|automatically at checkout/)
     })
 
     it('keeps the sentence for every other store', async () => {
         const text = await pageText('nike.com')
-        expect(text).toContain('tries them in the')
+        expect(text).toContain('it tries up to 8 codes')
         expect(text).toContain('automatically at checkout')
     })
 })

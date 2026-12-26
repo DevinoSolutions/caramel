@@ -8,6 +8,7 @@ import {
     primaryButtonClasses,
 } from '@/components/auth/authStyles'
 import { authClient } from '@/lib/auth/client'
+import { verifiedReturnUrl } from '@/lib/auth/safeReturnPath'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -50,10 +51,7 @@ export default function VerifyPageClient({
         try {
             const result = await authClient.sendVerificationEmail({
                 email: email.trim().toLowerCase(),
-                callbackURL:
-                    returnPath !== '/'
-                        ? `/login?verified=true&next=${encodeURIComponent(returnPath)}`
-                        : '/login?verified=true',
+                callbackURL: verifiedReturnUrl(returnPath),
             })
             // The Better Auth client RETURNS { error } instead of throwing, so
             // the try/catch alone never saw a failure: every call reported

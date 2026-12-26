@@ -15,6 +15,7 @@ import {
 } from '@/lib/couponsRepo'
 import { BASE_URL } from '@/lib/env.client'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
+import { HOW_CARAMEL_PICKS } from '@/lib/marketing/howCaramelPicks'
 import {
     COUPONS_OG_CARD_ID,
     ogCardMeta,
@@ -32,11 +33,15 @@ import {
     buildStoreTitle,
     storeDisplayName,
 } from '@/lib/seo/storeMetadata'
-import { isUkStoreDomain, resolveStoreDomain } from '@/lib/storeDomain'
+import {
+    isUkStoreDomain,
+    resolveStoreDomain,
+    storeNameDomains,
+} from '@/lib/storeDomain'
 import type { Coupon } from '@/types/coupon'
 import * as Sentry from '@sentry/nextjs'
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { cache } from 'react'
 
 // Codes server-rendered on a store page, and CouponsSection's page size for
@@ -66,6 +71,25 @@ function getBaseDomain(raw: string): string {
 }
 
 type StoreParams = { store: string }
+
+/**
+ * The store a bare NAME in the address means: /coupons/nike is nike.com's page.
+ * Until 2026-12-26 it said there were no codes while /coupons/nike.com listed
+ * five. Only a store Caramel carries counts, so an unknown name keeps the
+ * honest empty page. A failed lookup keeps it too, and tells Sentry.
+ */
+async function findStoreByName(name: string): Promise<string | null> {
+    try {
+        for (const domain of storeNameDomains(name)) {
+            if (await isKnownStore(domain)) return domain
+        }
+    } catch (error) {
+        Sentry.captureException(error, {
+            tags: { area: 'storePage.findStoreByName' },
+        })
+    }
+    return null
+}
 
 const NO_FACTS: StoreCouponFacts = {
     percentOffCodes: 0,
@@ -238,6 +262,10 @@ export default async function StoreCouponsPage({
     const storeParam = typeof store === 'string' ? safeDecode(store) : ''
     if (!storeParam) {
         notFound()
+    }
+    if (!getBaseDomain(storeParam)) {
+        const named = await findStoreByName(storeParam)
+        if (named) redirect(`/coupons/${named}`)
     }
 
     // ONE catalog read, plus the known-store EXISTS probe only when needed. The
@@ -471,13 +499,11 @@ export default async function StoreCouponsPage({
                     </p>
                 ) : (
                     <p className="leading-relaxed text-gray-600 dark:text-gray-400">
-                        When you reach checkout on {base}, Caramel looks up the
-                        codes for that store from its own catalog, tries them in
-                        the promo-code field, and keeps the one with the biggest
-                        discount. It never replaces affiliate links, and it
-                        reports back whether a code worked (linked to your
-                        account only when you're signed in) so code rankings
-                        stay accurate for every shopper.
+                        When you tap Caramel&apos;s prompt at checkout on {base}
+                        , {HOW_CARAMEL_PICKS} It never replaces affiliate links,
+                        and it reports back whether a code worked (linked to
+                        your account only when you're signed in) so code
+                        rankings stay accurate for every shopper.
                     </p>
                 )}
             </section>

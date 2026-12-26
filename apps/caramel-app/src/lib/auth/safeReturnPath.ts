@@ -16,6 +16,9 @@ export function safeReturnPath(raw: string | undefined | null): string {
         const parsed = new URL(trimmed, PLACEHOLDER)
         if (parsed.origin !== PLACEHOLDER) return '/'
         if (!parsed.pathname.startsWith('/')) return '/'
+        // "/.//evil.com" passes every check above, and the parser turns it into
+        // "//evil.com": what is returned would then be another site's address.
+        if (parsed.pathname.startsWith('//')) return '/'
         // Reject scheme-like first segments (/javascript:..., /data:...)
         if (/^\/[^/]*:/.test(parsed.pathname)) return '/'
         const lower = parsed.pathname.toLowerCase()
@@ -25,6 +28,14 @@ export function safeReturnPath(raw: string | undefined | null): string {
     } catch {
         return '/'
     }
+}
+
+/** Where a verification mail's link leads: the sign-in page, which says when a
+ *  link has expired and sends a visitor it just signed in on to `returnPath`. */
+export function verifiedReturnUrl(returnPath: string): string {
+    return returnPath !== '/'
+        ? `/login?verified=true&next=${encodeURIComponent(returnPath)}`
+        : '/login?verified=true'
 }
 
 function hasBackslashOrControl(s: string): boolean {

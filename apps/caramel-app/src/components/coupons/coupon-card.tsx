@@ -15,6 +15,9 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+/** A bare domain, the only shape `site` may have to become a link. */
+const STORE_DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i
+
 interface CouponCardProps {
     coupon: Coupon
     index: number
@@ -34,18 +37,19 @@ export default function CouponCard({
     showStore = false,
 }: CouponCardProps) {
     const [showCode, setShowCode] = useState(false)
-    // Unlike showCode (a 3-second overlay), this stays true once the shopper
-    // has copied the code, so the "Did it work?" question outlives the overlay.
+    // Unlike showCode (a short overlay), this stays true once the shopper has
+    // copied the code, so the code, the way to the shop and the "Did it work?"
+    // question outlive the overlay.
     const [copied, setCopied] = useState(false)
-    // False when the browser refused the clipboard write, so the overlay tells
-    // the shopper to copy the code by hand instead of claiming it was copied.
+    // False when the browser refused the clipboard write: no overlay then, the
+    // code on the card has to be reachable to be copied by hand.
     const [clipboardWorked, setClipboardWorked] = useState(true)
 
     const handleCopyCode = async () => {
         if (!coupon.code) return
         // The browser may refuse the write (document not focused, in-app
         // browsers, Permissions-Policy, insecure context: Sentry CARAMEL-2F).
-        // The code is still shown, longer, so the shopper can copy it by hand.
+        // The code stays on the card, so the shopper can copy it by hand.
         let wrote = true
         try {
             await navigator.clipboard.writeText(coupon.code)
@@ -55,9 +59,11 @@ export default function CouponCard({
         if (wrote) toast.success('Coupon code copied!')
         else toast.info('Copy the code shown on the card')
         setClipboardWorked(wrote)
-        setShowCode(true)
         setCopied(true)
-        setTimeout(() => setShowCode(false), wrote ? 3000 : 15000)
+        if (!wrote) return
+        // Short: it covers the link to the shop.
+        setShowCode(true)
+        setTimeout(() => setShowCode(false), 1500)
     }
 
     // Honest badge only: when the catalog has no discount amount the badge
@@ -215,7 +221,41 @@ export default function CouponCard({
 
             {/* Client-only: mounts after the copy click, so it is never in the
                 server HTML. */}
-            {copied && <CouponFeedback couponId={coupon.id} />}
+            {copied && (
+                <>
+                    {/* The way on. The code is used at the shop, and without
+                        the extension the shopper carries it there: the overlay
+                        is gone after a moment, so the code stays readable here
+                        beside a plain link (no affiliate tag, storeFaq.ts). */}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        <p
+                            data-testid="coupon-taken-code"
+                            className="min-w-0 select-text break-all text-sm font-semibold text-gray-900 dark:text-white"
+                        >
+                            {`Your code: ${coupon.code}`}
+                            {!clipboardWorked && (
+                                <span
+                                    role="status"
+                                    className="block select-none text-xs font-normal text-gray-600 dark:text-gray-300"
+                                >
+                                    Select the code to copy it
+                                </span>
+                            )}
+                        </p>
+                        {STORE_DOMAIN.test(coupon.site) && (
+                            <a
+                                href={`https://${coupon.site}`}
+                                target="_blank"
+                                rel="nofollow noopener noreferrer"
+                                className="border-caramel focus-visible:ring-caramel dark:focus-visible:ring-offset-darkSurface inline-flex min-h-11 max-w-full items-center justify-center break-all rounded-2xl border px-5 py-2 text-sm font-semibold text-gray-900 transition-colors hover:bg-orange-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 md:w-full dark:text-white dark:hover:bg-white/10"
+                            >
+                                {`Open ${coupon.site}`}
+                            </a>
+                        )}
+                    </div>
+                    <CouponFeedback couponId={coupon.id} />
+                </>
+            )}
 
             {/* Hover Overlay - Show Code */}
             {showCode && coupon.code && (
@@ -231,9 +271,7 @@ export default function CouponCard({
                             {coupon.code}
                         </p>
                         <p className="text-xs text-gray-400">
-                            {clipboardWorked
-                                ? 'Code copied to clipboard!'
-                                : 'Select the code above to copy it'}
+                            Code copied to clipboard!
                         </p>
                     </div>
                 </motion.div>

@@ -108,10 +108,17 @@ export default function SearchSection({
                     className="border-caramel/30 focus:border-caramel dark:bg-darkSurface w-full rounded-full border-2 bg-white px-6 py-4 text-lg placeholder-gray-400 shadow-md outline-none transition-all focus:shadow-lg sm:text-base dark:text-white dark:placeholder-gray-500 dark:focus:border-orange-400"
                 />
 
+                {/* The request form opens only after a search that finds nothing;
+                    "Request a Store" links here, so this line says how. */}
+                <p className="mt-3 text-center text-sm text-gray-600 dark:text-gray-300">
+                    Not on the list? Search for the store first, then you can
+                    ask us to add it.
+                </p>
+
                 <InstallCallout
                     placement="supported_stores"
                     lead="Found your store?"
-                    body="Caramel applies the best code for you at checkout. Free and open source."
+                    body="The Caramel extension tries the codes for you at checkout. Free and open source."
                 />
 
                 {/* loader */}

@@ -299,6 +299,11 @@ export const auth = betterAuth({
                     allowedScopes: [...OIDC_SCOPES, ...MCP_SCOPES],
                 },
             ],
+            // The plugin stores the list above in the database. Its default
+            // ("insertOnly") writes it once and never again, so a permission
+            // added later would never reach a connection although the person
+            // allowed it. "merge" writes it again on every start.
+            resourceSeedMode: 'merge',
             // Claude Code and Cursor register an http://127.0.0.1 callback
             // without `application_type`; 1.7 would validate it as `web`
             // (https only) and refuse it. `infer` treats loopback and

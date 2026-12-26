@@ -55,10 +55,12 @@ export const metadata: Metadata = {
 export default async function VerifyPage({
     searchParams,
 }: {
-    searchParams: Promise<{ signup?: string; next?: string }>
+    searchParams: Promise<{ signup?: string; next?: string | string[] }>
 }) {
     const { signup, next } = await searchParams
-    const returnPath = safeReturnPath(next)
+    const returnPath = safeReturnPath(
+        typeof next === 'string' ? next : undefined,
+    )
     return (
         <Suspense fallback={<div>Loading...</div>}>
             <VerifyPageClient signup={signup} returnPath={returnPath} />

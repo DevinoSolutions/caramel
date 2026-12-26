@@ -73,9 +73,27 @@ function suggest(body: unknown) {
     )
 }
 
+/** The mail waits until the store has a code, so a store that is to be mailed about needs one. */
+async function giveStoreACode(domain: string, id: string) {
+    await prisma.coupon.create({
+        data: {
+            id,
+            code: `SUGGEST-ITEST-${id}`,
+            site: domain,
+            title: 'site suggestion itest coupon',
+            description: 'synthetic row for the "store you asked for" mail',
+            // NOT 'valid': stays out of coupons-read.itest.ts's census.
+            status: 'pending',
+        },
+    })
+}
+
 async function cleanup() {
     await prisma.siteSuggestion.deleteMany({
         where: { domain: { endsWith: ITEST_DOMAIN_SUFFIX } },
+    })
+    await prisma.coupon.deleteMany({
+        where: { site: { endsWith: ITEST_DOMAIN_SUFFIX } },
     })
     await prisma.user.deleteMany({
         where: {
@@ -351,10 +369,23 @@ describe('site suggestions — answering a request (real Postgres)', () => {
     })
 
     it('the notifier claims notified_at BEFORE sending, so a real second call cannot re-send', async () => {
-        const id = await createRow(`told.${ITEST_DOMAIN_SUFFIX}`, {
+        const domain = `told.${ITEST_DOMAIN_SUFFIX}`
+        const id = await createRow(domain, {
             status: 'supported',
             requesterEmail: USER_EMAIL,
         })
+        // No code at the store yet: nobody is mailed and nothing is claimed,
+        // so the mail can still go out later.
+        const early = await notifySupportedRequesters([id])
+        expect(early.sent).toBe(0)
+        await expect(
+            prisma.siteSuggestion.findUniqueOrThrow({
+                where: { id },
+                select: { notifiedAt: true },
+            }),
+        ).resolves.toEqual({ notifiedAt: null })
+
+        await giveStoreACode(domain, '700099001')
         const first = await notifySupportedRequesters([id])
         expect(first.sent).toBe(1)
         const stamped = await prisma.siteSuggestion.findUniqueOrThrow({
@@ -376,6 +407,7 @@ describe('site suggestions — answering a request (real Postgres)', () => {
 
     it('one mail per requester email per domain — a duplicate row is stamped, never mailed again', async () => {
         const domain = `dupe.${ITEST_DOMAIN_SUFFIX}`
+        await giveStoreACode(domain, '700099002')
         const first = await createRow(domain, {
             status: 'supported',
             requesterEmail: USER_EMAIL,

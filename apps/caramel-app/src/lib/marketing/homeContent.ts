@@ -28,8 +28,8 @@ export const HOME_WORDMARK_ALT = 'Caramel — the open-source coupon extension'
 export const HOME_FEATURES = [
     {
         title: 'Automated Coupon Application',
-        desc: 'Saves you money by finding and applying the best coupon codes.',
-        detail: 'We monitor thousands of coupon codes across 4,000+ stores, ensuring you always get the best deal without lifting a finger.',
+        desc: 'Finds coupon codes and tries them for you at checkout.',
+        detail: 'We monitor thousands of coupon codes across 4,000+ stores, and the extension keeps a code that lowers your total.',
     },
     {
         title: 'Privacy-First & Transparent',
@@ -241,7 +241,7 @@ export const HOME_CONTRIBUTIONS = [
         title: 'Store Requests',
         desc: 'Request support for new e-commerce platforms and stores',
         action: 'Request Store',
-        href: 'https://github.com/DevinoSolutions/caramel/issues/new?assignees=&labels=store-request&projects=&template=store-request.md&title=%5BStore+Request%5D+Add+support+for+',
+        href: '/supported-stores',
     },
     {
         title: 'Bug Reports',

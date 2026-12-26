@@ -86,7 +86,7 @@ export function buildStoreFaq(input: StoreFaqInput): StoreFaqItem[] {
     bestParts.push(
         codesOnly
             ? `Codes for ${base} only work for specific products and can stop working without notice, so copy one that matches your item.`
-            : 'Codes can stop working without notice, so the Caramel extension tries them at checkout and keeps the one that gives the biggest discount.',
+            : 'Codes can stop working without notice, so the Caramel extension can try them for you at checkout.',
     )
     items.push({
         question: `What is the best ${base} ${noun} right now?`,
@@ -139,7 +139,7 @@ export function buildStoreFaq(input: StoreFaqInput): StoreFaqItem[] {
         answer: `Choose a code on this page and select "Get Coupon Code" to copy it, then paste it into the promo code box at checkout on ${base}. ${
             codesOnly
                 ? `The free Caramel extension for Chrome, Firefox, Edge or Safari shows you the same codes there. It doesn't try them on ${base}, because they only work for specific products.`
-                : `With the free Caramel extension for Chrome, Firefox, Edge or Safari you can skip the copying: at checkout it tries the ${base} codes for you and applies the one with the biggest discount.`
+                : `With the free Caramel extension for Chrome, Firefox, Edge or Safari you can skip the copying: at checkout it can try the ${base} codes for you.`
         }`,
     })
 
