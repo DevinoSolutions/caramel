@@ -112,7 +112,7 @@ function buildHome(): MarkdownPageContent {
             heading(HOME_OPEN_SOURCE_COPY.contributionHeading),
             HOME_CONTRIBUTIONS.map(
                 contribution =>
-                    `- ${markdownLink(contribution.title, contribution.href)}: ${markdownText(contribution.desc)}`,
+                    `- ${markdownLink(contribution.title, absoluteDocsHref(contribution.href, origin))}: ${markdownText(contribution.desc)}`,
             ).join('\n'),
             heading(HOME_OPEN_SOURCE_COPY.actionHeading),
             markdownText(HOME_OPEN_SOURCE_COPY.actionSummary),
