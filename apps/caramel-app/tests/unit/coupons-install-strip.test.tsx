@@ -9,6 +9,7 @@ import {
     screen,
     waitFor,
 } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The install strip sits under the hero of every coupons page, above the code
@@ -42,6 +43,54 @@ describe('CouponsInstallStrip', () => {
             const link = screen.getByText(browser.name).closest('a')
             expect(link?.getAttribute('href')).toBe(browser.href)
         }
+    })
+
+    it.each([
+        [
+            'an Android phone',
+            'Firefox',
+            'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Mobile Safari/537.36',
+        ],
+        [
+            'an iPhone',
+            'Safari',
+            'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+        ],
+    ])('shows %s only %s', async (_device, browser, userAgent) => {
+        Object.defineProperty(window.navigator, 'userAgent', {
+            value: userAgent,
+            configurable: true,
+        })
+        renderStrip()
+        await waitFor(() =>
+            expect(
+                screen.getAllByRole('link').map(link => link.textContent),
+            ).toEqual([browser]),
+        )
+    })
+
+    it('holds the room of one button on a small screen until the device is known', () => {
+        const page = document.createElement('div')
+        page.innerHTML = renderToString(<CouponsInstallStrip />)
+        const links = [...page.querySelectorAll('a')]
+        expect(links).toHaveLength(COUPONS_BODY.browsers.length)
+        expect(
+            links.filter(link => link.classList.contains('md:hidden')),
+        ).toHaveLength(COUPONS_BODY.browsers.length - 1)
+        expect(links[0]?.classList.contains('md:invisible')).toBe(true)
+    })
+
+    it('hides no button on a computer once the device is known', async () => {
+        renderStrip()
+        await waitFor(() =>
+            expect(
+                screen
+                    .getAllByRole('link')
+                    .filter(link =>
+                        /md:(hidden|invisible)/.test(link.className),
+                    ),
+            ).toEqual([]),
+        )
     })
 
     it('gives every pill a 44px minimum height on mobile', async () => {

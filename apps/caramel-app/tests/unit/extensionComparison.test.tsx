@@ -95,6 +95,27 @@ describe('extensionComparison data', () => {
 })
 
 describe('/compare/coupon-extensions page', () => {
+    // Until 2026-12-26 the table kept 896px on a phone and slid sideways in its
+    // own box, so a phone showed the name, the price and nothing after them.
+    it('carries the column name on every answer, and keeps its width for wide screens only', () => {
+        const { container } = mount()
+        const table = container.querySelector('table')
+        const columns = Array.from(
+            table?.querySelectorAll('thead th') ?? [],
+        ).map(th => th.textContent)
+        const rows = Array.from(table?.querySelectorAll('tbody tr') ?? [])
+        expect(rows).toHaveLength(COMPARED_EXTENSIONS.length)
+        for (const row of rows) {
+            expect(
+                Array.from(row.querySelectorAll('td')).map(td =>
+                    td.getAttribute('data-label'),
+                ),
+            ).toEqual(columns.slice(1))
+        }
+        expect(table?.className).toMatch(/(^| )lg:min-w-0( |$)/)
+        expect(table?.className).toMatch(/(^| )lg:block( |$)/)
+    })
+
     it('renders one row header per extension with numbered source links that resolve', () => {
         const { container } = mount()
         const rowHeaders = Array.from(

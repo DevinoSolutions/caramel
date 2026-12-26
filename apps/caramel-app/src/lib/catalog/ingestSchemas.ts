@@ -19,6 +19,7 @@
 // snake_case keys throughout: they are the payload wire format and map 1:1 to
 // the SQL column names applyCatalogRows.ts writes, so there is no silent
 // rename layer between the producer and the INSERT.
+import { REAL_TRY_RESULTS } from '@/lib/coupons'
 import { SHOPPER_COUPON_ID_FLOOR } from '@/lib/shopperCoupons'
 import { z } from 'zod'
 
@@ -101,7 +102,29 @@ const IngestCouponSchema = z
             .regex(/^[A-Z]{3}$/, { error: 'must be an ISO 4217 code' })
             .nullable()
             .optional(),
+        // The last REAL try of this code in the shop: its date and its result,
+        // always together. Three meanings (applyCatalogRows): absent = "no
+        // opinion", the stored pair stays (an older producer, or a code never
+        // really tried); null = the producer took back what it sent, the pair
+        // goes; a value replaces it. A strict ISO datetime, not z.coerce.date():
+        // that reads `false` or 0 as 1970, and this date is never made up.
+        last_real_try_at: z.iso
+            .datetime({ offset: true })
+            .transform(value => new Date(value))
+            .nullable()
+            .optional(),
+        last_real_try_result: z.enum(REAL_TRY_RESULTS).nullable().optional(),
     })
+    .refine(
+        c =>
+            (c.last_real_try_at === undefined) ===
+                (c.last_real_try_result === undefined) &&
+            (c.last_real_try_at === null) === (c.last_real_try_result === null),
+        {
+            error: 'last_real_try_at and last_real_try_result go together',
+            path: ['last_real_try_at'],
+        },
+    )
     .refine(
         c => (c.minimum_order == null) === (c.minimum_order_currency == null),
         {

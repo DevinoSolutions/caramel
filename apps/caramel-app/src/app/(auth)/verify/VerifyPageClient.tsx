@@ -8,6 +8,7 @@ import {
     primaryButtonClasses,
 } from '@/components/auth/authStyles'
 import { authClient } from '@/lib/auth/client'
+import { verifiedReturnUrl } from '@/lib/auth/safeReturnPath'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -22,15 +23,18 @@ export default function VerifyPageClient({
     const [email, setEmail] = useState('')
     const [resendingEmail, setResendingEmail] = useState(false)
     const isNewSignup = signup === 'success'
+    const loginHref =
+        returnPath !== '/'
+            ? `/login?next=${encodeURIComponent(returnPath)}`
+            : '/login'
 
     useEffect(() => {
         // Small delay to ensure Toaster is ready
         const timer = setTimeout(() => {
             if (signup === 'success') {
-                toast.success(
-                    'Account created! Please check your email to verify your account.',
-                    { duration: 6000 },
-                )
+                toast.success('Almost done. Please check your email.', {
+                    duration: 6000,
+                })
             }
         }, 100)
 
@@ -47,10 +51,7 @@ export default function VerifyPageClient({
         try {
             const result = await authClient.sendVerificationEmail({
                 email: email.trim().toLowerCase(),
-                callbackURL:
-                    returnPath !== '/'
-                        ? `/login?verified=true&next=${encodeURIComponent(returnPath)}`
-                        : '/login?verified=true',
+                callbackURL: verifiedReturnUrl(returnPath),
             })
             // The Better Auth client RETURNS { error } instead of throwing, so
             // the try/catch alone never saw a failure: every call reported
@@ -63,8 +64,11 @@ export default function VerifyPageClient({
                 )
                 return
             }
+            // The server answers the same for an address that is already
+            // verified or unknown, and sends nothing then. So this cannot
+            // promise a mail.
             toast.success(
-                'Verification email sent! Please check your inbox and spam folder.',
+                'If this email still needs verifying, a new link is on its way. Check your spam folder too.',
                 { duration: 5000 },
             )
         } catch {
@@ -79,15 +83,28 @@ export default function VerifyPageClient({
             title="Verify your email"
             subtitle={
                 isNewSignup
-                    ? "We've sent a verification link to your inbox. Didn't get it? Enter your email below and we'll send another."
+                    ? "If this email is new to Caramel, a verification link is on its way. Didn't get it? Enter your email below and we'll send another."
                     : 'Please verify your email address to continue. Enter your email below to receive a new verification link.'
             }
             footer={
                 <p className="text-center text-sm text-gray-600 dark:text-gray-400">
-                    Already verified?{' '}
-                    <Link className={linkClasses} href="/login">
+                    {isNewSignup
+                        ? 'Already have an account with this email? No link is sent then.'
+                        : 'Already verified?'}{' '}
+                    <Link className={linkClasses} href={loginHref}>
                         Sign in
                     </Link>
+                    {isNewSignup && (
+                        <>
+                            {' or '}
+                            <Link
+                                className={linkClasses}
+                                href="/forgot-password"
+                            >
+                                reset your password
+                            </Link>
+                        </>
+                    )}
                 </p>
             }
         >

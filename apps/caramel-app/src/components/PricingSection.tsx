@@ -1,5 +1,6 @@
 'use client'
 
+import PricingInstallCta from '@/components/growth/PricingInstallCta'
 import { GITHUB_REPO_URL } from '@/lib/brandLinks'
 import {
     PRICING_FEATURES as features,
@@ -223,17 +224,16 @@ export default function PricingSection() {
                                 ))}
                             </div>
 
-                            <motion.a
+                            <PricingInstallCta />
+                            <a
                                 href={GITHUB_REPO_URL}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                whileHover={{ scale: 1.05 }}
-                                whileTap={{ scale: 0.95 }}
-                                className="bg-caramel focus-visible:ring-caramel dark:focus-visible:ring-offset-darkBg mx-auto flex w-full max-w-md items-center justify-center gap-3 rounded-full px-10 py-5 text-lg font-bold text-white shadow-lg transition-shadow hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:px-6 sm:py-4 sm:text-base lg:px-8 lg:py-4 lg:text-lg"
+                                className="hover:text-caramel focus-visible:ring-caramel mx-auto mt-5 flex w-fit items-center gap-2 rounded text-base font-semibold text-gray-700 hover:underline focus-visible:outline-none focus-visible:ring-2 dark:text-gray-200"
                             >
-                                <FaGithub className="text-2xl" />
-                                {PRICING_COPY.cta}
-                            </motion.a>
+                                <FaGithub aria-hidden="true" />
+                                {PRICING_COPY.sourceLink}
+                            </a>
 
                             {/* Serial strip: the printed barcode + coupon code
                                 every real ticket carries. Decorative only. */}

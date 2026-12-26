@@ -26,8 +26,7 @@
 // extension was pulled from Chrome (its install link showed "This item is not
 // available" from Canada; could be regional); that SimplyCodes needs no
 // account (its site blocks automated reads and no store listing says so);
-// Edge builds of SimplyCodes and Coupert (the Edge store page only renders in
-// a browser); that Honey stopped earning commissions when no code applies;
+// that Honey stopped earning commissions when no code applies;
 // any Honey user-loss or merchant-count figure; other affiliate networks
 // dropping Honey. PayPal's "merchants ultimately decide" line is USA TODAY's
 // reported speech, so it is attributed to USA TODAY, never quoted.
@@ -40,6 +39,16 @@ import { GITHUB_REPO_URL } from '@/lib/brandLinks'
 
 /** The day every competitor fact below was last read from its source. */
 export const COMPARISON_CHECKED_ON = new Date('2026-09-26T00:00:00Z')
+
+/** The day the Chrome Web Store user counts and update dates of Honey and
+ *  SimplyCodes were last read. Change it only together with those numbers. */
+export const STORE_LISTINGS_CHECKED_ON = new Date('2026-12-25T00:00:00Z')
+
+/** PayPal's own words (help center article 474, updated November 2, 2026, and
+ *  the text of Honey's Firefox listing). It does not say what happens to a copy
+ *  that is already installed, so no page of ours says anything about that.
+ *  Read on December 25, 2026; the source notes in guidePageCopy.ts say so. */
+const HONEY_FIREFOX_END = 'December 30, 2026'
 
 export const COMPARISON_PATH = '/compare/coupon-extensions'
 
@@ -81,6 +90,11 @@ export const COMPARISON_SOURCES = {
         publisher: 'Firefox Add-ons',
         url: 'https://addons.mozilla.org/en-US/firefox/addon/honey/',
     },
+    honeyHelpFirefox: {
+        title: 'Honey on Firefox',
+        publisher: 'PayPal Honey Help Center, updated November 2, 2026',
+        url: 'https://help.joinhoney.com/article/474-honey-on-firefox',
+    },
     capitalOneHelp: {
         title: 'Help Center',
         publisher: 'Capital One Shopping',
@@ -95,6 +109,11 @@ export const COMPARISON_SOURCES = {
         title: 'SimplyCodes',
         publisher: 'Chrome Web Store',
         url: 'https://chromewebstore.google.com/detail/gfkpklgmocbcbdabfellcnikamdaeajd',
+    },
+    simplyCodesEdge: {
+        title: 'SimplyCodes: Verified Coupons',
+        publisher: 'Microsoft Edge Add-ons',
+        url: 'https://microsoftedge.microsoft.com/addons/detail/simplycodes-coupons-code/onkfibnhmkfjacdcodpdfdlmnhjleafm',
     },
     simplyCodesFirefoxVersions: {
         title: 'SimplyCodes version history (release notes for 2.10.0, August 3, 2026)',
@@ -130,6 +149,11 @@ export const COMPARISON_SOURCES = {
         title: 'Coupert',
         publisher: 'Chrome Web Store',
         url: 'https://chromewebstore.google.com/detail/mfidniedemcgceagapgdekdbmanojomk',
+    },
+    coupertEdge: {
+        title: 'Coupert - Automatic Coupon Finder & Cash Back',
+        publisher: 'Microsoft Edge Add-ons',
+        url: 'https://microsoftedge.microsoft.com/addons/detail/coupert-automatic-coupo/pefhciejnkgdgoahgfeklebcbpmhnhhd',
     },
     coupertFirefox: {
         title: 'Coupert',
@@ -226,14 +250,14 @@ export const COMPARED_EXTENSIONS: ReadonlyArray<ComparedExtension> = [
         revenue: 'Says merchants may pay it affiliate commissions',
         rewards: 'PayPal Rewards points',
         account: 'Signing up is the first step in its help guide',
-        browsers:
-            'Chrome, Edge, Safari, Opera; Firefox listing last updated February 2021',
+        browsers: `Chrome, Edge, Safari, Opera; not on Firefox from ${HONEY_FIREFOX_END}`,
         sourceCode: 'None found',
         sources: [
             'honeyHelpWhat',
             'honeyHelpMoney',
             'honeyChrome',
             'honeyFirefox',
+            'honeyHelpFirefox',
         ],
     },
     {
@@ -254,10 +278,11 @@ export const COMPARED_EXTENSIONS: ReadonlyArray<ComparedExtension> = [
         revenue: 'Says it may earn a commission when you buy through its links',
         rewards: 'Tokens and prize bags, removed in August 2026',
         account: 'Not stated in its store listings',
-        browsers: 'Chrome, Firefox, Safari',
+        browsers: 'Chrome, Edge, Firefox, Safari',
         sourceCode: 'None found',
         sources: [
             'simplyCodesChrome',
+            'simplyCodesEdge',
             'simplyCodesFirefoxVersions',
             'simplyCodesSafari',
         ],
@@ -282,12 +307,13 @@ export const COMPARED_EXTENSIONS: ReadonlyArray<ComparedExtension> = [
         rewards: 'Cash Back',
         account:
             'Firefox and Safari how-tos have you sign up or log in; on Chrome, signing in is for tracking and withdrawing Cash Back',
-        browsers: 'Chrome, Firefox, Safari',
+        browsers: 'Chrome, Edge, Firefox, Safari',
         sourceCode: 'None found',
         sources: [
             'coupertFree',
             'coupertMoney',
             'coupertChrome',
+            'coupertEdge',
             'coupertFirefox',
             'coupertSafari',
             'coupertPureChrome',
@@ -356,9 +382,14 @@ export const HONEY_TIMELINE: ReadonlyArray<ComparisonEvent> = [
         sources: ['courtOrder2026'],
     },
     {
-        date: '2026-09-26',
-        text: 'Honey is still a live PayPal product: its Chrome Web Store listing shows 13,000,000 users and an update on September 8, 2026.',
+        date: '2026-12-25',
+        text: 'Honey is still a live PayPal product: its Chrome Web Store listing shows 11 million users and an update on October 29, 2026.',
         sources: ['honeyChrome'],
+    },
+    {
+        date: '2026-12-30',
+        text: "PayPal's date for the end of Honey on Firefox. It stays on Chrome, Safari, Edge and Opera. PayPal says rewards, Droplist and settings are not affected and can still be managed on the Honey website in any browser.",
+        sources: ['honeyHelpFirefox'],
     },
 ]
 
@@ -371,7 +402,7 @@ export const COMPARISON_FAQ: ReadonlyArray<ComparisonFaqItem> = [
     },
     {
         question: 'SimplyCodes vs Honey: which is better?',
-        answer: "Both are free and both surface coupon codes at checkout: Honey says it looks for and applies them automatically, while SimplyCodes shows verified codes and leaves you in control. Both say they may earn commissions. Honey pays PayPal Rewards points; SimplyCodes removed its token rewards in August 2026, saying they never made the codes better. Honey is also far larger, with 13,000,000 Chrome Web Store users against SimplyCodes' 90,000 (September 26, 2026). We found no published source code for either.",
+        answer: "Both are free and both surface coupon codes at checkout: Honey says it looks for and applies them automatically, while SimplyCodes shows verified codes and leaves you in control. Both say they may earn commissions. Honey pays PayPal Rewards points; SimplyCodes removed its token rewards in August 2026, saying they never made the codes better. Honey is also far larger, with 11 million Chrome Web Store users against SimplyCodes' 70,000 (December 25, 2026). We found no published source code for either.",
     },
     {
         question: 'Do coupon extensions make money from affiliate links?',
@@ -384,7 +415,7 @@ export const COMPARISON_FAQ: ReadonlyArray<ComparisonFaqItem> = [
     },
     {
         question: 'Is Honey still available in 2026?',
-        answer: 'Yes. PayPal Honey is still on the Chrome Web Store, where its listing showed 13,000,000 users and a September 8, 2026 update when checked on September 26, 2026. It is also listed for Edge and Safari; its Firefox add-on was last updated in February 2021.',
+        answer: 'Yes. PayPal Honey is still on the Chrome Web Store, where its listing showed 11 million users and an October 29, 2026 update when checked on December 25, 2026. It is also available for Edge, Safari and Opera. PayPal says it will no longer be available on Firefox beginning December 30, 2026.',
     },
     {
         question: 'Is there an open-source coupon extension?',

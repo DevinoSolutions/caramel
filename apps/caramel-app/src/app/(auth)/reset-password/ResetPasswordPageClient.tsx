@@ -61,7 +61,7 @@ export default function ResetPasswordPageClient({
         return (
             <AuthCard
                 title="Password updated"
-                subtitle="Your new password is saved. You can sign in with it now."
+                subtitle="Your new password is saved, and you're signed out on all your devices. Sign in again here, in the browser extension and in the app."
             >
                 <Link
                     href="/login"

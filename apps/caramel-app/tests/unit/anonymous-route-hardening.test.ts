@@ -6,6 +6,7 @@ import { GET as topSitesGET } from '@/app/api/sites/top-sites/route'
 import { GET as sourcesGET, POST as sourcesPOST } from '@/app/api/sources/route'
 import { resetAnonymousReadCaches } from '@/lib/anonymousReadCaches'
 import { resetAnonymousWriteQuotas } from '@/lib/anonymousWriteQuota'
+import type { RequestSourceResult } from '@/lib/couponsRepo'
 import { createLoadingTtlLruCache } from '@/lib/ttlLruCache'
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,11 +31,22 @@ const repo = vi.hoisted(() => ({
     ]),
     searchSupportedSites: vi.fn(async (_q: string) => [{ site: 'amazon.com' }]),
     requestSource: vi.fn(
-        async (_host: string) =>
-            'created' as 'created' | 'duplicate' | 'queue_full',
+        async (_host: string): Promise<RequestSourceResult> => ({
+            kind: 'created',
+            earlierToday: 0,
+        }),
     ),
 }))
-vi.mock('@/lib/couponsRepo', () => repo)
+vi.mock('@/lib/couponsRepo', () => ({
+    ...repo,
+    MAX_SOURCE_REQUESTS_PER_DAY: 500,
+}))
+
+// ANNOUNCED-FAKE mailer: no mail leaves a test.
+const { sendEmailMock } = vi.hoisted(() => ({
+    sendEmailMock: vi.fn(async (_mail: { to: string; text: string }) => {}),
+}))
+vi.mock('@/lib/email', () => ({ sendEmail: sendEmailMock }))
 
 // siteSuggestions.ts (the hostname normalizer the sources route reuses) imports
 // the prisma client; nothing here touches it, so an empty stand-in is enough.
@@ -63,8 +75,9 @@ beforeEach(() => {
     resetAnonymousReadCaches()
     resetAnonymousWriteQuotas()
     captureMessageMock.mockClear()
+    sendEmailMock.mockClear()
     for (const fn of Object.values(repo)) fn.mockClear()
-    repo.requestSource.mockResolvedValue('created')
+    repo.requestSource.mockResolvedValue({ kind: 'created', earlierToday: 0 })
 })
 
 function get(path: string) {
@@ -155,6 +168,12 @@ describe('GET /api/coupons/stores — limit parsing (same T-6229 class)', () => 
         )
         expect(res.status).toBe(200)
         expect(repo.listStoreOptions).toHaveBeenCalledWith('', want)
+    })
+
+    it('a typed address without a store in it lists nothing, not every store', async () => {
+        const res = await storesGET(get('/api/coupons/stores?q=https://www.'))
+        expect(await res.json()).toEqual({ sites: [] })
+        expect(repo.listStoreOptions).not.toHaveBeenCalled()
     })
 
     it('no limit at all keeps the documented default of 20', async () => {
@@ -351,7 +370,7 @@ describe('POST /api/sources — bounded, normalized request (T-6225)', () => {
         const fresh = await sourcesPOST(
             post('/api/sources', { website: 'example.com' }),
         )
-        repo.requestSource.mockResolvedValueOnce('duplicate')
+        repo.requestSource.mockResolvedValueOnce({ kind: 'duplicate' })
         const again = await sourcesPOST(
             post('/api/sources', { website: 'example.com' }),
         )
@@ -359,17 +378,61 @@ describe('POST /api/sources — bounded, normalized request (T-6225)', () => {
         expect(await again.json()).toEqual(await fresh.json())
     })
 
-    it('a full queue answers 429 with a message the page toast can show, and tells Sentry', async () => {
-        repo.requestSource.mockResolvedValueOnce('queue_full')
+    it('over the daily limit answers 429 with a message the page toast can show, and tells Sentry', async () => {
+        repo.requestSource.mockResolvedValueOnce({ kind: 'over_daily_cap' })
         const res = await sourcesPOST(
             post('/api/sources', { website: 'example.com' }),
         )
         expect(res.status).toBe(429)
+        expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0)
         const body = await res.json()
         expect(typeof body.error).toBe('string')
         expect(body.error.length).toBeGreaterThan(0)
         expect(captureMessageMock).toHaveBeenCalledTimes(1)
+        expect(sendEmailMock).not.toHaveBeenCalled()
     })
+
+    it('a new request is mailed to a person; a duplicate is not', async () => {
+        await sourcesPOST(post('/api/sources', { website: 'example.com' }))
+        expect(sendEmailMock).toHaveBeenCalledTimes(1)
+        expect(sendEmailMock.mock.calls[0]![0].text).toContain('example.com')
+
+        repo.requestSource.mockResolvedValueOnce({ kind: 'duplicate' })
+        await sourcesPOST(post('/api/sources', { website: 'example.com' }))
+        expect(sendEmailMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('a mail that fails does not lose the saved request', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        sendEmailMock.mockRejectedValueOnce(new Error('mail down'))
+        const res = await sourcesPOST(
+            post('/api/sources', { website: 'example.com' }),
+        )
+        expect(res.status).toBe(200)
+    })
+
+    it.each([
+        [0, 1, 0],
+        [39, 1, 0],
+        [40, 0, 0],
+        [98, 0, 0],
+        [99, 0, 1],
+        [450, 0, 1],
+    ])(
+        'with %i requests earlier today: %i mail, %i alarm, and the visitor is served',
+        async (earlierToday, mails, alarms) => {
+            repo.requestSource.mockResolvedValueOnce({
+                kind: 'created',
+                earlierToday,
+            })
+            const res = await sourcesPOST(
+                post('/api/sources', { website: 'example.com' }),
+            )
+            expect(res.status).toBe(200)
+            expect(sendEmailMock).toHaveBeenCalledTimes(mails)
+            expect(captureMessageMock).toHaveBeenCalledTimes(alarms)
+        },
+    )
 
     it('per-address hourly quota: the 6th request from one address is a 429 with Retry-After and never reaches the repo; another address is unaffected', async () => {
         const from = (ip: string, website: string) =>

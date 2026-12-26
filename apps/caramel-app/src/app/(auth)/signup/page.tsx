@@ -42,9 +42,11 @@ export const metadata: Metadata = {
 export default async function Signup({
     searchParams,
 }: {
-    searchParams: Promise<{ next?: string }>
+    searchParams: Promise<{ next?: string | string[] }>
 }) {
     const { next } = await searchParams
-    const returnPath = safeReturnPath(next)
+    const returnPath = safeReturnPath(
+        typeof next === 'string' ? next : undefined,
+    )
     return <SignupPageClient returnPath={returnPath} />
 }

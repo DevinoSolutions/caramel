@@ -66,7 +66,8 @@ export function resolveStoreDomain(raw: string): string | null {
  * The text to search the supported-store list with, from whatever a shopper
  * typed into /supported-stores.
  *
- * WHY THIS EXISTS. That search box's placeholder is `https://example.com`, so
+ * WHY THIS EXISTS. That search box's placeholder was `https://example.com`
+ * until 2026-12-25, so
  * shoppers type or paste URLs: `https://www.amazon.com/dp/B09…`,
  * `www.amazon.it/`, `https://youtooz.com`. The catalogue stores bare
  * registrable domains (`amazon.com`) and the search is a substring match, so
@@ -79,9 +80,14 @@ export function resolveStoreDomain(raw: string): string | null {
  * the coupon pages) — except under a PRIVATE suffix (`myshopify.com`,
  * `github.io`), where the label in front IS the store: `mystore.myshopify.com`
  * stays whole, or the search would list every Shopify store instead. Anything
- * that is not a complete host yet — a partial type-ahead (`amaz`, `amazon.c`)
- * or a store name with spaces — keeps its stripped text, so the substring
- * match still suggests as you type.
+ * that is not a complete host yet, a partial type-ahead (`amaz`, `amazon.c`),
+ * keeps its stripped text, so the substring match still suggests as you type.
+ *
+ * A store NAME is joined the way its domain writes it: `Best Buy` -> `bestbuy`,
+ * `Macy's` -> `macys`, `Bath & Body Works` -> `bathandbodyworks`. No domain
+ * holds a space or an apostrophe, so until 2026-12-25 every such name found
+ * nothing and a supported store was answered with "We don't support that store
+ * yet" (checked live: best buy, foot locker, new balance, home depot, macy's).
  */
 export function storeSearchTerm(raw: string): string {
     const host = String(raw ?? '')
@@ -95,8 +101,48 @@ export function storeSearchTerm(raw: string): string {
     // An email address is not a store; resolving it would read the part
     // before `@` as URL credentials and search the mail provider instead.
     if (host.includes('@')) return host
-    if (!resolveStoreDomain(host)) return host
+    // A host with other characters (`macy’s.com`) resolves as punycode, which
+    // the catalogue does not hold, so it is joined like a name.
+    if (!/^[a-z0-9.-]+$/.test(host) || !resolveStoreDomain(host)) {
+        return joinedStoreName(host)
+    }
     return getDomain(host, { allowPrivateDomains: true }) ?? host
+}
+
+/** A typed store name in the characters a domain can hold. Text with none of
+ * them (another script) stays as typed: an empty term would list every store. */
+function joinedStoreName(name: string): string {
+    const joined = name
+        .normalize('NFKD')
+        // `J.Crew` -> `jcrew`, `L.L.Bean` -> `llbean`; `amazon.c` stays
+        .replace(/^(?:[a-z]{1,2}\.)+(?=[a-z]{3,}$)/, initials =>
+            initials.replace(/\./g, ''),
+        )
+        // `Dr. Martens` -> `drmartens`, `J. Crew` -> `jcrew`
+        .replace(/\b([a-z]{1,3})\.\s+/g, '$1')
+        // `H & M` -> `hm`
+        .replace(/\b([a-z])\s*&\s*/g, '$1')
+        // `Barnes & Noble` and `Barnes&Noble` -> `barnesandnoble`
+        .replace(/\s+&\s+|(?<=[a-z0-9]{3})&(?=\S)/g, 'and')
+        .replace(/[^a-z0-9.-]/g, '')
+    return /^[a-z0-9]/.test(joined) ? joined : name
+}
+
+/**
+ * The domains a bare store NAME may stand for, likeliest first: `nike` and
+ * `Best Buy` are `nike.com` and `bestbuy.com`, `argos` is `argos.co.uk`. The
+ * caller checks which of them Caramel carries. Empty for anything that is a
+ * host already, or no name at all.
+ */
+export function storeNameDomains(raw: string): string[] {
+    // Written like a name: letters, digits and what names hold between them.
+    if (
+        !/^[a-z0-9\u00c0-\u024f][a-z0-9\u00c0-\u024f .&'’-]*$/i.test(raw.trim())
+    )
+        return []
+    const name = storeSearchTerm(raw)
+    if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(name)) return []
+    return [`${name}.com`, `${name}.co.uk`]
 }
 
 /**
