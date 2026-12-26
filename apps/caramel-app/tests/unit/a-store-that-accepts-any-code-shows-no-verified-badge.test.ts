@@ -51,6 +51,8 @@ const row = (site: string, status = 'valid') => ({
     minimumOrder: null,
     minimumOrderCurrency: null,
     isSupplier: true,
+    lastRealTryAt: null,
+    lastRealTryResult: null,
 })
 
 beforeEach(() => {

@@ -38,6 +38,13 @@
 // opinion": a push that omits it (or sends null) keeps the stored value, via
 // COALESCE in the ON CONFLICT clause, like the selector columns below.
 //
+// `last_real_try_at` + `last_real_try_result` (T-28514) say when the code was
+// last really tried in the shop, which is not when it was last checked: a check
+// that proved nothing sends the older real try again. Absent keeps the stored
+// pair too, but here null is said on purpose and clears it: the producer found
+// that what it once sent was no answer of the shop. The identity guard below
+// makes sure that a kept pair is never another coupon's.
+//
 // Identity guard: a pushed row is applied to a stored row ONLY when both are the
 // same coupon (isSameCatalogCoupon: same site, same code ignoring case). The
 // catalog's ids come from two id spaces. The 2026-08-08 bridge-sync seeded the
@@ -513,14 +520,31 @@ function provenMinimum<T>(r: IngestCoupon, value: T | undefined): T | null {
     return r.status === MINIMUM_SPEND_STATUS ? (value ?? null) : null
 }
 
+/**
+ * `last_real_try_result` in the VALUES tuple: NULL is "no opinion" there, so a
+ * push that clears a STORED pair says '' (as for the selectors above), which the
+ * ON CONFLICT clause turns into NULL. '' itself is never stored: a row that is
+ * inserted has nothing to clear.
+ */
+function realTryResult(r: IngestCoupon, isStored: boolean): string | null {
+    return (
+        r.last_real_try_result ??
+        (isStored && r.last_real_try_result === null ? '' : null)
+    )
+}
+
 /** One `coupons` VALUES tuple, in the column order every coupon INSERT uses, under `id`. */
-function couponTuple(r: IngestCoupon, id: string): Prisma.Sql {
-    return Prisma.sql`(${id}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${provenMinimum(r, r.minimum_order)}, ${provenMinimum(r, r.minimum_order_currency)})`
+function couponTuple(
+    r: IngestCoupon,
+    id: string,
+    isStored: boolean,
+): Prisma.Sql {
+    return Prisma.sql`(${id}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${provenMinimum(r, r.minimum_order)}, ${provenMinimum(r, r.minimum_order_currency)}, ${r.last_real_try_at ?? null}, ${realTryResult(r, isStored)})`
 }
 
 /** couponTuple under the catalog id, plus `supplier_id` = the id the producer pushed. */
 function rekeyedTuple(r: IngestCoupon, catalogId: string): Prisma.Sql {
-    return Prisma.sql`(${catalogId}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${provenMinimum(r, r.minimum_order)}, ${provenMinimum(r, r.minimum_order_currency)}, ${r.id})`
+    return Prisma.sql`(${catalogId}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${provenMinimum(r, r.minimum_order)}, ${provenMinimum(r, r.minimum_order_currency)}, ${r.last_real_try_at ?? null}, ${realTryResult(r, false)}, ${r.id})`
 }
 
 /**
@@ -638,7 +662,7 @@ async function reassignCollidingCoupons(
     for (const insertChunk of chunk(inserts, WRITE_CHUNK)) {
         await tx.$executeRaw(
             Prisma.sql`
-                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency, supplier_id)
+                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency, last_real_try_at, last_real_try_result, supplier_id)
                 VALUES ${Prisma.join(insertChunk.map(c => rekeyedTuple(c.row, c.catalogId)))}
             `,
         )
@@ -833,13 +857,15 @@ export async function applyCatalogRows(
                     // only — deliberately NOT in the DO UPDATE SET — so it is
                     // preserved forever after the first insert.
                     for (const rowChunk of chunk(toWrite, WRITE_CHUNK)) {
-                        const tuples = rowChunk.map(r => couponTuple(r, r.id))
+                        const tuples = rowChunk.map(r =>
+                            couponTuple(r, r.id, current.has(r.id)),
+                        )
                         if (insertOnly) {
                             // A row stored by a concurrent write since the
                             // snapshot read stays as it is.
                             await tx.$executeRaw(
                                 Prisma.sql`
-                                    INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency)
+                                    INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency, last_real_try_at, last_real_try_result)
                                     VALUES ${Prisma.join(tuples)}
                                     ON CONFLICT (id) DO NOTHING
                                 `,
@@ -848,7 +874,7 @@ export async function applyCatalogRows(
                         }
                         await tx.$executeRaw(
                             Prisma.sql`
-                                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency)
+                                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency, last_real_try_at, last_real_try_result)
                                 VALUES ${Prisma.join(tuples)}
                                 ON CONFLICT (id) DO UPDATE SET
                                     code = excluded.code,
@@ -867,7 +893,9 @@ export async function applyCatalogRows(
                                     updated_at = excluded.updated_at,
                                     new_customers_only = COALESCE(excluded.new_customers_only, coupons.new_customers_only),
                                     minimum_order = excluded.minimum_order,
-                                    minimum_order_currency = excluded.minimum_order_currency
+                                    minimum_order_currency = excluded.minimum_order_currency,
+                                    last_real_try_at = CASE WHEN excluded.last_real_try_result IS NULL THEN coupons.last_real_try_at ELSE excluded.last_real_try_at END,
+                                    last_real_try_result = CASE WHEN excluded.last_real_try_result IS NULL THEN coupons.last_real_try_result ELSE NULLIF(excluded.last_real_try_result, '') END
                                 WHERE excluded.updated_at >= coupons.updated_at
                                     AND lower(coupons.site) IS NOT DISTINCT FROM excluded.site
                                     AND lower(coupons.code) = lower(excluded.code)

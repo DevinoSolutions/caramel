@@ -132,6 +132,8 @@ export const NOT_EXPOSED: Readonly<Record<string, string>> = {
         'Pipeline notification (server key).',
     'POST /api/ingest/source-listing':
         'Pipeline source-listing push (server key).',
+    'POST /api/ingest/last-real-tries':
+        'Pipeline last-real-try push (server key).',
     'GET /api/ingest/store-demand': 'Pipeline demand read (server key).',
     'GET /api/ingest/shopper-outcomes':
         'Pipeline daily-email read (server key).',

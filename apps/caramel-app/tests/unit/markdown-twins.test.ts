@@ -99,6 +99,7 @@ beforeEach(() => {
             total: 3,
             facts,
             hasSupplierRow: true,
+            lastRealTries: new Map(),
         })
 })
 afterEach(() => vi.useRealTimers())
@@ -298,6 +299,7 @@ describe('Markdown document responses', () => {
             total: 0,
             facts,
             hasSupplierRow: false,
+            lastRealTries: new Map(),
         })
         expect((await request(['coupons', 'nike.com'])).status).toBe(404)
         expect(listStoreCoupons).toHaveBeenCalledExactlyOnceWith('nike.com', 20)
@@ -309,6 +311,7 @@ describe('Markdown document responses', () => {
             total: 3,
             facts: { ...facts, provenCodes: 0 },
             hasSupplierRow: true,
+            lastRealTries: new Map(),
         })
         expect((await request(['coupons', 'nike.com'])).status).toBe(404)
     })
@@ -361,6 +364,7 @@ describe('Markdown document responses', () => {
             total: 3,
             facts,
             hasSupplierRow: true,
+            lastRealTries: new Map(),
         })
         const response = await request(['coupons', 'nike.com'])
         expect(response.status).toBe(200) // Same catalog-count indexability as HTML.
