@@ -107,6 +107,7 @@ describe('PostHog init wires the network mask into session recording', () => {
         // MOCK: fake PostHog client that records its init options.
         const client = {
             init: vi.fn(),
+            unregister: vi.fn(),
             register: vi.fn(),
             get_session_id: vi.fn(),
             get_distinct_id: vi.fn(),

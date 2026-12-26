@@ -72,6 +72,7 @@ describe('PostHog session recording', () => {
     function productionOptions(): Record<string, unknown> {
         const client = {
             init: vi.fn(),
+            unregister: vi.fn(),
             register: vi.fn(),
             get_session_id: vi.fn(() => 'session-test'),
             get_distinct_id: vi.fn(() => 'distinct-test'),
