@@ -261,8 +261,8 @@ test.describe('SEO regression gate (raw server HTML)', () => {
         ).not.toContain('139,000')
         expect(
             html,
-            'superseded store count 3,000+ must not reappear',
-        ).not.toContain('3,000+')
+            'superseded supported-store count 4,000+ must not reappear',
+        ).not.toMatch(/4,000\+ supported/i)
     })
 
     test('robots.txt honours the env-aware indexing contract', async ({
