@@ -125,7 +125,7 @@ export default function HoneyExtensionPage() {
                     <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-white/10">
                         <table
                             role="table"
-                            className="w-full border-collapse text-left text-sm max-sm:block sm:min-w-[36rem]"
+                            className="w-full min-w-[36rem] border-collapse text-left text-sm sm:block sm:min-w-0"
                         >
                             <caption className="sr-only">
                                 Honey and Caramel compared on maker, price,
@@ -134,16 +134,16 @@ export default function HoneyExtensionPage() {
                             </caption>
                             <thead
                                 role="rowgroup"
-                                className="dark:bg-darkSurface bg-gray-50 text-gray-900 max-sm:block dark:text-white"
+                                className="dark:bg-darkSurface bg-gray-50 text-gray-900 sm:block dark:text-white"
                             >
                                 <tr
                                     role="row"
-                                    className="max-sm:grid max-sm:grid-cols-2"
+                                    className="sm:grid sm:grid-cols-2"
                                 >
                                     <th
                                         role="columnheader"
                                         scope="col"
-                                        className="max-sm:sr-only sm:px-4 sm:py-3"
+                                        className="px-4 py-3 sm:sr-only"
                                     >
                                         <span className="sr-only">
                                             Compared on
@@ -173,18 +173,18 @@ export default function HoneyExtensionPage() {
                             </thead>
                             <tbody
                                 role="rowgroup"
-                                className="divide-y divide-gray-200 text-gray-700 max-sm:block dark:divide-white/10 dark:text-gray-300"
+                                className="divide-y divide-gray-200 text-gray-700 sm:block dark:divide-white/10 dark:text-gray-300"
                             >
                                 {HONEY_VS_CARAMEL.map(row => (
                                     <tr
                                         key={row.label}
                                         role="row"
-                                        className="align-top max-sm:grid max-sm:grid-cols-2"
+                                        className="align-top sm:grid sm:grid-cols-2"
                                     >
                                         <th
                                             role="rowheader"
                                             scope="row"
-                                            className="px-4 py-3 font-semibold text-gray-900 max-sm:col-span-2 max-sm:pb-0 dark:text-white"
+                                            className="px-4 py-3 font-semibold text-gray-900 sm:col-span-2 sm:pb-0 dark:text-white"
                                         >
                                             {row.label}
                                         </th>

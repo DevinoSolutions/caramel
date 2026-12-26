@@ -26,9 +26,10 @@ import Link from 'next/link'
 // the HTML an answer engine fetches. The FAQPage JSON-LD is built from the
 // same COMPARISON_FAQ array as the visible questions.
 
-/** A cell under its column's name below lg, a plain table cell from lg up. */
+/** A plain table cell; on narrow screens a block under its column's name.
+ *  Every size here means "up to this width" (styles/globals.css). */
 const STACKED_CELL =
-    'max-lg:mt-3 max-lg:block max-lg:before:block max-lg:before:text-xs max-lg:before:text-gray-500 max-lg:before:content-[attr(data-label)] lg:px-4 lg:py-3 dark:max-lg:before:text-gray-400'
+    'px-4 py-3 lg:mt-3 lg:block lg:p-0 lg:before:block lg:before:text-xs lg:before:text-gray-500 lg:before:content-[attr(data-label)] dark:lg:before:text-gray-400'
 
 const origin = BASE_URL.replace(/\/+$/, '')
 const canonical = `${origin}${COMPARISON_PATH}`
@@ -113,14 +114,14 @@ export default function CompareCouponExtensionsPage() {
                     <h2 id="compare-table-heading" className={sectionHeading}>
                         {COMPARISON_BODY.tableHeading}
                     </h2>
-                    {/* Below lg each row is a block and every answer carries its
+                    {/* On narrow screens each row is a block and every answer carries its
                         column's name: as a table that slides sideways, a phone
                         showed one column and a half. The roles are written out
                         because display: block takes a table's own away. */}
                     <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-white/10">
                         <table
                             role="table"
-                            className="w-full border-collapse text-left text-sm max-lg:block lg:min-w-[56rem]"
+                            className="w-full min-w-[56rem] border-collapse text-left text-sm lg:block lg:min-w-0"
                         >
                             <caption className="sr-only">
                                 Coupon extensions compared on price, revenue,
@@ -129,7 +130,7 @@ export default function CompareCouponExtensionsPage() {
                             </caption>
                             <thead
                                 role="rowgroup"
-                                className="dark:bg-darkSurface bg-gray-50 text-gray-900 max-lg:sr-only dark:text-white"
+                                className="dark:bg-darkSurface bg-gray-50 text-gray-900 lg:sr-only dark:text-white"
                             >
                                 <tr role="row">
                                     <th
@@ -192,18 +193,18 @@ export default function CompareCouponExtensionsPage() {
                             </thead>
                             <tbody
                                 role="rowgroup"
-                                className="divide-y divide-gray-200 text-gray-700 max-lg:block dark:divide-white/10 dark:text-gray-300"
+                                className="divide-y divide-gray-200 text-gray-700 lg:block dark:divide-white/10 dark:text-gray-300"
                             >
                                 {COMPARED_EXTENSIONS.map(row => (
                                     <tr
                                         key={row.name}
                                         role="row"
-                                        className="align-top max-lg:block max-lg:px-4 max-lg:py-4"
+                                        className="align-top lg:block lg:p-4"
                                     >
                                         <th
                                             role="rowheader"
                                             scope="row"
-                                            className="font-semibold text-gray-900 max-lg:block max-lg:text-base lg:px-4 lg:py-3 dark:text-white"
+                                            className="px-4 py-3 font-semibold text-gray-900 lg:block lg:p-0 lg:text-base dark:text-white"
                                         >
                                             {row.name}
                                             <span className="block text-xs font-normal text-gray-500 dark:text-gray-400">
