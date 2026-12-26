@@ -1,6 +1,10 @@
 'use client'
 
-import { HOME_HERO_COPY, HOME_WORDMARK_ALT } from '@/lib/marketing/homeContent'
+import {
+    FIREFOX_RATING,
+    HOME_HERO_COPY,
+    HOME_WORDMARK_ALT,
+} from '@/lib/marketing/homeContent'
 
 // HeroSection — split hero. On desktop (lg+ = the UNPREFIXED base, since this
 // repo's Tailwind screens are max-width/desktop-first) the existing hero copy
@@ -42,7 +46,7 @@ import { m } from 'framer-motion'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import React, { useContext, useEffect, useRef, useState } from 'react'
-import { FaGithub } from 'react-icons/fa'
+import { FaGithub, FaStar } from 'react-icons/fa'
 
 const HeroTicketScene = dynamic(() => import('./HeroTicketScene'), {
     ssr: false,
@@ -675,6 +679,29 @@ export default function HeroSection() {
                         >
                             Why Choose Caramel?
                         </m.a>
+                    </div>
+                    <div
+                        className="hero-enter mt-4 flex justify-start lg:justify-center"
+                        style={{ animationDelay: '0.9s' }}
+                    >
+                        <a
+                            href={FIREFOX_RATING.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hover:text-caramel inline-flex items-center gap-2 py-1 text-sm text-gray-700 underline-offset-4 hover:underline dark:text-gray-300"
+                        >
+                            <FaStar
+                                aria-hidden="true"
+                                className="text-caramel h-4 w-4"
+                            />
+                            <span>
+                                Rated{' '}
+                                <strong className="font-semibold">
+                                    {FIREFOX_RATING.average} out of 5
+                                </strong>{' '}
+                                on Firefox ({FIREFOX_RATING.count} ratings)
+                            </span>
+                        </a>
                     </div>
                     <div
                         className="hero-enter mt-4 flex justify-start lg:justify-center"

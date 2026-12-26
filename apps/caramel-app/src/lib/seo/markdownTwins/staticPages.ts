@@ -7,6 +7,7 @@ import {
 } from '@/lib/marketing/docsContent'
 import { FAQ_COPY } from '@/lib/marketing/faqContent'
 import {
+    FIREFOX_RATING,
     HOME_BROWSERS,
     HOME_COMPARISONS,
     HOME_CONTRIBUTIONS,
@@ -97,6 +98,7 @@ function buildHome(): MarkdownPageContent {
             }),
             heading(HOME_HONEY_COPY.switchHeading),
             markdownText(HOME_HONEY_COPY.switchSummary),
+            `[Rated ${FIREFOX_RATING.average} out of 5 on Firefox (${FIREFOX_RATING.count} ratings)](${FIREFOX_RATING.href})`,
             heading(HOME_OPEN_SOURCE_COPY.heading),
             markdownText(HOME_OPEN_SOURCE_COPY.summary),
             heading(HOME_OPEN_SOURCE_COPY.securityHeading),

@@ -212,8 +212,36 @@ export const HOME_HONEY_COPY = {
         'The documented problems with Honey — and what Caramel does instead',
     switchHeading: 'Make the Switch to Caramel',
     switchSummary:
-        'Join thousands of users whoʼve made the switch to Caramel. Save money while supporting the creators you love, all with complete transparency and privacy protection.',
+        'Thousands of people use Caramel in Chrome and Firefox. Save money while supporting the creators you love, all with complete transparency and privacy protection.',
 } as const
+
+// The public rating on our Firefox Add-ons page, read there on the date below.
+// Always shown with its count and "on Firefox"; never as review markup. The
+// daily store watch (watch-store-versions.yml) reports when it has moved.
+export const FIREFOX_RATING = {
+    average: '4.8',
+    count: 14,
+    readOn: '2026-12-26',
+    href: `${FIREFOX_ADDONS_URL}reviews/`,
+} as const
+
+// Public Firefox reviews, word for word; "…" marks a cut inside a sentence.
+// Taken only from reviews that also name a fault, which a friend of the
+// project would hardly write. No names on the page.
+export const FIREFOX_REVIEW_QUOTES = [
+    {
+        quote: 'on ethics alone, it has my business over honey any day…',
+        when: 'May 2026',
+    },
+    {
+        quote: '…its open source keeps me at peace knowing nothing malicious is going on.',
+        when: 'October 2025',
+    },
+    {
+        quote: 'Really appreciate this project and what it stands for.',
+        when: 'August 2025',
+    },
+] as const
 
 export const HOME_PLATFORMS = [
     {

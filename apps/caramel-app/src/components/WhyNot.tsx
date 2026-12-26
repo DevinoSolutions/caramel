@@ -2,6 +2,8 @@
 
 import {
     HOME_HONEY_SOLUTIONS as caramelSolutions,
+    FIREFOX_RATING,
+    FIREFOX_REVIEW_QUOTES,
     HOME_HONEY_COPY,
     HOME_HONEY_PROBLEMS,
 } from '@/lib/marketing/homeContent'
@@ -319,6 +321,23 @@ export default function WhyNotHoneySection() {
                     <p className="mx-auto mb-8 max-w-3xl text-lg leading-relaxed text-white/90">
                         {HOME_HONEY_COPY.switchSummary}
                     </p>
+                    <ul className="mx-auto mb-8 grid max-w-4xl grid-cols-3 gap-4 text-left md:grid-cols-1">
+                        {FIREFOX_REVIEW_QUOTES.map(({ quote, when }) => (
+                            <li key={quote}>
+                                <a
+                                    href={FIREFOX_RATING.href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex h-full flex-col justify-between gap-3 rounded-2xl bg-black/20 p-5 text-white hover:bg-black/30"
+                                >
+                                    <q className="leading-relaxed">{quote}</q>
+                                    <span className="text-sm text-white/90">
+                                        Firefox user, {when}
+                                    </span>
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
                     <div className="flex justify-center gap-6 lg:flex-col lg:items-center lg:gap-4">
                         <InstallSurfaceGate className="contents">
                             <m.a
