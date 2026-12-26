@@ -1,6 +1,6 @@
 import { GET } from '@/app/api/health/db/route'
 import { NextRequest } from 'next/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // /api/health/db probes the two data dependencies of this app: the Prisma/auth
 // DB (`SELECT 1`) and the app-OWNED published coupon catalog (a Coupon
@@ -34,6 +34,11 @@ vi.mock('@/lib/prisma', () => ({
         coupon: { aggregate: aggregateMock },
     },
 }))
+
+const { captureMessageMock } = vi.hoisted(() => ({
+    captureMessageMock: vi.fn(),
+}))
+vi.mock('@sentry/nextjs', () => ({ captureMessage: captureMessageMock }))
 
 const { envMock } = vi.hoisted(() => ({
     envMock: {
@@ -211,5 +216,52 @@ describe('GET /api/health/db — auth_db + catalog probe (F-001 / W4-D3)', () =>
         const body = await res.json()
         expect(body.checks.auth_db.status).toBe('error')
         expect(body.checks.catalog.status).toBe('error')
+    })
+})
+
+describe('GET /api/health/db: the alarm when the supplier stops delivering', () => {
+    const HOUR = 60 * 60 * 1000
+    const authed = () =>
+        makeRequest({ authorization: 'Bearer test-health-secret' })
+    const newestRowIs = (ageMs: number, count = 30) =>
+        aggregateMock.mockImplementation(async () => ({
+            _count: count,
+            _max: { updatedAt: new Date(Date.now() - ageMs) },
+        }))
+    // The alarm remembers when it last rang, so every test gets a fresh module.
+    const freshGet = async () => {
+        vi.resetModules()
+        return (await import('@/app/api/health/db/route')).GET
+    }
+
+    beforeEach(() => captureMessageMock.mockClear())
+    afterEach(() => vi.useRealTimers())
+
+    it('codes older than the limit ring one alarm, and the answer stays 200', async () => {
+        const get = await freshGet()
+        newestRowIs(49 * HOUR)
+        expect((await get(authed())).status).toBe(200)
+        expect((await get(authed())).status).toBe(200)
+        expect(captureMessageMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('it rings again after six hours while nothing new arrives', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        const get = await freshGet()
+        newestRowIs(49 * HOUR)
+        await get(authed())
+        vi.setSystemTime(Date.now() + 5 * HOUR)
+        await get(authed())
+        expect(captureMessageMock).toHaveBeenCalledTimes(1)
+        vi.setSystemTime(Date.now() + 2 * HOUR)
+        await get(authed())
+        expect(captureMessageMock).toHaveBeenCalledTimes(2)
+    })
+
+    it('fresh codes ring nothing', async () => {
+        const get = await freshGet()
+        newestRowIs(47 * HOUR)
+        await get(authed())
+        expect(captureMessageMock).not.toHaveBeenCalled()
     })
 })

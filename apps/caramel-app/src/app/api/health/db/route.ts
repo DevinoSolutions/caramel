@@ -1,6 +1,7 @@
 import { env } from '@/lib/env'
 import { authorize, timedCheck } from '@/lib/health'
 import prisma from '@/lib/prisma'
+import * as Sentry from '@sentry/nextjs'
 import { type NextRequest, NextResponse } from 'next/server'
 
 // Catalog freshness window. A catalog whose newest row is older than this is
@@ -10,6 +11,31 @@ import { type NextRequest, NextResponse } from 'next/server'
 // Tunable per-deploy via CATALOG_MAX_AGE_HOURS (src/lib/env.ts, defaults to
 // 48h — the value this constant used to hardcode).
 const CATALOG_STALE_THRESHOLD_MS = env.CATALOG_MAX_AGE_HOURS * 60 * 60 * 1000
+
+// `stale` alone keeps the answer at 200, so the monitor that calls this route stays
+// green while no new codes arrive. This is the alarm for that: one Sentry issue,
+// repeated at most every six hours per process while it lasts.
+const STALE_ALARM_EVERY_MS = 6 * 60 * 60 * 1000
+let lastStaleAlarmAt: number | null = null
+
+function alarmWhenStale(details: CatalogDetails, now: number = Date.now()) {
+    if (!details.stale || details.count === 0) return
+    if (
+        lastStaleAlarmAt !== null &&
+        now - lastStaleAlarmAt < STALE_ALARM_EVERY_MS
+    )
+        return
+    lastStaleAlarmAt = now
+    Sentry.captureMessage('Coupon catalog: no new data from the supplier', {
+        level: 'error',
+        tags: { operation: 'catalog_stale_alarm' },
+        extra: {
+            freshestUpdatedAt: details.freshestUpdatedAt,
+            ageMinutes: details.ageMinutes,
+            limitHours: env.CATALOG_MAX_AGE_HOURS,
+        },
+    })
+}
 
 interface CatalogDetails {
     count: number
@@ -58,6 +84,7 @@ async function checkCatalog(): Promise<CatalogCheck> {
             ageMinutes: ageMs === null ? null : Math.round(ageMs / 60000),
             stale: ageMs === null || ageMs > CATALOG_STALE_THRESHOLD_MS,
         }
+        alarmWhenStale(details)
         return {
             status: _count > 0 ? 'ok' : 'error',
             service: 'catalog',
