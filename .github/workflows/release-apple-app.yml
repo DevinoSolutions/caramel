@@ -67,7 +67,8 @@ env:
 jobs:
   apple:
     name: ${{ github.event_name == 'pull_request' && 'Build + archive (unsigned, no upload)' || 'Archive, sign, upload to TestFlight' }}
-    runs-on: macos-latest
+    # The iOS 27 SDK, which Apple asks for from April 2027 on (ITMS-90725).
+    runs-on: xcode-27
     timeout-minutes: 90
     # The drift-diagnostics upload uses DevinoSolutions/artifact (GitHub OIDC token; T-7021: GitHub
     # artifacts are blocked org-wide); a job-level block replaces the workflow-level one.
@@ -134,10 +135,9 @@ jobs:
             fi
           fi
 
-      - name: Select Xcode
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
+      # The image's default Xcode is a final version; `latest-stable` picks a release candidate.
+      - name: Show the Xcode version
+        run: xcodebuild -version
 
       # The committed project must be exactly what project.yml generates with the
       # pinned XcodeGen. On drift the freshly generated files are uploaded so the

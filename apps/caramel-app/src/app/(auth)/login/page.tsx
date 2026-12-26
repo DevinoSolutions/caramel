@@ -1,5 +1,5 @@
 import { auth } from '@/lib/auth/auth'
-import { safeReturnPath } from '@/lib/auth/safeReturnPath'
+import { safeReturnPath, VERIFIED_LANDING } from '@/lib/auth/safeReturnPath'
 import { oauthAuthorizeContinuation } from '@/lib/mcp/authorizeContinuation'
 import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
@@ -79,10 +79,13 @@ export default async function Login({
     const returnPath =
         oauthAuthorizeContinuation(allParams) ?? safeReturnPath(next)
     // A verification link signs the visitor in and leads here: go on to the
-    // page they signed up from instead of asking them to sign in again.
+    // page they signed up from, or to their account page, instead of asking
+    // them to sign in again.
     if (verified === 'true' && !error) {
         const session = await auth.api.getSession({ headers: await headers() })
-        if (session) redirect(returnPath)
+        if (session) {
+            redirect(returnPath === '/' ? VERIFIED_LANDING : returnPath)
+        }
     }
     return (
         <LoginPageClient

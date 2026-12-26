@@ -9,6 +9,7 @@ import {
 } from '@/components/auth/authStyles'
 import { authClient } from '@/lib/auth/client'
 import { verifiedReturnUrl } from '@/lib/auth/safeReturnPath'
+import { readVerificationAddress } from '@/lib/auth/verificationAddress'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -21,12 +22,19 @@ export default function VerifyPageClient({
     returnPath?: string
 }) {
     const [email, setEmail] = useState('')
+    const [mailedTo, setMailedTo] = useState('')
     const [resendingEmail, setResendingEmail] = useState(false)
     const isNewSignup = signup === 'success'
     const loginHref =
         returnPath !== '/'
             ? `/login?next=${encodeURIComponent(returnPath)}`
             : '/login'
+
+    useEffect(() => {
+        const address = readVerificationAddress()
+        setMailedTo(address)
+        setEmail(typed => typed || address)
+    }, [])
 
     useEffect(() => {
         // Small delay to ensure Toaster is ready
@@ -82,9 +90,23 @@ export default function VerifyPageClient({
         <AuthCard
             title="Verify your email"
             subtitle={
-                isNewSignup
-                    ? "If this email is new to Caramel, a verification link is on its way. Didn't get it? Enter your email below and we'll send another."
-                    : 'Please verify your email address to continue. Enter your email below to receive a new verification link.'
+                isNewSignup ? (
+                    <>
+                        If{' '}
+                        {mailedTo ? (
+                            <strong className="ph-sensitive break-words font-semibold text-gray-900 dark:text-white">
+                                {mailedTo}
+                            </strong>
+                        ) : (
+                            'this email'
+                        )}{' '}
+                        is new to Caramel, a verification link is on its way.
+                        Didn&apos;t get it? Look in your spam folder first, then
+                        send another one below.
+                    </>
+                ) : (
+                    'Please verify your email address to continue. Enter your email below to receive a new verification link.'
+                )
             }
             footer={
                 <p className="text-center text-sm text-gray-600 dark:text-gray-400">
@@ -130,7 +152,11 @@ export default function VerifyPageClient({
                     disabled={resendingEmail}
                     className={primaryButtonClasses}
                 >
-                    {resendingEmail ? 'Sending…' : 'Send verification email'}
+                    {resendingEmail
+                        ? 'Sending…'
+                        : isNewSignup
+                          ? 'Send another email'
+                          : 'Send verification email'}
                 </button>
             </div>
         </AuthCard>

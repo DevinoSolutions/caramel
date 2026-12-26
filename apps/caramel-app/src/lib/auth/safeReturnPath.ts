@@ -38,6 +38,11 @@ export function verifiedReturnUrl(returnPath: string): string {
         : '/login?verified=true'
 }
 
+/** Where a verified link goes for somebody who signed up from nowhere in
+ *  particular: their account page, which says it worked and lists what to do
+ *  first. The home page said neither. */
+export const VERIFIED_LANDING = '/profile?verified=true'
+
 function hasBackslashOrControl(s: string): boolean {
     for (let i = 0; i < s.length; i++) {
         const c = s.charCodeAt(i)

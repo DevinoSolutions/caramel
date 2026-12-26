@@ -6,10 +6,11 @@
 // attach step refuses any build whose pre-release version is not the expected one.
 //
 // Usage:
-//   node asc-testflight.mjs next-build-number
-//       Prints the next iOS CFBundleVersion: strictly greater than every iOS
-//       build already on the app (the same "highest + 1" rule release-extension.yml
-//       applies, so both workflows keep one monotonic number line).
+//   node asc-testflight.mjs next-build-number [IOS|MAC_OS]
+//       Prints the next CFBundleVersion of that platform (IOS when left out):
+//       strictly greater than every build of it already on the app. Both
+//       release-apple-app.yml and release-extension.yml ask here, so they keep
+//       one monotonic number line.
 //   node asc-testflight.mjs attach-build <marketing-version> <build-number> <group-name>
 //       Waits for the uploaded build to finish processing, adds it to the named
 //       INTERNAL TestFlight group, and verifies membership + IN_BETA_TESTING.
@@ -108,14 +109,17 @@ function summary(markdown) {
     }
 }
 
-async function nextBuildNumber() {
+async function nextBuildNumber(platform) {
+    if (platform !== 'IOS' && platform !== 'MAC_OS') {
+        throw new Error(`Unknown platform "${platform}": IOS or MAC_OS.`)
+    }
     const appId = await resolveAppId()
     const builds = await listAll(
-        `/builds?filter[app]=${appId}&filter[preReleaseVersion.platform]=IOS&limit=200&fields[builds]=version`,
+        `/builds?filter[app]=${appId}&filter[preReleaseVersion.platform]=${platform}&limit=200&fields[builds]=version`,
     )
     if (builds.length === 0) {
         throw new Error(
-            `App ${appId} lists no iOS builds, which cannot be right for a live app: refusing to guess a build number.`,
+            `App ${appId} lists no ${platform} builds, which cannot be right for a live app: refusing to guess a build number.`,
         )
     }
     const numbers = builds.map(build => {
@@ -129,7 +133,7 @@ async function nextBuildNumber() {
     })
     const highest = Math.max(...numbers)
     console.error(
-        `${builds.length} existing iOS build(s); highest CFBundleVersion ${highest}.`,
+        `${builds.length} existing ${platform} build(s); highest CFBundleVersion ${highest}.`,
     )
     process.stdout.write(String(highest + 1))
 }
@@ -326,14 +330,14 @@ async function attachBuild(marketingVersion, buildNumber, groupName) {
 }
 
 const [command, ...args] = process.argv.slice(2)
-if (command === 'next-build-number') {
-    await nextBuildNumber()
+if (command === 'next-build-number' && args.length <= 1) {
+    await nextBuildNumber(args[0] ?? 'IOS')
 } else if (command === 'attach-build' && args.length === 3) {
     await attachBuild(...args)
 } else if (command === 'version-state' && args.length === 1) {
     await assertTrainClosed(args[0])
 } else {
     throw new Error(
-        'Usage: asc-testflight.mjs next-build-number | attach-build <marketing-version> <build-number> <group-name> | version-state <marketing-version>',
+        'Usage: asc-testflight.mjs next-build-number [IOS|MAC_OS] | attach-build <marketing-version> <build-number> <group-name> | version-state <marketing-version>',
     )
 }

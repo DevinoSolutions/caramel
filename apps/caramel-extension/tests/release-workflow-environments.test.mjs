@@ -159,7 +159,6 @@ describe('release-extension.yml protects the store credentials', () => {
         for (const action of [
             'mnao305/chrome-extension-upload',
             'pnpm/action-setup',
-            'maxim-lobanov/setup-xcode',
             'wdzeng/edge-addon',
         ]) {
             const uses = WORKFLOW.split('\n').filter(l =>

@@ -11,6 +11,7 @@ import PasswordField from '@/components/auth/PasswordField'
 import SocialSignIn from '@/components/auth/SocialSignIn'
 import { describeAuthError } from '@/lib/auth/authErrors'
 import { signIn } from '@/lib/auth/client'
+import { rememberVerificationAddress } from '@/lib/auth/verificationAddress'
 import { usePageIsReady } from '@/lib/usePageIsReady'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -73,6 +74,7 @@ export default function LoginPageClient({
 
         if (result?.error) {
             if (result.error.code === 'EMAIL_NOT_VERIFIED') {
+                rememberVerificationAddress(email.trim().toLowerCase())
                 router.push('/verify')
             } else {
                 // Shown in the form as well as the toast: a toast that has
