@@ -232,14 +232,17 @@ export const FIREFOX_REVIEW_QUOTES = [
     {
         quote: 'on ethics alone, it has my business over honey any day…',
         when: 'May 2026',
+        href: `${FIREFOX_ADDONS_URL}reviews/2715423/`,
     },
     {
         quote: '…its open source keeps me at peace knowing nothing malicious is going on.',
         when: 'October 2025',
+        href: `${FIREFOX_ADDONS_URL}reviews/2527477/`,
     },
     {
         quote: 'Really appreciate this project and what it stands for.',
         when: 'August 2025',
+        href: `${FIREFOX_ADDONS_URL}reviews/2360264/`,
     },
 ] as const
 

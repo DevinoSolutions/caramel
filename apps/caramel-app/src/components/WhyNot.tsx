@@ -2,7 +2,6 @@
 
 import {
     HOME_HONEY_SOLUTIONS as caramelSolutions,
-    FIREFOX_RATING,
     FIREFOX_REVIEW_QUOTES,
     HOME_HONEY_COPY,
     HOME_HONEY_PROBLEMS,
@@ -322,10 +321,10 @@ export default function WhyNotHoneySection() {
                         {HOME_HONEY_COPY.switchSummary}
                     </p>
                     <ul className="mx-auto mb-8 grid max-w-4xl grid-cols-3 gap-4 text-left md:grid-cols-1">
-                        {FIREFOX_REVIEW_QUOTES.map(({ quote, when }) => (
+                        {FIREFOX_REVIEW_QUOTES.map(({ quote, when, href }) => (
                             <li key={quote}>
                                 <a
-                                    href={FIREFOX_RATING.href}
+                                    href={href}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="flex h-full flex-col justify-between gap-3 rounded-2xl bg-black/20 p-5 text-white hover:bg-black/30"
