@@ -217,7 +217,23 @@ export const IngestCatalogPayloadSchema = z
         // every pushed id -> catalog id pair (`reassignedIds`). Optional, so an
         // older producer gets exactly the old skippedIdMismatch answer.
         reassignCollidingIds: z.boolean().optional(),
+        // The same repair for a push of tested codes (T-5016): a coupon whose id
+        // holds a DIFFERENT coupon is applied to the row that already lists it,
+        // or inserted under a fresh id (see applyCatalogRows). Optional, so an
+        // older producer gets exactly the old skippedIdMismatch answer.
+        adoptCollidingIds: z.boolean().optional(),
+        // Do everything, roll it back, answer the counts. The answer carries
+        // `dryRun: true`; an empty dry run is accepted, so a producer can prove
+        // that this server knows the flag before it sends one row.
+        dryRun: z.boolean().optional(),
     })
+    .refine(
+        payload =>
+            payload.adoptCollidingIds !== true || payload.insertOnly !== true,
+        {
+            error: 'adoptCollidingIds updates stored coupons, so it cannot ride with insertOnly; use reassignCollidingIds there',
+        },
+    )
     .refine(
         payload =>
             payload.reassignCollidingIds !== true ||
@@ -228,10 +244,11 @@ export const IngestCatalogPayloadSchema = z
     )
     .refine(
         payload =>
+            payload.dryRun === true ||
             payload.coupons.length +
                 payload.storeConfigs.length +
                 payload.sources.length >
-            0,
+                0,
         {
             error: 'Ingest payload is empty — provide at least one coupons/storeConfigs/sources row',
         },

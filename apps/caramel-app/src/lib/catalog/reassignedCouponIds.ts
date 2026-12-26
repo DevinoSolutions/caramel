@@ -30,3 +30,19 @@ export function isReassignedCouponId(id: string): boolean {
         value < REASSIGNED_COUPON_ID_CEILING
     )
 }
+
+/**
+ * The pushed ids that can name a DIFFERENT coupon here: the catalog was seeded
+ * with ids up to the ceiling, the pipeline re-minted its own from the floor
+ * (both inclusive; COLLIDING_ID_BAND in caramel-coupons). A row outside the band
+ * is the pipeline's own coupon of that id; only one inside it can have no owner.
+ */
+const COLLIDING_SEED_ID_FLOOR = BigInt(74351)
+const COLLIDING_SEED_ID_CEILING = BigInt(103514)
+
+/** Is this a seed row the pipeline may know under no id of its own? */
+export function isCollidingSeedId(id: string): boolean {
+    if (!/^\d+$/.test(id)) return false
+    const n = BigInt(id)
+    return n >= COLLIDING_SEED_ID_FLOOR && n <= COLLIDING_SEED_ID_CEILING
+}

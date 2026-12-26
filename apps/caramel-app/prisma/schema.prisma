@@ -228,11 +228,12 @@ model Coupon {
   // it). NULL = still listed, or not known. Written by POST
   // /api/ingest/source-listing; read by couponsRepo.ts sourceDroppedSql().
   sourceDroppedAt     DateTime? @map("source_dropped_at")
-  // The id the supplier pushed this coupon under, set ONLY on a re-keyed row
-  // (T-27546): the pushed id held a DIFFERENT coupon here, so the row got an id
-  // from the hand-written `catalog_reassigned_coupon_id_seq` instead
-  // (reassignedCouponIds.ts). Every later push of that id is routed to this row
-  // (applyCatalogRows readRekeyedIds, sourceListing.ts). NULL on every other row.
+  // The id the supplier pushes this coupon under, set ONLY where that id holds a
+  // DIFFERENT coupon here: on a row that got an id from the hand-written
+  // `catalog_reassigned_coupon_id_seq` instead (T-27546, reassignedCouponIds.ts),
+  // or on a row that already listed the coupon (T-5016, adoptCollidingIds).
+  // Every later push of that id is routed to this row (applyCatalogRows
+  // readRekeyedIds, sourceListing.ts). NULL on every other row.
   supplierId          String?   @unique @map("supplier_id")
 
   // Shopper-submitted codes (owner-directed 2026-10-02, submitShopperCoupon in
