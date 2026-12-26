@@ -63,12 +63,14 @@ export async function sendStoreSupportedNotice(input: {
     const lines = [
         `${domain} is now supported in Caramel.`,
         '',
-        `You asked us to support ${domain}. It is live now, so Caramel will`,
-        'find and test coupon codes for you the next time you check out there.',
+        `You asked us to support ${domain}. Caramel knows this store now.`,
         '',
-        `See ${domain} codes: ${storeUrl}`,
+        'With the Caramel extension in your browser, it can try the codes it has',
+        'for you at checkout. Some may not work.',
         '',
-        'Thanks for the suggestion.',
+        `Open ${domain} on Caramel: ${storeUrl}`,
+        '',
+        "Didn't ask for this? Then you can ignore this email.",
     ]
     await sendEmail({
         to,

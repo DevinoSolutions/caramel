@@ -25,16 +25,21 @@ export default function StoreSupportedTemplate({
         <EmailLayout previewText={`${domain} is now supported in Caramel`}>
             <h1 style={text.heading}>{domain} is now supported</h1>
             <p style={text.body}>
-                You asked us to support <strong>{domain}</strong>. It is live
-                now, so Caramel will find and test coupon codes for you the next
-                time you check out there.
+                You asked us to support <strong>{domain}</strong>. Caramel knows
+                this store now.
+            </p>
+            <p style={text.body}>
+                With the Caramel extension in your browser, it can try the codes
+                it has for you at checkout. Some may not work.
             </p>
 
-            <EmailButton href={storeUrl}>See {domain} codes</EmailButton>
+            <EmailButton href={storeUrl}>Open {domain} on Caramel</EmailButton>
 
             <div style={text.divider} />
 
-            <p style={text.small}>Thanks for the suggestion.</p>
+            <p style={text.small}>
+                Didn&apos;t ask for this? Then you can ignore this email.
+            </p>
         </EmailLayout>
     )
 }
