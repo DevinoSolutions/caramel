@@ -429,14 +429,26 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         )
     })
 
-    it('listCoupons WITHOUT a site (browse/search) keeps the plain ranking order', async () => {
+    it('listCoupons WITHOUT a site (browse/search) ranks like a store page: proven codes first', async () => {
         await listCoupons({ limit: 10, skip: 0 })
+        const browse = orderBy(listQuery().sql)
+        capturedQueries.length = 0
+        await listCoupons({ limit: 10, skip: 0, baseSite: 'example.com' })
 
-        const { sql } = listQuery()
-        expect(orderBy(sql)).not.toContain('coupon_signals')
-        expect(orderBy(sql)).toContain(
-            'ORDER BY rating DESC, created_at DESC, id DESC',
+        expect(browse).toBe(orderBy(listQuery().sql))
+    })
+
+    it('a search that names a store puts that store first, another search does not', async () => {
+        await listCoupons({ limit: 10, skip: 0, search: 'Nike' })
+        const named = listQuery()
+        expect(orderBy(named.sql)).toMatch(
+            /^ORDER BY \(site = \? OR site LIKE \?\) DESC, \(id IN/,
         )
+        expect(named.values).toEqual(expect.arrayContaining(['nike', 'nike.%']))
+
+        capturedQueries.length = 0
+        await listCoupons({ limit: 10, skip: 0, search: 'me@mail.com' })
+        expect(orderBy(listQuery().sql)).not.toContain('site LIKE')
     })
 
     it('the store page never filters: coupon_signals appears in ORDER BY only, and the count is untouched', async () => {
@@ -475,8 +487,8 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         await listCoupons({ limit: 10, skip: 0 })
 
         for (const q of capturedQueries) {
-            expect(q.sql).not.toContain('source_dropped_at')
-            expect(q.sql).not.toContain('coupon_signals')
+            expect(beforeOrderBy(q.sql)).not.toContain('source_dropped_at')
+            expect(beforeOrderBy(q.sql)).not.toContain('coupon_signals')
         }
     })
 
