@@ -157,7 +157,13 @@ export default function CouponFilters({
                             type="text"
                             value={localSearch}
                             onChange={e => handleSearchChange(e.target.value)}
-                            placeholder="Search coupons by site, title, or description..."
+                            // With a store chosen the search looks only at that
+                            // store's codes, so it must not offer other sites.
+                            placeholder={
+                                filters.site
+                                    ? `Search ${filters.site} codes...`
+                                    : 'Search coupons by site, title, or description...'
+                            }
                             className="border-caramel/30 focus:border-caramel dark:bg-darkSurface w-full rounded-md border-2 bg-white px-3 py-[11px] pl-10 text-sm outline-none transition-all dark:text-white dark:placeholder-gray-500 dark:focus:border-orange-400"
                         />
                     </div>

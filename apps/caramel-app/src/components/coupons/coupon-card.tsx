@@ -11,6 +11,7 @@ import {
 import { formatFailedAgo, formatWorkedAgo } from '@/lib/relativeTime'
 import type { Coupon } from '@/types/coupon'
 import { motion } from 'framer-motion'
+import Link from 'next/link'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
@@ -21,9 +22,17 @@ interface CouponCardProps {
      *  time). Never Date.now(): the browser's clock can be hours off, and the
      *  "Xh ago" text would then differ from the server HTML (CARAMEL-18). */
     now: number
+    /** Name the store, linked to its page. Set where the list mixes stores;
+     *  a store's own page already says which one it is. */
+    showStore?: boolean
 }
 
-export default function CouponCard({ coupon, index, now }: CouponCardProps) {
+export default function CouponCard({
+    coupon,
+    index,
+    now,
+    showStore = false,
+}: CouponCardProps) {
     const [showCode, setShowCode] = useState(false)
     // Unlike showCode (a 3-second overlay), this stays true once the shopper
     // has copied the code, so the "Did it work?" question outlives the overlay.
@@ -123,7 +132,17 @@ export default function CouponCard({ coupon, index, now }: CouponCardProps) {
                 </div>
 
                 {/* Middle: Content */}
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 md:w-full">
+                    {showStore && coupon.site && (
+                        <Link
+                            href={`/coupons/${encodeURIComponent(coupon.site)}`}
+                            prefetch={false}
+                            data-testid="coupon-store"
+                            className="focus-visible:ring-caramel mb-1 block w-fit max-w-full truncate rounded text-sm font-semibold text-orange-700 hover:underline focus-visible:outline-none focus-visible:ring-2 dark:text-orange-400"
+                        >
+                            {coupon.site}
+                        </Link>
+                    )}
                     <h3 className="mb-1 line-clamp-2 text-lg font-semibold text-gray-900 dark:text-white">
                         {coupon.title}
                     </h3>
