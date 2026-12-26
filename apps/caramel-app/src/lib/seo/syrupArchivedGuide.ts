@@ -13,7 +13,7 @@ export const SYRUP_BODY = {
         "It still opens in Firefox, but its codes are old. Syrup's maker archived the project on January 26, 2026. The Firefox version reads its codes from the project's own pages, and those were last changed on January 1, 2025, so many of the codes have probably expired.",
     optionsHeading: 'What you can do',
     installLead: 'Want to try Caramel?',
-    sourceNote: ', on the public pages of Syrup and its fork.',
+    sourceNote: ', on the public pages of Syrup and of the newer copy.',
 } as const
 
 export const SYRUP_OPTIONS = [
@@ -23,10 +23,10 @@ export const SYRUP_OPTIONS = [
         link: null,
     },
     {
-        heading: 'Look at the fork',
-        text: 'Another developer, who worked on Syrup before, continues the code in a separate project. The developer says that updates may be slow.',
+        heading: 'Look at a newer copy by another developer',
+        text: "Another developer, who worked on Syrup before, continues the code in a separate project. The developer says that it isn't an official continuation and that updates may be slow.",
         link: {
-            label: 'The fork on GitHub',
+            label: 'The newer copy on GitHub',
             url: 'https://github.com/Abstra208/syrup',
         },
     },
@@ -51,7 +51,7 @@ export const SYRUP_SOURCES = [
         url: 'https://addons.mozilla.org/en-US/firefox/addon/syrup/',
     },
     {
-        label: 'The fork on GitHub',
+        label: 'The newer copy on GitHub',
         url: 'https://github.com/Abstra208/syrup',
     },
 ] as const
