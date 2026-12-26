@@ -264,6 +264,23 @@ describe('WelcomePageClient', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1)
     })
 
+    // Firefox and Safari start a new extension in the tabs already open.
+    it.each([
+        ['chrome', true],
+        ['edge', true],
+        ['safari', false],
+        ['firefox', false],
+    ] as const)(
+        'in %s it says to reload a shop that is already open: %s',
+        (store, says) => {
+            const view = render(
+                <WelcomePageClient install={{ ...PARAMS, store }} />,
+            )
+            const text = view.container.textContent ?? ''
+            expect(text.includes('Reload that tab')).toBe(says)
+        },
+    )
+
     it('records nothing when the URL is not a valid install (a bare /welcome visit)', async () => {
         render(<WelcomePageClient install={null} />)
         await Promise.resolve()
