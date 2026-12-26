@@ -303,6 +303,51 @@ describe('CouponCard: "Get Coupon Code" when the clipboard is refused', () => {
     })
 })
 
+// The code is used at the shop. The overlay that shows it closes after 3
+// seconds, and until now nothing on the card led to the shop.
+describe('CouponCard: the way to the shop once a code is taken', () => {
+    beforeEach(() => {
+        Object.defineProperty(window.navigator, 'clipboard', {
+            value: { writeText: vi.fn(() => Promise.resolve()) },
+            configurable: true,
+        })
+    })
+
+    const takeCode = async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Get Coupon Code' }))
+        await screen.findByTestId('coupon-taken-code')
+    }
+
+    it('keeps the code readable and links to the plain shop address, only after the code is taken', async () => {
+        render(<CouponCard now={Date.now()} coupon={baseCoupon} index={0} />)
+        expect(screen.queryByRole('link')).toBeNull()
+
+        await takeCode()
+
+        expect(screen.getByTestId('coupon-taken-code').textContent).toBe(
+            'Your code: SAVE10',
+        )
+        const link = screen.getByRole('link', { name: 'Open example.com' })
+        expect(link.getAttribute('href')).toBe('https://example.com')
+        expect(link.getAttribute('rel')).toBe('nofollow noopener noreferrer')
+    })
+
+    it.each(['', 'example', 'example.com/sale', 'user@example.com', 'a b.com'])(
+        'shows no link when the catalog has %j where a shop address belongs',
+        async site => {
+            render(
+                <CouponCard
+                    now={Date.now()}
+                    coupon={{ ...baseCoupon, site }}
+                    index={0}
+                />,
+            )
+            await takeCode()
+            expect(screen.queryByRole('link')).toBeNull()
+        },
+    )
+})
+
 // CARAMEL-18: the card's relative-time lines are computed from the `now` it is
 // given (the server's render time), never from the machine's clock. A visitor
 // whose clock was 3 h ahead got "Reported not working 14h ago" where the server

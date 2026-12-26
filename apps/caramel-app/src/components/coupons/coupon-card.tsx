@@ -15,6 +15,9 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+/** A bare domain, the only shape `site` may have to become a link. */
+const STORE_DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i
+
 interface CouponCardProps {
     coupon: Coupon
     index: number
@@ -215,7 +218,33 @@ export default function CouponCard({
 
             {/* Client-only: mounts after the copy click, so it is never in the
                 server HTML. */}
-            {copied && <CouponFeedback couponId={coupon.id} />}
+            {copied && (
+                <>
+                    {/* The way on. The code is used at the shop, and without
+                        the extension the shopper carries it there: the overlay
+                        is gone after 3 seconds, so the code stays readable here
+                        beside a plain link (no affiliate tag, storeFaq.ts). */}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        <p
+                            data-testid="coupon-taken-code"
+                            className="min-w-0 select-text break-all text-sm font-semibold text-gray-900 dark:text-white"
+                        >
+                            {`Your code: ${coupon.code}`}
+                        </p>
+                        {STORE_DOMAIN.test(coupon.site) && (
+                            <a
+                                href={`https://${coupon.site}`}
+                                target="_blank"
+                                rel="nofollow noopener noreferrer"
+                                className="border-caramel focus-visible:ring-caramel dark:focus-visible:ring-offset-darkSurface inline-flex min-h-11 max-w-full items-center justify-center break-all rounded-2xl border px-5 py-2 text-sm font-semibold text-gray-900 transition-colors hover:bg-orange-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 md:w-full dark:text-white dark:hover:bg-white/10"
+                            >
+                                {`Open ${coupon.site}`}
+                            </a>
+                        )}
+                    </div>
+                    <CouponFeedback couponId={coupon.id} />
+                </>
+            )}
 
             {/* Hover Overlay - Show Code */}
             {showCode && coupon.code && (

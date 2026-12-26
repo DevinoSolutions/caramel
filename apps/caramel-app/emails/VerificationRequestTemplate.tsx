@@ -8,19 +8,28 @@ export default function VerificationRequestTemplate({
     url,
 }: VerificationEmailProps) {
     return (
-        <EmailLayout previewText="Verify your email to get started with Caramel">
-            <h1 style={text.heading}>Welcome to Caramel!</h1>
+        <EmailLayout previewText="The link works for one hour.">
+            <h1 style={text.heading}>Confirm your email</h1>
             <p style={text.body}>
-                Thanks for signing up. To start discovering sweet deals, verify
-                your email address by clicking the button below.
+                Confirm your address, and you can see all the codes Caramel has
+                for a shop, not only the first few.
             </p>
 
-            <EmailButton href={url}>Verify Email Address</EmailButton>
+            <EmailButton href={url}>Confirm my email</EmailButton>
+
+            <p style={text.body}>
+                Did you come from the Caramel button in your browser? Go back to
+                your shop and open it again. If it still asks you to log in, use
+                the email address and password you signed up with.
+            </p>
+            <p style={text.body}>
+                In shops it knows, Caramel tries codes for you at checkout. Some
+                won&apos;t work, and if none does, it tells you so.
+            </p>
 
             <EmailNotice>
-                This verification link expires in <strong>1 hour</strong>. If
-                you didn&apos;t create a Caramel account, you can safely ignore
-                this email.
+                The link works for <strong>1 hour</strong>. If you didn&apos;t
+                sign up for Caramel, ignore this email.
             </EmailNotice>
 
             <div style={text.divider} />
