@@ -35,6 +35,7 @@ import {
 import {
     _getTriedCodes,
     caramelCodeOnOrder,
+    caramelForgetTriedOnNewCart,
     caramelPostNavigationVerdict,
     caramelSinkTriedCodes,
     probeCartJson,
@@ -1277,13 +1278,15 @@ async function _caramelSecondLook() {
 async function _caramelResumeLinkRun() {
     const carry = await caramelTakeLinkRun()
     if (!carry) return false
+    const cart = await probeCartJson()
+    // Our own run changed this cart, not the shopper.
+    await caramelForgetTriedOnNewCart(cart, true)
     if (carry.resumed) {
         log('AUTO_INSERT_LINK_RUN_NOT_RESUMED', {
             reason: 'already resumed once for this click',
         })
         return false
     }
-    const cart = await probeCartJson()
     if (!cart || cart.item_count !== carry.items) {
         log('AUTO_INSERT_LINK_RUN_NOT_RESUMED', {
             reason: 'the cart is not the one the run was on',
@@ -1376,6 +1379,8 @@ export async function startCheckoutDetection() {
                     }
                 }
                 showFinalModal(amount, st.code, msg)
+                // Our own code changed this cart, not the shopper.
+                await caramelForgetTriedOnNewCart(await probeCartJson(), true)
                 return
             }
         } catch (err) {

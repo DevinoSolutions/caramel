@@ -1,4 +1,8 @@
-import { VISIBLE_COUPON_STATUSES } from '@/lib/coupons'
+import {
+    PROVEN_COUPON_STATUSES,
+    RESTRICTED_COUPON_STATUSES,
+    VISIBLE_COUPON_STATUSES,
+} from '@/lib/coupons'
 import {
     countCouponsForStores,
     getCouponStats,
@@ -80,7 +84,7 @@ afterAll(async () => {
 })
 
 describe('listCoupons — visible seed, ranking, exact row shape (real pg :28005)', () => {
-    it('returns every visible seeded coupon (and no non-visible one) in rating-DESC order with the coerced row shape', async () => {
+    it('returns every visible seeded coupon (and no non-visible one) tested codes first, with the coerced row shape', async () => {
         // Large limit so a concurrent ebay insert can never push a seeded row
         // off the page; then filter to the seed's own id range.
         const { coupons } = await listCoupons({ limit: 500, skip: 0 })
@@ -101,13 +105,28 @@ describe('listCoupons — visible seed, ranking, exact row shape (real pg :28005
             expect(c.expired).toBe(false)
         }
 
-        // ORDER BY rating DESC (primary key of the ranking) — the seeded
-        // subset preserves the DB's relative order after filtering.
-        for (let i = 1; i < seeded.length; i++) {
-            expect(seeded[i - 1]!.rating).toBeGreaterThanOrEqual(
-                seeded[i]!.rating,
+        // Tested codes lead, then the restricted ones, then the unverified
+        // rest, and rating decides among the unverified: the seeded subset
+        // preserves the DB's relative order after filtering.
+        const tier = (c: (typeof seeded)[number]) => {
+            if (
+                (PROVEN_COUPON_STATUSES as readonly string[]).includes(
+                    c.status,
+                ) ||
+                c.minimumOrder !== null
             )
+                return 0
+            return (RESTRICTED_COUPON_STATUSES as readonly string[]).includes(
+                c.status,
+            )
+                ? 1
+                : 2
         }
+        const tiers = seeded.map(tier)
+        expect(new Set(tiers).size).toBeGreaterThan(1)
+        expect(tiers).toEqual([...tiers].sort((a, b) => a - b))
+        const unverified = seeded.filter(c => tier(c) === 2).map(c => c.rating)
+        expect(unverified).toEqual([...unverified].sort((a, b) => b - a))
 
         // Exact coerced shape of a known row (LEARN40): TEXT id stays a
         // string, DOUBLE PRECISION rating/discount_amount are numbers,

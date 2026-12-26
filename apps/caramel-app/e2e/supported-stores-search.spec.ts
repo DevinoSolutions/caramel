@@ -1,6 +1,6 @@
 import { expect, test } from './support/test'
 
-// The /supported-stores search box's placeholder is a URL, so shoppers paste
+// The /supported-stores search box's placeholder was a URL, so shoppers paste
 // URLs into it. Before the search reduced its query to a store domain
 // (storeSearchTerm), `https://www.<store>/…` matched nothing and a SUPPORTED
 // store was answered with "We don’t support that store yet" and a Request

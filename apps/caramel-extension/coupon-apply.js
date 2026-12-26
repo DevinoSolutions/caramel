@@ -2327,6 +2327,80 @@ export function _getTriedCodes() {
         return {}
     }
 }
+/* That memory is about ONE cart. A code refused below its minimum, or for the
+ * wrong items, can work once the cart has changed, and until 2026-12-25 a
+ * second click skipped it for 15 minutes and tried only the codes left over.
+ *
+ * What makes a cart: its variants and quantities. Not its price: a currency
+ * switch moves that, and swapping one item for another of the same price does
+ * not. Only where /cart.js answers; elsewhere the 15 minutes stand.
+ *
+ * A refused code stays attached to the cart, and sending an attached code again
+ * leaves it dead whatever the cart now holds (_caramelClearCartDiscounts). So
+ * the list is cleared first, but only when every code on it is dead and one we
+ * tried: a live code or one the shopper brought is never taken off. Where the
+ * list is not cleared, the codes on it stay remembered.
+ *
+ * Where money is off but no code on the list says it is the one, the store
+ * doesn't tell us which code saves: then nothing is cleared or tried again, so
+ * a working code can't be lost to a worse total. Unless the cart says what
+ * takes the money off and all of it is the store's own sale.
+ *
+ * `noteOnly`: our own run changed the cart (a code that adds a free gift), not
+ * the shopper. Note the cart and forget nothing. */
+const CARAMEL_TRIED_CART_KEY = 'caramel_tried_cart'
+function _onlyTheStoresOwnSale(cart) {
+    const reasons = [
+        ...(cart.cart_level_discount_applications || []),
+        ...(cart.items || []).flatMap(item =>
+            (item.line_level_discount_allocations || []).map(
+                a => a?.discount_application,
+            ),
+        ),
+    ]
+    return (
+        reasons.length > 0 &&
+        reasons.every(r => r?.type === 'automatic' || r?.type === 'script')
+    )
+}
+export async function caramelForgetTriedOnNewCart(cart, noteOnly = false) {
+    if (!cart?.item_count) return
+    try {
+        const now = `${cart.item_count}:${(cart.items || []).reduce(
+            (sum, i) => sum + i.variant_id * i.quantity,
+            0,
+        )}`
+        const before = sessionStorage.getItem(CARAMEL_TRIED_CART_KEY)
+        // Noted last: a page that goes away in between starts this over.
+        const note = () => sessionStorage.setItem(CARAMEL_TRIED_CART_KEY, now)
+        if (noteOnly || !before || before === now) return note()
+        const upper = code => String(code).toUpperCase()
+        const tried = _getTriedCodes()
+        const ours = Object.keys(tried).map(upper)
+        const attached = (cart.discount_codes || []).filter(e => e?.code)
+        const savesUnnamed =
+            cart.total_discount > 0 &&
+            !_onlyTheStoresOwnSale(cart) &&
+            (!cart.discount_codes ||
+                (attached.length > 0 && !attached.some(e => e.applicable)))
+        if (savesUnnamed) return note()
+        const allDeadAndOurs = attached.every(
+            e => e.applicable === false && ours.includes(upper(e.code)),
+        )
+        const cleared =
+            attached.length > 0 &&
+            allDeadAndOurs &&
+            (await _caramelClearCartDiscounts())
+        const kept = cleared ? [] : attached.map(e => upper(e.code))
+        for (const code of Object.keys(tried))
+            if (!kept.includes(upper(code))) delete tried[code]
+        sessionStorage.setItem(CARAMEL_TRIED_KEY, JSON.stringify(tried))
+        note()
+    } catch {
+        /* storage unavailable: then no code was remembered either */
+    }
+}
+
 /* Order a copy-list so the codes we already spent an attempt on sit at the
  * bottom.
  *

@@ -1,22 +1,10 @@
-import { env } from '@/lib/env'
+import {
+    type CatalogFreshness,
+    readCatalogFreshness,
+} from '@/lib/catalogFreshness'
 import { authorize, timedCheck } from '@/lib/health'
 import prisma from '@/lib/prisma'
 import { type NextRequest, NextResponse } from 'next/server'
-
-// Catalog freshness window. A catalog whose newest row is older than this is
-// reported `stale: true` in the details, but staleness ALONE never fails the
-// check (see checkCatalog): the migrated+seeded catalog legitimately ages past
-// this in CI/local, and real bridge-sync lag must not 503-flap the gate.
-// Tunable per-deploy via CATALOG_MAX_AGE_HOURS (src/lib/env.ts, defaults to
-// 48h — the value this constant used to hardcode).
-const CATALOG_STALE_THRESHOLD_MS = env.CATALOG_MAX_AGE_HOURS * 60 * 60 * 1000
-
-interface CatalogDetails {
-    count: number
-    freshestUpdatedAt: string | null
-    ageMinutes: number | null
-    stale: boolean
-}
 
 interface CatalogCheck {
     status: 'ok' | 'error'
@@ -25,7 +13,7 @@ interface CatalogCheck {
     // Structured freshness on a reachable catalog; the raw error message on an
     // unexpected throw (DB/table unreachable) — matching timedCheck's string
     // `details` convention for the failure case.
-    details: CatalogDetails | string
+    details: CatalogFreshness | string
 }
 
 // Freshness + non-emptiness probe of the app's OWN published coupon catalog
@@ -44,22 +32,9 @@ interface CatalogCheck {
 async function checkCatalog(): Promise<CatalogCheck> {
     const start = Date.now()
     try {
-        const { _count, _max } = await prisma.coupon.aggregate({
-            // Supplier rows only: shopper submissions stamp updated_at = NOW(), so counting them would make a stalled supplier feed look fresh.
-            where: { submissionSource: null },
-            _count: true,
-            _max: { updatedAt: true },
-        })
-        const freshest = _max.updatedAt
-        const ageMs = freshest ? Date.now() - freshest.getTime() : null
-        const details: CatalogDetails = {
-            count: _count,
-            freshestUpdatedAt: freshest ? freshest.toISOString() : null,
-            ageMinutes: ageMs === null ? null : Math.round(ageMs / 60000),
-            stale: ageMs === null || ageMs > CATALOG_STALE_THRESHOLD_MS,
-        }
+        const details = await readCatalogFreshness()
         return {
-            status: _count > 0 ? 'ok' : 'error',
+            status: details.count > 0 ? 'ok' : 'error',
             service: 'catalog',
             latencyMs: Date.now() - start,
             details,

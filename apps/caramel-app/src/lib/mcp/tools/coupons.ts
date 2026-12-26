@@ -16,12 +16,14 @@ import { POST as searchSupportedPost } from '@/app/api/sites/search-supported/ro
 import { POST as siteSuggestPost } from '@/app/api/sites/suggest/route'
 import { GET as topSitesGet } from '@/app/api/sites/top-sites/route'
 import { GET as sourcesGet, POST as sourcesPost } from '@/app/api/sources/route'
-import { attachSignals } from '@/lib/couponSignals'
+import { attachSignals, type CouponSignalOverlay } from '@/lib/couponSignals'
+import type { CouponListRow } from '@/lib/couponsDb'
 import { getVisibleCoupon, listStoreCoupons } from '@/lib/couponsRepo'
 import { BASE_URL } from '@/lib/env.client'
+import { withTrust } from '@/lib/mcp/couponTrust'
 import { McpDenialError } from '@/lib/mcp/denial'
 import { callRouteOk } from '@/lib/mcp/routeBridge'
-import { resolveStoreDomain } from '@/lib/storeDomain'
+import { noCodesFor, storeDomainOrRefuse } from '@/lib/mcp/storeLookup'
 import { z } from 'zod'
 import { defineTool, IDEMPOTENT_WRITE, READ, WRITE } from './defineTool'
 
@@ -36,23 +38,17 @@ const storeArg = z
         'The store as a domain or web address, e.g. "nike.com" or "https://www.nike.com/cart".',
     )
 
+/** For the reads: they also find a store by its name (storeLookup.ts). */
+const storeOrNameArg = storeArg.describe(
+    'The store as a domain, a web address or its name, e.g. "nike.com", "https://www.nike.com/cart" or "Best Buy". A domain is surest.',
+)
+
 const couponIdArg = z
     .string()
     .regex(/^\d{1,18}$/, 'a coupon id is digits only')
     .describe(
         'A coupon id, as returned by search_coupons, get_store_deals or list_recently_worked_coupons.',
     )
-
-function storeDomainOrRefuse(store: string): string {
-    const domain = resolveStoreDomain(store)
-    if (!domain) {
-        throw new McpDenialError({
-            code: 'VALIDATION_ERROR',
-            details: `store: "${store}" is not a store domain (e.g. nike.com).`,
-        })
-    }
-    return domain
-}
 
 /** The public page for a store's codes, for the user to open. */
 function storePageUrl(domain: string): string {
@@ -63,12 +59,12 @@ export const searchCoupons = defineTool({
     id: 'search_coupons',
     title: 'Search Coupons',
     description:
-        'Search Caramel\'s coupon catalog by store, keyword or discount type. Returns codes ranked best first with their trust signals (lastWorkedAt, recentlyFailing). Use get_store_deals for "best codes for one store".',
+        'Search Caramel\'s coupon catalog by store, keyword or discount type. Returns codes ranked best first, each with `trust`: a label such as Verified or Unverified and what it means. Use get_store_deals for "best codes for one store".',
     tier: 'read',
     annotations: READ,
     covers: ['GET /api/coupons'],
     inputSchema: z.object({
-        store: storeArg.optional(),
+        store: storeOrNameArg.optional(),
         query: z
             .string()
             .trim()
@@ -82,7 +78,7 @@ export const searchCoupons = defineTool({
             .max(10)
             .optional()
             .describe(
-                'Words that must appear in the description, e.g. ["shipping"].',
+                'Words to look for in the description; a code matches when it has any of them, e.g. ["shipping"].',
             ),
         discountType: z
             .string()
@@ -96,9 +92,11 @@ export const searchCoupons = defineTool({
         limit: z.number().int().min(1).max(50).optional(),
     }),
     run: async (args, { principal }) => {
-        const site = args.store ? storeDomainOrRefuse(args.store) : undefined
-        return callRouteOk<{
-            coupons: unknown[]
+        const site = args.store
+            ? await storeDomainOrRefuse(args.store)
+            : undefined
+        const found = await callRouteOk<{
+            coupons: (CouponListRow & CouponSignalOverlay)[]
             page: number
             limit: number
             total: number
@@ -116,6 +114,17 @@ export const searchCoupons = defineTool({
                 limit: args.limit ?? 10,
             },
         })
+        const storeOnly =
+            !args.query && !args.keywords?.length && !args.discountType
+        return {
+            ...found,
+            coupons: found.coupons.map(withTrust),
+            // The store page's list is the wider one, and says what to do
+            // when it is empty too.
+            ...(site && storeOnly && found.total === 0
+                ? { next: { tool: 'get_store_deals', args: { store: site } } }
+                : {}),
+        }
     },
 })
 
@@ -123,16 +132,16 @@ export const getStoreDeals = defineTool({
     id: 'get_store_deals',
     title: 'Get Store Deals',
     description:
-        "The best coupon codes for one store, ranked exactly as the store's Caramel page ranks them (codes that worked recently first, failing codes last), with facts such as the best percent-off and the page address.",
+        "The best coupon codes for one store, ranked exactly as the store's Caramel page ranks them (codes Caramel verified first, failing codes last), each with `trust`, plus facts such as the best percent-off and the page address. When there is no code, `noCodes` says what to do next.",
     tier: 'read',
     annotations: READ,
     covers: ['PAGE /coupons/[store]'],
     inputSchema: z.object({
-        store: storeArg,
+        store: storeOrNameArg,
         limit: z.number().int().min(1).max(50).optional(),
     }),
     run: async args => {
-        const domain = storeDomainOrRefuse(args.store)
+        const domain = await storeDomainOrRefuse(args.store)
         const { coupons, total, facts } = await listStoreCoupons(
             domain,
             args.limit ?? 10,
@@ -147,7 +156,8 @@ export const getStoreDeals = defineTool({
                 fixedAmountCodes: facts.fixedAmountCodes,
                 lastUpdated: facts.lastUpdated?.toISOString() ?? null,
             },
-            coupons: await attachSignals(coupons),
+            coupons: (await attachSignals(coupons)).map(withTrust),
+            ...(total === 0 ? { noCodes: await noCodesFor(domain) } : {}),
         }
     },
 })
@@ -156,7 +166,7 @@ export const getCoupon = defineTool({
     id: 'get_coupon',
     title: 'Get Coupon',
     description:
-        'One coupon by id: its code, store, terms, expiry and trust signals.',
+        'One coupon by id: its code, store, terms, expiry and `trust` (how sure it is to work).',
     tier: 'read',
     annotations: READ,
     covers: [],
@@ -172,7 +182,7 @@ export const getCoupon = defineTool({
         }
         const [withSignals] = await attachSignals([coupon])
         return {
-            coupon: withSignals,
+            coupon: withTrust(withSignals),
             storePage: storePageUrl(coupon.site),
         }
     },

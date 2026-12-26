@@ -9,6 +9,7 @@
 // This is app-owned user/ops state, like coupon_reports and favorite_stores —
 // NOT the coupon catalog (couponsRepo.ts owns that, with its own write rules).
 import type { Prisma } from '@/generated/prisma/client'
+import { countCouponsForStores } from '@/lib/couponsRepo'
 import { env } from '@/lib/env'
 import prisma from '@/lib/prisma'
 import { foldRequesterEmail } from '@/lib/siteSuggestionIdentity'
@@ -561,6 +562,8 @@ export async function notifySupportedRequesters(
         if (!seen || row.notifiedAt < seen) toldAt.set(key, row.notifiedAt)
     }
 
+    const codesByDomain = await countCouponsForStores(domains)
+
     for (const key of groupKeys) {
         const group = groups.get(key)!
         const previous = toldAt.get(key)
@@ -571,6 +574,20 @@ export async function notifySupportedRequesters(
             })
             for (const id of group.ids) {
                 results.push({ id, outcome: 'already_notified' })
+            }
+            continue
+        }
+
+        // "Caramel knows this store now" opens the store's page. With no code on
+        // it that is an empty answer, so the person stays waiting for a later
+        // send instead.
+        if ((codesByDomain.get(group.domain) ?? 0) === 0) {
+            for (const id of group.ids) {
+                results.push({
+                    id,
+                    outcome: 'not_eligible',
+                    reason: 'no_codes_yet',
+                })
             }
             continue
         }

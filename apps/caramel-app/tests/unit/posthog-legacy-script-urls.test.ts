@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 function fakePosthogClient() {
     return {
         init: vi.fn(),
+        unregister: vi.fn(),
         register: vi.fn(),
         get_session_id: vi.fn(() => 'session-test'),
         get_distinct_id: vi.fn(() => 'distinct-test'),

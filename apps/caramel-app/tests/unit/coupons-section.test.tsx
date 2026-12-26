@@ -122,6 +122,22 @@ describe('CouponsSection SSR hydration (server-rendered coupon pages)', () => {
         lastWorkedAt: null,
     }
 
+    it.each([
+        ['on /coupons every card names its store', undefined, 1],
+        ["on a store's page no card repeats it", { site: 'example.com' }, 0],
+    ])('%s', (_, defaultFilters, count) => {
+        render(
+            <CouponsSection
+                renderedAt={Date.now()}
+                initialCoupons={[ssrCoupon]}
+                initialTotal={1}
+                disableInitialFetch
+                defaultFilters={defaultFilters}
+            />,
+        )
+        expect(screen.queryAllByTestId('coupon-store')).toHaveLength(count)
+    })
+
     it('keeps server-provided coupons on mount and never refetches /api/coupons (the old filter effect wiped SSR content with a duplicate fetch)', async () => {
         render(
             <CouponsSection

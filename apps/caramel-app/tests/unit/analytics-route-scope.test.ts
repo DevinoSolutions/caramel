@@ -22,6 +22,7 @@ vi.mock('@/lib/afterPageLoad', async importActual => ({
 
 const posthog = vi.hoisted(() => ({
     init: vi.fn(),
+    unregister: vi.fn(),
     register: vi.fn(),
     capture: vi.fn(),
     identify: vi.fn(),

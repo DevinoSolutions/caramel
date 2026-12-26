@@ -47,6 +47,7 @@ import {
     KEEPS_FAILING_MIN_FAIL_WEIGHT,
     MINIMUM_SPEND_STATUS,
     PROVEN_COUPON_STATUSES,
+    REAL_TRY_RESULTS,
     REFUSED_MIN_FAIL_WEIGHT,
     RESTRICTED_COUPON_STATUSES,
     SOURCE_DROPPED_MIN_DAYS,
@@ -100,6 +101,7 @@ import {
     UnknownStoreError,
     normalizeShopperCode,
 } from '@/lib/shopperCoupons'
+import { storeNameDomains, storeSearchTerm } from '@/lib/storeDomain'
 import { shopperStatus } from '@/lib/unprovenStores'
 import { randomUUID } from 'node:crypto'
 
@@ -263,12 +265,24 @@ const deadAtSourceSql = () =>
  * could only reorder one page — a failing code on page 1 would still outrank a
  * good one on page 2.
  *
- * Store-scoped reads only. A site-less listing (the /coupons browse/search
- * page) keeps rankingOrderSql() alone: the extra keys would force a sort over
- * the whole catalog for a page nobody uses to apply codes.
+ * Every list uses it. The site-less one (/coupons) kept rankingOrderSql() alone
+ * until 2026-12-26, to spare a sort over the whole catalog. No index serves that
+ * order, so the sort was always paid, and none of its first 150 codes was a
+ * proven one while the catalog held 24,288.
  */
 const storeRankingOrderSql = () =>
     Prisma.sql`${failingSinkSql()} ASC, ${keepsFailingSql()} ASC, ${proofTierSql()}, ${rankingOrderSql()}`
+
+/**
+ * A search that names a store puts that store's codes first: "nike" listed 17
+ * other stores' codes before the first nike.com one. Empty for other searches.
+ */
+const searchedStoreFirstSql = (search: string | undefined) => {
+    const name = search ? storeSearchTerm(search) : ''
+    if (!/^[a-z0-9][a-z0-9.-]*$/.test(name)) return Prisma.empty
+    // IS TRUE: a code without a store compares as NULL, which DESC puts first.
+    return Prisma.sql`(site = ${name} OR site LIKE ${`${likeLiteral(name)}.%`}) IS TRUE DESC, `
+}
 
 /**
  * coupons/stats/route.ts's census predicate. Deliberately NOT
@@ -423,7 +437,7 @@ export async function listCoupons(
                    ${minimumSpendColumnsSql()}
             FROM coupons
             WHERE ${whereClause}
-            ORDER BY ${baseSite ? storeRankingOrderSql() : rankingOrderSql()}
+            ORDER BY ${searchedStoreFirstSql(search)}${storeRankingOrderSql()}
             LIMIT ${limit} OFFSET ${skip}
         `),
         prisma.$queryRaw(
@@ -480,13 +494,25 @@ export type StoreCouponFacts = {
     lastUpdated: Date | null
 }
 
+/** The last time a code was really tried in the shop: the shop took it, or the
+ *  shop itself said no. An inconclusive check is neither, so `at` can be older
+ *  than the code's last check and `result` can disagree with its status. */
+type LastRealTry = {
+    at: Date
+    result: (typeof REAL_TRY_RESULTS)[number]
+}
+
 /** (marketing)/coupons/[store]/page.tsx — SSR store page, fixed PAGE_SIZE, no pagination/search/type/keyword.
  *
  *  `hasSupplierRow`: at least one RETURNED row is a supplier row (not
  *  shopper-submitted), which already proves the store is known, so the page can
  *  skip isKnownStore's probe. False does not mean unknown: the supplier rows may
  *  sit beyond `limit` or be invisible, or the store may be known only through a
- *  store_configs row. */
+ *  store_configs row.
+ *
+ *  `lastRealTries`: coupon id -> its last real try, for the returned rows that
+ *  have one (T-28514). Beside the rows, not on them: CouponListRow is also what
+ *  GET /api/coupons (the extension), the MCP tools and the card get. */
 export async function listStoreCoupons(
     baseSite: string,
     limit: number,
@@ -495,6 +521,7 @@ export async function listStoreCoupons(
     total: number
     facts: StoreCouponFacts
     hasSupplierRow: boolean
+    lastRealTries: Map<string, LastRealTry>
 }> {
     // Match /api/coupons: same visibility predicate, so SSR HTML and the
     // client fetch agree (no hydration flash) — see lib/coupons.ts's
@@ -513,7 +540,9 @@ export async function listStoreCoupons(
                    status, verification_message AS "verificationMessage",
                    (new_customers_only IS TRUE) AS "newCustomersOnly",
                    ${minimumSpendColumnsSql()},
-                   (submission_source IS NULL) AS "isSupplier"
+                   (submission_source IS NULL) AS "isSupplier",
+                   last_real_try_at AS "lastRealTryAt",
+                   last_real_try_result AS "lastRealTryResult"
             FROM coupons
             WHERE ${visible}
               AND ${onStoreSql(base)}
@@ -540,9 +569,28 @@ export async function listStoreCoupons(
         'store-page.coupons',
     )
     const hasSupplierRow = listRows.some(row => row.isSupplier)
-    // Strip the flag: it is read here and goes no further (StoreListRowSchema).
+    const lastRealTries = new Map<string, LastRealTry>()
+    // Strip what only this read selects: it goes no further on the row itself
+    // (StoreListRowSchema).
     const coupons = forShoppers(
-        listRows.map(({ isSupplier: _isSupplier, ...row }) => row),
+        listRows.map(
+            ({
+                isSupplier: _isSupplier,
+                lastRealTryAt: at,
+                lastRealTryResult: result,
+                ...row
+            }) => {
+                // Where the shop takes any code, `forShoppers` hides a
+                // `valid`; its "works" is worth as little.
+                const provesNothing =
+                    result === 'works' &&
+                    shopperStatus(row.site, 'valid') !== 'valid'
+                if (at && result && !provesNothing) {
+                    lastRealTries.set(row.id, { at, result })
+                }
+                return row
+            },
+        ),
     )
     const [aggregate] = parseCouponRows(
         StoreCouponAggregateRowSchema,
@@ -561,6 +609,7 @@ export async function listStoreCoupons(
             lastUpdated: aggregate?.last_updated ?? null,
         },
         hasSupplierRow,
+        lastRealTries,
     }
 }
 
@@ -1243,15 +1292,25 @@ export async function writeUsageSignal(
     )
 }
 
-/**
- * Most REQUESTED `sources` rows the anonymous "request a store" endpoint will
- * ever leave waiting (T-6225). The table is read by ops/the pipeline, so an
- * unauthenticated caller must not be able to grow it without bound; a real
- * backlog this deep means the queue needs a human, not more rows.
- */
-export const MAX_REQUESTED_SOURCES = 500
+/** The window the source-request limit counts in. */
+const SOURCE_REQUEST_WINDOW_MS = 24 * 60 * 60 * 1000
 
-export type RequestSourceOutcome = 'created' | 'duplicate' | 'queue_full'
+/**
+ * Most REQUESTED `sources` rows the anonymous "request a store" endpoint
+ * accepts per rolling 24 hours, over all callers (T-6225): an unauthenticated
+ * caller must not be able to grow the table without bound.
+ *
+ * Per DAY, never over all rows: nothing in the app or the pipeline moves a row
+ * out of REQUESTED, so a limit on all of them would one day refuse everybody
+ * for good.
+ */
+export const MAX_SOURCE_REQUESTS_PER_DAY = 500
+
+export type RequestSourceResult =
+    /** `earlierToday`: accepted requests of the last 24 h before this one. */
+    | { kind: 'created'; earlierToday: number }
+    | { kind: 'duplicate' }
+    | { kind: 'over_daily_cap' }
 
 /**
  * api/sources/route.ts POST — "request a store"; caller has already reduced
@@ -1262,23 +1321,31 @@ export type RequestSourceOutcome = 'created' | 'duplicate' | 'queue_full'
  * their @default(now()).
  *
  * Bounded (T-6225): a host that already has a row (any status) is a
- * `duplicate` and writes nothing; once MAX_REQUESTED_SOURCES requests are
- * waiting the answer is `queue_full`. The unique index on `source` closes
- * the check-then-insert race: a concurrent insert throws P2002, caught as
+ * `duplicate` and writes nothing; over MAX_SOURCE_REQUESTS_PER_DAY the answer
+ * is `over_daily_cap`. The unique index on `source` closes the
+ * check-then-insert race: a concurrent insert throws P2002, caught as
  * `duplicate`.
  */
 export async function requestSource(
     host: string,
-): Promise<RequestSourceOutcome> {
+    now: Date = new Date(),
+): Promise<RequestSourceResult> {
     const existing = await prisma.source.findUnique({
         where: { source: host },
         select: { id: true },
     })
-    if (existing) return 'duplicate'
-    const waiting = await prisma.source.count({
-        where: { status: 'REQUESTED' },
+    if (existing) return { kind: 'duplicate' }
+    const earlierToday = await prisma.source.count({
+        where: {
+            status: 'REQUESTED',
+            createdAt: {
+                gte: new Date(now.getTime() - SOURCE_REQUEST_WINDOW_MS),
+            },
+        },
     })
-    if (waiting >= MAX_REQUESTED_SOURCES) return 'queue_full'
+    if (earlierToday >= MAX_SOURCE_REQUESTS_PER_DAY) {
+        return { kind: 'over_daily_cap' }
+    }
     try {
         await prisma.source.create({
             data: {
@@ -1293,11 +1360,11 @@ export async function requestSource(
             error instanceof Prisma.PrismaClientKnownRequestError &&
             error.code === 'P2002'
         ) {
-            return 'duplicate'
+            return { kind: 'duplicate' }
         }
         throw error
     }
-    return 'created'
+    return { kind: 'created', earlierToday }
 }
 
 // Advisory-lock classes: the first int of pg_advisory_xact_lock(int, int).
@@ -1376,6 +1443,20 @@ export async function isKnownStore(
         throw new Error('isKnownStore: known-store query returned no row')
     }
     return row.known
+}
+
+/**
+ * The store a bare NAME means: `nike` and `Best Buy` are nike.com and
+ * bestbuy.com. Only a store Caramel carries counts; null for any other name.
+ * Read by the store page (/coupons/nike) and the MCP tools.
+ */
+export async function findKnownStoreByName(
+    name: string,
+): Promise<string | null> {
+    for (const domain of storeNameDomains(name)) {
+        if (await isKnownStore(domain)) return domain
+    }
+    return null
 }
 
 // The hyphen-joined checkout prefixes the extension's own host match accepts

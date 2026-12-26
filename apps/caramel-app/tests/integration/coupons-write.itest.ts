@@ -24,6 +24,7 @@ const EXPIRE_ALREADY = '700070004'
 const ALL_COUPON_IDS = [USAGE_ID, EXPIRE_LIVE_A, EXPIRE_LIVE_B, EXPIRE_ALREADY]
 const ITEST_SITE = 'writes-itest.example'
 const REQUEST_WEBSITE = 'writes-itest-request.example'
+const REQUEST_WEBSITE_2 = 'writes-itest-request-2.example'
 // A fixed past stamp so "did the write bump updated_at?" is unambiguous.
 const FIXED_PAST = new Date('2020-01-01T00:00:00.000Z')
 
@@ -162,10 +163,41 @@ describe('requestSource (real pg :28005) — app sources INSERT', () => {
         expect(row.id.length).toBeGreaterThan(0)
     })
 
+    it('a day later, a full day of unread requests no longer counts against the limit', async () => {
+        const first = await requestSource(REQUEST_WEBSITE)
+        expect(first.kind).toBe('created')
+        const { createdAt } = await prisma.source.findUniqueOrThrow({
+            where: { source: REQUEST_WEBSITE },
+        })
+        await prisma.source.deleteMany({ where: { source: REQUEST_WEBSITE_2 } })
+        try {
+            const sameDay = await requestSource(
+                REQUEST_WEBSITE_2,
+                new Date(createdAt.getTime() + 60 * 60 * 1000),
+            )
+            await prisma.source.deleteMany({
+                where: { source: REQUEST_WEBSITE_2 },
+            })
+            const nextDay = await requestSource(
+                REQUEST_WEBSITE_2,
+                new Date(createdAt.getTime() + 25 * 60 * 60 * 1000),
+            )
+            expect(sameDay).toMatchObject({ kind: 'created' })
+            expect(nextDay).toEqual({ kind: 'created', earlierToday: 0 })
+            expect(
+                sameDay.kind === 'created' && sameDay.earlierToday,
+            ).toBeGreaterThanOrEqual(1)
+        } finally {
+            await prisma.source.deleteMany({
+                where: { source: REQUEST_WEBSITE_2 },
+            })
+        }
+    })
+
     it('returns duplicate for a host that already has a row (unique constraint)', async () => {
         await requestSource(REQUEST_WEBSITE)
         const second = await requestSource(REQUEST_WEBSITE)
-        expect(second).toBe('duplicate')
+        expect(second).toEqual({ kind: 'duplicate' })
 
         const rows = await prisma.source.findMany({
             where: { source: REQUEST_WEBSITE },

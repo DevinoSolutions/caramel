@@ -9,6 +9,7 @@ import {
 import { BASE_URL } from '@/lib/env.client'
 import { faqItems } from '@/lib/faqItems'
 import { DOCS_PATH } from '@/lib/marketing/docsContent'
+import { HOW_CARAMEL_TRIES } from '@/lib/marketing/howCaramelPicks'
 import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
@@ -92,7 +93,7 @@ This is the full-length version of ${origin}/llms.txt.
 
 1. You shop normally; Caramel detects a supported store's checkout page.
 2. It looks up known coupon codes for that store from its own catalog.
-3. It tries the codes at checkout and keeps the one with the best discount.
+3. ${HOW_CARAMEL_TRIES}
 4. It reports whether a code worked so the catalog's rankings stay accurate.
 
 ## Browsers and install links

@@ -100,15 +100,19 @@ test.describe('Pricing Page', () => {
         ).toBeVisible()
     })
 
-    test('CTA button links to GitHub', async ({ page }) => {
-        const cta = page.getByRole('link', {
-            name: /get started.*free/i,
-        })
-        await expect(cta).toBeVisible()
-        await expect(cta).toHaveAttribute(
-            'href',
-            /github\.com\/DevinoSolutions\/caramel/,
-        )
+    test('the button leads to the browser store, the source link to GitHub', async ({
+        page,
+    }) => {
+        // `web` once the browser is known; before that the button goes to /apps.
+        await expect(
+            page.locator('[data-testid="pricing-install"][data-surface="web"]'),
+        ).toBeVisible()
+        await expect(
+            page.getByRole('link', { name: /get started.*free/i }),
+        ).toHaveAttribute('href', /chromewebstore\.google\.com/)
+        await expect(
+            page.getByRole('link', { name: 'Read the source code on GitHub' }),
+        ).toHaveAttribute('href', /github\.com\/DevinoSolutions\/caramel/)
     })
 })
 

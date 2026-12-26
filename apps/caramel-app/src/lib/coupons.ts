@@ -196,6 +196,14 @@ export const PROVEN_COUPON_STATUSES: readonly CouponStatus[] =
 /** The status of a code that works only from a minimum spend. Proven only when the row also carries that minimum. */
 export const MINIMUM_SPEND_STATUS: CouponStatus = 'minimum_order_not_met'
 
+/**
+ * What a real try of a code in the shop can end with
+ * (coupons.last_real_try_result, T-28514): the shop took the code, or the shop
+ * itself said no (invalid, expired, already used). A check that proved nothing
+ * has no result here. The pipeline sends exactly these words.
+ */
+export const REAL_TRY_RESULTS = ['works', 'refused'] as const
+
 /** The coupon fields a proven minimum spend is read from (null on every other coupon). */
 export type ProvenMinimumSpend = {
     minimumOrder?: number | null

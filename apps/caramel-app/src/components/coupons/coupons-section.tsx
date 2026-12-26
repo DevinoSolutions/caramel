@@ -3,6 +3,7 @@
 import InstallSurfaceGate from '@/components/growth/InstallSurfaceGate'
 import Loader from '@/components/Loader'
 import { trackGrowthEvent } from '@/lib/analytics/growthEvents'
+import { isCodesOnlyStore } from '@/lib/codesOnlyStores'
 import { promptSupportOnFailure } from '@/lib/feedback/promptSupportOnFailure'
 import { COUPONS_BODY } from '@/lib/seo/guidePageCopy'
 import { storeLogoUrl } from '@/lib/storeLogo'
@@ -122,9 +123,12 @@ export default function CouponsSection({
 
     const storeDomain = (defaultFilters?.site || filters.site || '').trim()
     const storeLogo = storeDomain ? storeLogoUrl(storeDomain) : '/full-logo.png'
+    const codesOnly = isCodesOnlyStore(storeDomain)
     const sidebarTitle = storeDomain || 'Caramel'
     const sidebarDescription = storeDomain
-        ? `Save at ${storeDomain} with coupon codes. Caramel applies the best deals automatically at checkout.`
+        ? codesOnly
+            ? `Coupon codes for ${storeDomain}. They only work for specific products, so copy the one that matches your item.`
+            : `Save at ${storeDomain} with coupon codes. The Caramel extension tries them for you at checkout.`
         : COUPONS_BODY.sidebarDescription
 
     useEffect(() => {
@@ -133,9 +137,9 @@ export default function CouponsSection({
 
     // Codes shoppers keep reporting as not working (coupons.ts keepsFailing,
     // flagged server-side) are collapsed behind a disclosure at the END of a
-    // STORE's list instead of mixed into it (DESIGN.md §2(q)). Only a store-
-    // scoped list is ordered so they form its tail (couponsRepo
-    // storeRankingOrderSql); the site-less browse list keeps them in place.
+    // STORE's list instead of mixed into it (DESIGN.md §2(q)). Every list is
+    // ordered so they come last (couponsRepo storeRankingOrderSql); only a
+    // store's list collapses them.
     //
     // The collapsed codes loaded so far are ALWAYS rendered (inside the
     // disclosure's hidden region, so they are in the server HTML too); while more
@@ -379,7 +383,7 @@ export default function CouponsSection({
                 <div className="flex-1">
                     {/* Tabs removed until we have distinct categories backed by data */}
 
-                    <CouponsInstallStrip />
+                    <CouponsInstallStrip codesOnly={codesOnly} />
 
                     <CouponFiltersComponent
                         filters={filters}
@@ -473,6 +477,7 @@ export default function CouponsSection({
                                             coupon={coupon}
                                             index={index}
                                             now={now}
+                                            showStore={!groupFailing}
                                         />
                                     ))}
                                 </AnimatePresence>

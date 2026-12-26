@@ -50,3 +50,35 @@ export function getPermissionsApi() {
 
     return null
 }
+
+// The pattern we ask ABOUT, on every runtime. Deliberately not the request
+// pattern: measured in Safari 26 on macOS (2026-10-17), with "Always Allow on
+// Every Website" on, permissions.getAll() lists `<all_urls>` and yet
+// contains({ origins: ['<all_urls>'] }) answers false — so asking about the
+// pattern we requested told every fully-enabled Safari install it could not
+// run on every store. contains() with https://*/* answered true there, and
+// false once the grant was narrowed to single sites, which is the question
+// the banner actually asks: can the content script run on any https store.
+const ALL_SITES_CONTAINS_PATTERN = 'https://*/*'
+
+/**
+ * Does the browser hold the every-website grant? `true` / `false`, or `null`
+ * when the runtime cannot tell us (no permissions API, a throw, an answer that
+ * is not a boolean). `null` is not `false`: the banner keys on an explicit
+ * `false`, because telling a working install it has no permission is worse
+ * than saying nothing.
+ *
+ * Carries NO timeout on purpose. Its one caller is a React effect on a banner
+ * that starts hidden, so a callback-style API that never calls back simply
+ * leaves this pending and shows no banner — which is already the right answer
+ * for a runtime that cannot tell us. A deadline here would buy nothing and
+ * cost a live timer on every mount.
+ */
+export function resolveAllSitesGranted() {
+    const api = getPermissionsApi()
+    if (!api) return Promise.resolve(null)
+    return api
+        .contains({ origins: [ALL_SITES_CONTAINS_PATTERN] })
+        .then(has => (typeof has === 'boolean' ? has : null))
+        .catch(() => null)
+}

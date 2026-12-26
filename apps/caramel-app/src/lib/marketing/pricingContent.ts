@@ -10,6 +10,7 @@ export const PRICING_COPY = {
     planSummary:
         'Everything you need to save money while shopping online. No payment required, ever.',
     cta: "Get Started - It's Free",
+    sourceLink: 'Read the source code on GitHub',
     serial: 'CARAMEL-FREE-FOREVER',
     whyHeading: 'Why Is Caramel Free?',
     transparencyHeading: 'We believe in transparency.',

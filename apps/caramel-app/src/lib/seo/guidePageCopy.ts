@@ -19,7 +19,7 @@ export const HONEY_GUIDE_BODY = {
     heading: (year: number): string =>
         `The Honey extension in ${year}: what it does and what changed`,
     sourceNote:
-        ". Every statement about Honey comes from PayPal's own help center, its browser store listings, the browser stores' own policies, court orders or named news outlets, numbered in the sources below. Caramel is our extension, so check those sources rather than taking our word for it.",
+        " (the date for Firefox on December 25, 2026). Every statement about Honey comes from PayPal's own help center, its browser store listings, the browser stores' own policies, court orders or named news outlets, numbered in the sources below. Caramel is our extension, so check those sources rather than taking our word for it.",
     tableHeading: 'Honey and Caramel side by side',
     installLead: 'Want one with no affiliate code?',
     faqHeading: 'Questions about the Honey extension',
@@ -34,7 +34,7 @@ export const HONEY_GUIDE_BODY = {
 export const COMPARISON_BODY = {
     heading: 'The best coupon extensions, compared',
     sourceNote:
-        ". Every statement about another extension comes from its maker's own site, its browser store listing, a court filing or a named news outlet, numbered in the sources below. Caramel is our extension, so check those sources rather than taking our word for it.",
+        " (Honey's date for Firefox on December 25, 2026). Every statement about another extension comes from its maker's own site, its browser store listing, a court filing or a named news outlet, numbered in the sources below. Caramel is our extension, so check those sources rather than taking our word for it.",
     tableHeading: 'Side by side',
     tableLabels: {
         name: 'Extension',

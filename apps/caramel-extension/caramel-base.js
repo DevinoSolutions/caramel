@@ -178,14 +178,21 @@ export const logError = (where, err) => {
 // in the document, and a page element placed earlier would hide ours.
 const CARAMEL_OWN_HOST_MARK = '__caramelOwnHost'
 
+// The hosts made here, for the one a cart drawer's shadow root holds
+// (top-layer.js): the document cannot look into it.
+const _ownHosts = new Set()
+
 export function caramelMarkOwnHost(host) {
     host[CARAMEL_OWN_HOST_MARK] = true
+    _ownHosts.add(host)
     return host
 }
 
 export function caramelOwnHost(id) {
     for (const el of document.querySelectorAll(`[id="${id}"]`))
         if (el[CARAMEL_OWN_HOST_MARK] === true) return el
+    for (const host of _ownHosts)
+        if (host.id === id && host.isConnected) return host
     return null
 }
 

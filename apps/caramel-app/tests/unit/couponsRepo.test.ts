@@ -13,7 +13,7 @@ import {
     listRecentlyWorkedCoupons,
     listStoreCoupons,
     listStoreSitemapEntries,
-    MAX_REQUESTED_SOURCES,
+    MAX_SOURCE_REQUESTS_PER_DAY,
     requestSource,
     submitShopperCoupon,
     unlinkCodesSubmittedByUser,
@@ -27,6 +27,7 @@ import {
     ShopperSubmissionLimitError,
     UnknownStoreError,
 } from '@/lib/shopperCoupons'
+import { STORES_THAT_ACCEPT_ANY_CODE } from '@/lib/unprovenStores'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Direct fn-level pins for couponsRepo.ts (coverage that doesn't route through
@@ -160,10 +161,11 @@ const couponFixture = {
     minimumOrderCurrency: null,
 }
 
-/** listStoreCoupons selects `isSupplier` on each list row; listCoupons does not
- *  (its schema ignores the extra key), so the shared-row tests add it here. */
-function withSupplierFlag<T extends object>(row: T): T & { isSupplier: true } {
-    return { ...row, isSupplier: true }
+/** What only listStoreCoupons selects on each list row; listCoupons does not
+ *  (its schema ignores the extra keys), so the shared-row tests add it here. */
+const NO_REAL_TRY = { lastRealTryAt: null, lastRealTryResult: null }
+function asStoreRow<T extends object>(row: T) {
+    return { ...row, isSupplier: true, ...NO_REAL_TRY }
 }
 
 describe('listCoupons', () => {
@@ -211,7 +213,7 @@ describe('listCoupons', () => {
         ]
         mockRows(
             sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            rows.map(withSupplierFlag),
+            rows.map(asStoreRow),
         )
         mockRows(sql => sql.includes('COUNT(*)'), [storeAggregateRow(4)])
 
@@ -241,7 +243,7 @@ describe('listCoupons', () => {
         ]
         mockRows(
             sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            rows.map(withSupplierFlag),
+            rows.map(asStoreRow),
         )
         mockRows(sql => sql.includes('COUNT(*)'), [storeAggregateRow(3)])
 
@@ -270,7 +272,7 @@ describe('listCoupons', () => {
         ]
         mockRows(
             sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            rows.map(withSupplierFlag),
+            rows.map(asStoreRow),
         )
         mockRows(sql => sql.includes('COUNT(*)'), [storeAggregateRow(1)])
 
@@ -392,7 +394,9 @@ describe('expireCoupons (write, app catalog via prisma.$executeRaw)', () => {
 
 describe('requestSource (write, app sources INSERT via prisma.source.create)', () => {
     it('creates a REQUESTED source row (empty websites[], minted id) and reports created', async () => {
-        await expect(requestSource('example.com')).resolves.toBe('created')
+        await expect(requestSource('example.com')).resolves.toMatchObject({
+            kind: 'created',
+        })
 
         expect(capturedSourceCreates).toHaveLength(1)
         const arg = capturedSourceCreates[0] as {
@@ -414,7 +418,9 @@ describe('requestSource (write, app sources INSERT via prisma.source.create)', (
     it('T-6225: a host that already has a row (any status) is a duplicate and writes nothing', async () => {
         existingSourceRow = { id: 'src-1' }
 
-        await expect(requestSource('example.com')).resolves.toBe('duplicate')
+        await expect(requestSource('example.com')).resolves.toEqual({
+            kind: 'duplicate',
+        })
 
         expect(capturedSourceCreates).toHaveLength(0)
         // An exact match (the route lowercases the host) and NOT status-filtered.
@@ -423,21 +429,36 @@ describe('requestSource (write, app sources INSERT via prisma.source.create)', (
         ])
     })
 
-    it('T-6225: at the REQUESTED cap the request is refused as queue_full and writes nothing', async () => {
-        requestedSourceCount = MAX_REQUESTED_SOURCES
+    it('T-6225: at the daily cap the request is refused and writes nothing', async () => {
+        requestedSourceCount = MAX_SOURCE_REQUESTS_PER_DAY
 
-        await expect(requestSource('example.com')).resolves.toBe('queue_full')
+        await expect(requestSource('example.com')).resolves.toEqual({
+            kind: 'over_daily_cap',
+        })
 
         expect(capturedSourceCreates).toHaveLength(0)
+    })
+
+    it('counts only the last 24 hours, so requests nobody worked through never close the form for good', async () => {
+        const now = new Date('2026-12-26T12:00:00.000Z')
+        await requestSource('example.com', now)
+
         expect(capturedSourceCounts).toEqual([
-            { where: { status: 'REQUESTED' } },
+            {
+                where: {
+                    status: 'REQUESTED',
+                    createdAt: { gte: new Date('2026-12-25T12:00:00.000Z') },
+                },
+            },
         ])
     })
 
     it('T-6225: one below the cap still creates', async () => {
-        requestedSourceCount = MAX_REQUESTED_SOURCES - 1
+        requestedSourceCount = MAX_SOURCE_REQUESTS_PER_DAY - 1
 
-        await expect(requestSource('example.com')).resolves.toBe('created')
+        await expect(requestSource('example.com')).resolves.toMatchObject({
+            kind: 'created',
+        })
 
         expect(capturedSourceCreates).toHaveLength(1)
     })
@@ -511,10 +532,10 @@ describe('listStoreSitemapEntries (app/sitemap.ts read)', () => {
 })
 
 describe('listStoreCoupons — supplier-row flag (lets the store page skip the known-store probe)', () => {
-    function mockStoreList(rows: unknown[]) {
+    function mockStoreList(rows: object[]) {
         mockRows(
             sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            rows,
+            rows.map(row => ({ ...NO_REAL_TRY, ...row })),
         )
         mockRows(
             sql => sql.includes('COUNT(*)::int AS total'),
@@ -1366,5 +1387,50 @@ describe('coupon_signals writers: the catalog existence check is folded into the
 
         expect(capturedValues[0]).toEqual(['42', null, '42'])
         expect(capturedQueries[0]).toContain('?::text')
+    })
+})
+
+describe('listStoreCoupons: the last real try of each code (T-28514)', () => {
+    const TRIED = '2026-12-10T08:15:30.000Z'
+
+    async function read(rows: object[]) {
+        mockRows(
+            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
+            rows.map(row => ({ ...couponFixture, isSupplier: true, ...row })),
+        )
+        mockRows(
+            sql => sql.includes('COUNT(*)::int AS total'),
+            [storeAggregateRow(rows.length)],
+        )
+        return listStoreCoupons('example.com', 10)
+    }
+
+    it('comes back beside the rows, only for the codes that have one', async () => {
+        const { coupons, lastRealTries } = await read([
+            { id: 1, lastRealTryAt: TRIED, lastRealTryResult: 'refused' },
+            { id: 2, ...NO_REAL_TRY },
+        ])
+        expect([...lastRealTries]).toEqual([
+            ['1', { at: new Date(TRIED), result: 'refused' }],
+        ])
+        expect(coupons).toHaveLength(2)
+        for (const coupon of coupons) {
+            expect(Object.keys(coupon).join()).not.toMatch(/realTry/i)
+        }
+    })
+
+    it('says "works" for no code of a shop that takes any code, "refused" still', async () => {
+        const site = STORES_THAT_ACCEPT_ANY_CODE[0]!
+        const { lastRealTries } = await read([
+            { id: 1, site, lastRealTryAt: TRIED, lastRealTryResult: 'works' },
+            { id: 2, site, lastRealTryAt: TRIED, lastRealTryResult: 'refused' },
+        ])
+        expect([...lastRealTries.keys()]).toEqual(['2'])
+    })
+
+    it('a result it does not know fails loudly', async () => {
+        await expect(
+            read([{ id: 1, lastRealTryAt: TRIED, lastRealTryResult: 'maybe' }]),
+        ).rejects.toThrow()
     })
 })

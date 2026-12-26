@@ -3,7 +3,9 @@ import { consumeAnonymousWriteQuota } from '@/lib/anonymousWriteQuota'
 import { handleRouteError } from '@/lib/api/handleRouteError'
 import { withRoute } from '@/lib/api/withRoute'
 import { nextApiResponse } from '@/lib/apiResponseNext'
-import { requestSource } from '@/lib/couponsRepo'
+import { MAX_SOURCE_REQUESTS_PER_DAY, requestSource } from '@/lib/couponsRepo'
+import { sendEmail } from '@/lib/email'
+import { SITE_SUGGESTION_OPS_EMAIL } from '@/lib/siteSuggestionNotices'
 import { normalizeSuggestedDomain } from '@/lib/siteSuggestions'
 import { toSourceMetrics } from '@/lib/sourceMetrics'
 import * as Sentry from '@sentry/nextjs'
@@ -27,8 +29,32 @@ const SourceCreateBodySchema = z.object({
 // The page's toast reads `error`, so both go in the body.
 const QUOTA_MESSAGE =
     'You have requested a lot of stores. Please try again later.'
-const QUEUE_FULL_MESSAGE =
-    'Too many store requests are waiting. Please try again later.'
+const DAILY_CAP_MESSAGE =
+    'We have received a lot of store requests today. Please try again tomorrow.'
+
+// Nothing reads the `sources` table on its own, so a person learns of a request
+// by mail. Over this many a day the row is still saved, the mail is not sent.
+const OPS_MAILS_PER_DAY = 40
+// From here on every request reports to Sentry (one issue, same message), so
+// somebody looks long before MAX_SOURCE_REQUESTS_PER_DAY refuses a visitor.
+const DAILY_CAP_ALARM_AT = MAX_SOURCE_REQUESTS_PER_DAY / 5
+
+/** Tell a person. Returns nothing to the caller: the row is saved either way. */
+async function mailOps(host: string): Promise<void> {
+    try {
+        await sendEmail({
+            to: SITE_SUGGESTION_OPS_EMAIL,
+            subject: 'Caramel Source Request',
+            text: `A visitor asked for a new coupon source on /sources: ${host}`,
+        })
+    } catch (error) {
+        console.error(`[sources] ops email failed for ${host}:`, error)
+        Sentry.captureException(error, {
+            tags: { operation: 'source_request_email', route: 'sources' },
+            extra: { host },
+        })
+    }
+}
 
 export const GET = withRoute(
     { method: 'GET', routeName: 'sources', rateLimit: 'read' },
@@ -75,7 +101,7 @@ export const POST = withRoute(
                 return nextApiResponse(req, 400, 'Invalid website.', null)
             }
 
-            // One address cannot fill the REQUESTED queue by itself.
+            // One address cannot use up the daily limit by itself.
             const quota = await consumeAnonymousWriteQuota(req, 'sources')
             if (!quota.allowed) {
                 const res = nextApiResponse(
@@ -89,24 +115,40 @@ export const POST = withRoute(
                 return res
             }
 
-            const outcome = await requestSource(host)
-            if (outcome === 'queue_full') {
-                // Said out loud: a full queue means ops must drain it (or it
-                // is being abused), and every honest request now gets a 429.
+            const result = await requestSource(host)
+            if (result.kind === 'over_daily_cap') {
                 Sentry.captureMessage(
-                    'sources REQUESTED queue is full; new store requests are refused',
+                    'Source requests: daily limit reached, visitors are being refused',
                     {
-                        level: 'warning',
-                        tags: { operation: 'source_request_queue_full' },
+                        level: 'error',
+                        tags: { operation: 'source_request_daily_cap' },
                     },
                 )
-                return nextApiResponse(
+                const res = nextApiResponse(
                     req,
                     429,
-                    QUEUE_FULL_MESSAGE,
+                    DAILY_CAP_MESSAGE,
                     null,
-                    QUEUE_FULL_MESSAGE,
+                    DAILY_CAP_MESSAGE,
                 )
+                res.headers.set('Retry-After', '3600')
+                return res
+            }
+            if (result.kind === 'created') {
+                if (result.earlierToday + 1 >= DAILY_CAP_ALARM_AT) {
+                    Sentry.captureMessage(
+                        'Source requests: unusually many today, the daily limit is coming closer',
+                        {
+                            level: 'warning',
+                            tags: { operation: 'source_request_alarm' },
+                            extra: {
+                                today: result.earlierToday + 1,
+                                limit: MAX_SOURCE_REQUESTS_PER_DAY,
+                            },
+                        },
+                    )
+                }
+                if (result.earlierToday < OPS_MAILS_PER_DAY) await mailOps(host)
             }
             // 'duplicate' answers exactly like 'created': the shopper's intent
             // (the store is on the list) holds either way, and a different

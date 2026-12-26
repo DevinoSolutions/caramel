@@ -1,9 +1,8 @@
 'use client'
 
 import EmptyState from '@/components/profile/EmptyState'
+import ProfileInstallLink from '@/components/profile/ProfileInstallLink'
 import ProfileSection from '@/components/profile/ProfileSection'
-import { trackGrowthEvent } from '@/lib/analytics/growthEvents'
-import { CHROME_WEB_STORE_URL } from '@/lib/brandLinks'
 import { promptSupportOnFailure } from '@/lib/feedback/promptSupportOnFailure'
 import {
     linkRowFocusClasses,
@@ -126,24 +125,7 @@ export default function FavoriteStoresSection({
                                     use it is a dead end — give them the way
                                     to get it. */}
                                 {extensionKnown ? null : (
-                                    <a
-                                        href={CHROME_WEB_STORE_URL}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        onClick={() =>
-                                            trackGrowthEvent(
-                                                'install_cta_click',
-                                                {
-                                                    store: 'chrome',
-                                                    placement:
-                                                        'profile_favorites',
-                                                },
-                                            )
-                                        }
-                                        className={secondaryButtonClasses}
-                                    >
-                                        Get the extension
-                                    </a>
+                                    <ProfileInstallLink placement="profile_favorites" />
                                 )}
                             </>
                         }

@@ -16,9 +16,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // tests/integration/mcp-oauth.itest.ts runs the same route behind a real
 // OAuth token and database.
 
-const { resolveMock, auditMock } = vi.hoisted(() => ({
+const { resolveMock, auditMock, rejectedMock } = vi.hoisted(() => ({
     resolveMock: vi.fn(),
     auditMock: vi.fn(async () => undefined),
+    rejectedMock: vi.fn(),
+}))
+vi.mock('@/lib/mcp/bearerRejected', () => ({
+    scheduleBearerRejected: rejectedMock,
 }))
 vi.mock('@/lib/mcp/principal', () => ({ resolveMcpPrincipal: resolveMock }))
 vi.mock('@/lib/mcp/audit', () => ({ recordMcpCall: auditMock }))
@@ -132,6 +136,7 @@ describe('POST /api/mcp', () => {
         })
         const { status } = await rpc('tools/list', {})
         expect(status).toBe(401)
+        expect(rejectedMock).toHaveBeenCalledTimes(1)
     })
 
     it('initializes as Caramel', async () => {

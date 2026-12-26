@@ -108,6 +108,15 @@ export async function register() {
     console.log(
         `[boot] coupon proposal retention sweep ${proposalRetention.enabled ? 'ENABLED' : 'DISABLED'} — ${proposalRetention.reason}`,
     )
+
+    // A supplier that delivers nothing new leaves every page working and every
+    // check green. Four looks a day, and an alarm after CATALOG_MAX_AGE_HOURS.
+    const { startCatalogFreshnessAlarm } =
+        await import('@/lib/catalogFreshness')
+    const catalogAlarm = startCatalogFreshnessAlarm()
+    console.log(
+        `[boot] catalog freshness alarm ${catalogAlarm.enabled ? 'ENABLED' : 'DISABLED'} — ${catalogAlarm.reason}`,
+    )
 }
 
 export const onRequestError = Sentry.captureRequestError

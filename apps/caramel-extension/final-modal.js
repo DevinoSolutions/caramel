@@ -6,6 +6,7 @@ import {
 } from './caramel-base.js'
 import { CARAMEL_ENV } from './caramel-env.js'
 import { caramelCurrencySymbol } from './dom-utils.js'
+import { caramelShowHost } from './top-layer.js'
 import { hideTestingModal } from './UI-helpers.js'
 import {
     _caramelInstallFocusTrap,
@@ -366,7 +367,7 @@ ${showPrimary ? `<button id="caramel-final-ok-btn">${primaryLabel}</button>` : '
     // overlay down hands focus back to where the shopper was.
     hideTestingModal()
     host.__caramelPrevFocus = document.activeElement
-    document.body.appendChild(host)
+    caramelShowHost(host)
 
     // Single close path — detaches the Esc listener (no leaked handler).
     const closeFinal = () => _caramelTakeDownFinal(host)

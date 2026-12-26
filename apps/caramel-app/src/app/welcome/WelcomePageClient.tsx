@@ -51,6 +51,10 @@ export default function WelcomePageClient({
     }, [iid, store, extensionVersion])
 
     const pinTip = store ? PIN_TIPS[store] : PIN_TIPS.chrome
+    // Chrome and Edge put a new extension only into pages opened from then on,
+    // so someone who installs with a full cart sees nothing until a reload.
+    // Firefox and Safari also add it to the tabs that are already open.
+    const needsReload = store !== 'firefox' && store !== 'safari'
 
     return (
         <main className="mx-auto flex min-h-[70vh] w-full max-w-2xl flex-col justify-center gap-8 px-6 py-24 text-center">
@@ -62,6 +66,12 @@ export default function WelcomePageClient({
                     Shop as usual. When there is a coupon that works, Caramel
                     will find it at checkout.
                 </p>
+                {needsReload && (
+                    <p className="mt-3 text-lg font-semibold text-gray-900 dark:text-white">
+                        Is a shop already open in another tab? Reload that tab
+                        once, so Caramel can start there.
+                    </p>
+                )}
             </div>
 
             <section

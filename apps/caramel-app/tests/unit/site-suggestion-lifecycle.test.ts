@@ -37,6 +37,13 @@ const { envMock } = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/env', () => ({ env: envMock }))
 
+// Codes on the store's page. Three everywhere, unless a test says otherwise.
+const { codesOn } = vi.hoisted(() => ({ codesOn: new Map<string, number>() }))
+vi.mock('@/lib/couponsRepo', () => ({
+    countCouponsForStores: async (stores: string[]) =>
+        new Map(stores.map(store => [store, codesOn.get(store) ?? 3])),
+}))
+
 const { sendEmailMock } = vi.hoisted(() => ({
     sendEmailMock: vi.fn(async (_payload: Record<string, unknown>) => {}),
 }))
@@ -481,6 +488,37 @@ describe('POST /notify — the owner’s explicit send', () => {
 })
 
 describe('the notice a requester actually reads', () => {
+    it('is not sent while the store has no code, and goes out once it has one', async () => {
+        seedRow('r1', {
+            status: 'supported',
+            domain: 'worldofbooks.com',
+            requesterEmail: 'shopper@example.com',
+        })
+        codesOn.set('worldofbooks.com', 0)
+        const waiting = await (await notify({ ids: ['r1'] })).json()
+        expect(waiting.sent).toBe(0)
+        expect(waiting.results[0].reason).toBe('no_codes_yet')
+        expect(requesterMails()).toHaveLength(0)
+        expect(row('r1').notifiedAt).toBeNull()
+
+        codesOn.clear()
+        expect((await (await notify({ ids: ['r1'] })).json()).sent).toBe(1)
+    })
+
+    it('promises no working code', async () => {
+        seedRow('r1', {
+            status: 'supported',
+            domain: 'worldofbooks.com',
+            requesterEmail: 'shopper@example.com',
+        })
+        await notify({ ids: ['r1'] })
+        const mail = requesterMails()[0]!
+        for (const part of [mail.text, mail.html] as string[]) {
+            expect(part).toContain('Some may not work.')
+            expect(part).not.toMatch(/It is live now|find and test/)
+        }
+    })
+
     it('names the store in the subject and carries the SAME store link in both body parts', async () => {
         seedRow('r1', {
             status: 'supported',

@@ -10,6 +10,7 @@ import {
     oauthRefreshGuard,
 } from '@/lib/auth/oauthRefreshGuard'
 import { signupAuthHooks, signupDatabaseHooks } from '@/lib/auth/signupHook'
+import { aTokenForNoAddressIsMadeForOurOwn } from '@/lib/auth/tokenDefaultResource'
 import { sendVerificationEmail } from '@/lib/auth/verificationEmail'
 import { authSecret } from '@/lib/authSecret'
 import { CLIENT_IP_HEADERS } from '@/lib/clientIp'
@@ -63,6 +64,12 @@ export const auth = betterAuth({
     emailAndPassword: {
         enabled: true,
         requireEmailVerification: true,
+        // A reset ends every session of the account: website, extension and
+        // phone apps sign in again with the new password. The library leaves
+        // them alone unless told. A connected AI assistant is not a session
+        // and stays (oauthRefreshGuard.ts). Pinned by
+        // tests/integration/password-reset-sessions.itest.ts.
+        revokeSessionsOnPasswordReset: true,
         // Until this landed there was NO password recovery at all: no
         // sendResetPassword here, no /forgot-password route, and no client
         // call to forgetPassword — so an email+password user who forgot their
@@ -186,10 +193,12 @@ export const auth = betterAuth({
         // 30 days, renewed daily on use.
         expiresIn: 60 * 60 * 24 * 30,
         updateAge: 60 * 60 * 24,
-        cookieCache: {
-            enabled: true,
-            maxAge: 5 * 60,
-        },
+        // No cookie cache: with it a session that was ended (a password reset,
+        // a deleted account) kept answering for up to 5 minutes in another
+        // browser, which could mint a fresh extension session in that time
+        // (T-27403). Every check reads the sessions row instead: one indexed
+        // read, and only for a request that carries a session.
+        cookieCache: { enabled: false },
     },
     secret: authSecret(),
     baseURL,
@@ -291,6 +300,11 @@ export const auth = betterAuth({
                     allowedScopes: [...OIDC_SCOPES, ...MCP_SCOPES],
                 },
             ],
+            // The plugin stores the list above in the database. Its default
+            // ("insertOnly") writes it once and never again, so a permission
+            // added later would never reach a connection although the person
+            // allowed it. "merge" writes it again on every start.
+            resourceSeedMode: 'merge',
             // Claude Code and Cursor register an http://127.0.0.1 callback
             // without `application_type`; 1.7 would validate it as `web`
             // (https only) and refuse it. `infer` treats loopback and
@@ -325,6 +339,12 @@ export const auth = betterAuth({
         // A registration that omits token_endpoint_auth_method stays a public
         // PKCE client instead of being minted an unrequested secret.
         dynamicRegistrationDefaultsToPublicClient(),
+        // An app that names no `resource` on either request gets a token made
+        // for /api/mcp; without this it was told "connected" and then refused
+        // on every request (tokenDefaultResource.ts).
+        aTokenForNoAddressIsMadeForOurOwn({
+            addresses: () => [MCP_RESOURCE],
+        }),
         // A stale refresh token is refused alone (no family wipe) and agent
         // refresh tokens are unbound from the web session.
         oauthRefreshGuard(),

@@ -29,6 +29,7 @@ vi.mock('posthog-js', () => ({
         init: vi.fn(),
         identify: vi.fn(),
         reset: vi.fn(),
+        unregister: vi.fn(),
         register: vi.fn(),
         get_session_id: () => 'sess',
         get_distinct_id: () => 'distinct',

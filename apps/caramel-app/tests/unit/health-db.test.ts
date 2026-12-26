@@ -38,9 +38,8 @@ vi.mock('@/lib/prisma', () => ({
 const { envMock } = vi.hoisted(() => ({
     envMock: {
         UPKUMA_HEALTH_SECRET: 'test-health-secret' as string | undefined,
-        // route.ts reads this at module load to build
-        // CATALOG_STALE_THRESHOLD_MS — omitting it here would make that
-        // constant NaN and silently break every staleness assertion below.
+        // The staleness limit (lib/catalogFreshness.ts). Without it here the
+        // limit is NaN and every staleness assertion below breaks silently.
         CATALOG_MAX_AGE_HOURS: 48,
     },
 }))
@@ -121,7 +120,9 @@ describe('GET /api/health/db — auth_db + catalog probe (F-001 / W4-D3)', () =>
     it('freshness/count aggregate covers supplier rows only (submissionSource null), so shopper submissions cannot mask a stalled feed', async () => {
         await GET(makeRequest({ authorization: 'Bearer test-health-secret' }))
         expect(aggregateMock).toHaveBeenCalledWith(
-            expect.objectContaining({ where: { submissionSource: null } }),
+            expect.objectContaining({
+                where: { submissionSource: null, expired: false },
+            }),
         )
     })
 

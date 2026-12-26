@@ -228,9 +228,7 @@ export default function SupportedSection() {
                         {HOME_STORES_COPY.requestSummary}
                     </p>
                     <m.a
-                        href="https://github.com/DevinoSolutions/caramel/issues/new?assignees=&labels=store-request&projects=&template=store-request.md&title=%5BStore+Request%5D+Add+support+for+"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        href="/supported-stores"
                         whileHover={{
                             scale: 1.05,
                             transition: { duration: 0.2 },

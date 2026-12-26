@@ -95,3 +95,45 @@ describe('extension/oauth/authorize — a handler throw now reaches Sentry', () 
         expect(captureExceptionMock).toHaveBeenCalledTimes(1)
     })
 })
+
+describe('extension/login: what a refused sign-in says', () => {
+    const signIn = async (refusal: { code: string; message: string }) => {
+        signInEmailMock.mockResolvedValue(
+            Response.json(refusal, { status: 401 }),
+        )
+        const res = await loginPOST(
+            new NextRequest('http://localhost/api/extension/login', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                    email: 'user@example.com',
+                    password: 'secret',
+                }),
+            }),
+        )
+        return { status: res.status, body: await res.json() }
+    }
+
+    it('an address that is not confirmed yet is sent to its inbox', async () => {
+        expect(
+            await signIn({
+                code: 'EMAIL_NOT_VERIFIED',
+                message: 'Email not verified',
+            }),
+        ).toEqual({
+            status: 401,
+            body: {
+                error: 'Please verify your email first. Check your inbox for the verification link.',
+            },
+        })
+    })
+
+    it('a wrong password keeps its own words', async () => {
+        expect(
+            await signIn({
+                code: 'INVALID_EMAIL_OR_PASSWORD',
+                message: 'Invalid email or password',
+            }),
+        ).toEqual({ status: 401, body: { error: 'Invalid email or password' } })
+    })
+})

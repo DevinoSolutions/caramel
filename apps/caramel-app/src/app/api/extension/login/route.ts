@@ -33,15 +33,11 @@ export const POST = withRoute(
 
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({}))
-            const errorMessage =
-                errorData?.message ||
-                errorData?.error?.message ||
-                'Invalid credentials'
+            const errorMessage = errorData?.message || 'Invalid credentials'
 
-            // Check if error is about email verification
-            const isVerificationError =
-                errorData?.error?.code === 'EMAIL_NOT_VERIFIED' ||
-                errorMessage.toLowerCase().includes('verify')
+            // better-auth answers { code, message } at the top level, with the
+            // message "Email not verified", which has no "verify" in it
+            const isVerificationError = errorData?.code === 'EMAIL_NOT_VERIFIED'
 
             return NextResponse.json(
                 {

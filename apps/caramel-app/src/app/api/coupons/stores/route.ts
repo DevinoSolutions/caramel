@@ -2,6 +2,7 @@ import { handleRouteError } from '@/lib/api/handleRouteError'
 import { withoutSearchText } from '@/lib/api/withoutSearchText'
 import { withRoute } from '@/lib/api/withRoute'
 import { listStoreOptions } from '@/lib/couponsRepo'
+import { storeSearchTerm } from '@/lib/storeDomain'
 import { NextResponse } from 'next/server'
 
 const DEFAULT_LIMIT = 20
@@ -25,8 +26,13 @@ export const GET = withRoute(
         const url = new URL(req.url)
         // Capped like /api/coupons' `search` and the supported-store search,
         // to keep the ILIKE pattern cheap.
-        const q = (url.searchParams.get('q')?.trim() || '').slice(0, 100)
+        // Reduced like that search too, so a name with a space or a pasted URL
+        // finds its store in the /coupons store filter as well.
+        const typed = (url.searchParams.get('q') ?? '').slice(0, 2048)
+        const q = storeSearchTerm(typed).slice(0, 100)
         const limit = parseStoresLimit(url.searchParams.get('limit'))
+        // `www.` or `https://` names no store; an empty term would list them all.
+        if (typed.trim() && !q) return NextResponse.json({ sites: [] })
 
         try {
             const rows = await listStoreOptions(q, limit)
@@ -45,7 +51,7 @@ export const GET = withRoute(
         } catch (error) {
             // The typed search text must not reach the log or Sentry through
             // an error message (withoutSearchText.ts).
-            const safeError = withoutSearchText(error, [q])
+            const safeError = withoutSearchText(error, [q, typed])
             console.error('Failed to load store options:', safeError)
             return handleRouteError(safeError, {
                 req,

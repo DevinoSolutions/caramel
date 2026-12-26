@@ -1,8 +1,8 @@
-// owns: coupon list fetch + classify (fetchCouponsPage, fetchCoupons, RESTRICTED_STATUSES, classifyCartCategory, getCoupons)
+// owns: coupon list fetch (fetchCouponsPage, fetchCoupons, RESTRICTED_STATUSES, getCoupons)
 //
 // ES module since the WXT P1 port (2026-08-12). The old "load after" header
 // listed the script order this file depended on; the imports below ARE that
-// order now. Two seams behave differently and deliberately so:
+// order now. One seam behaves differently and deliberately so:
 //
 //   · RESTRICTED_STATUSES still builds at module-eval time, but off the
 //     imported `CaramelCoupons` rather than `window.CaramelCoupons`.
@@ -10,10 +10,6 @@
 //     guarantees it has evaluated before this line runs — which is the same
 //     guarantee "loaded first in every manifest/index.html" used to give, now
 //     structural instead of clerical.
-//   · classifyCartCategory() keeps reading `window.CaramelCartSignals` at CALL
-//     time and degrading to null when it is absent. That is not an oversight:
-//     the popup realm never loads cart-signals.js, and the window seam is what
-//     lets the same function serve both realms (see cart-signals.js's header).
 //
 // The file has no top-level side effects — no listeners, no DOM/location
 // reads, no chrome API calls, no window publication — so it exports no init
@@ -340,38 +336,6 @@ export function caramelIsCodesOnlyStore(host) {
     return CODES_ONLY_STORE.test(String(host || '').replace(/\.$/, ''))
 }
 
-async function classifyCartCategory() {
-    try {
-        const cs = window.CaramelCartSignals
-        if (!cs || typeof cs.collectCartSignals !== 'function') return null
-        const signals = await cs.collectCartSignals()
-        // Bounded wait + closed-port detection; a rejection lands in this
-        // function's own catch and classification degrades to null, exactly
-        // like any other non-fatal classify error.
-        const result = await caramelSendMessage({
-            action: 'classifyCart',
-            signals,
-        })
-        if (result && result.primary && !result.error) {
-            log(
-                'Cart category:',
-                result.primary,
-                '(conf:',
-                result.confidence,
-                ')',
-            )
-            return {
-                primary: result.primary,
-                secondary: result.secondary,
-                confidence: result.confidence,
-            }
-        }
-    } catch (e) {
-        log('classifyCart non-fatal error', e)
-    }
-    return null
-}
-
 export async function getCoupons(rec) {
     // Dev hook: deterministic coupons when using #caramel-test. Gated to
     // development-stamped builds so a #caramel-test link can't make a shipped
@@ -385,37 +349,8 @@ export async function getCoupons(rec) {
         return [{ code: 'TEST10' }, { code: 'TEST20' }, { code: 'TEST30' }]
     }
 
-    // 1) Use the codes already fetched at detection time (cached) — falls back
-    //    to a fresh fetch if the cache is cold. Avoids a double network call.
-    const list = _caramelCleanCodes(await getCachedCodes(rec))
-
-    // 2) Only classify the cart if any returned coupon is flagged as restricted
-    //    — that's when the category meaningfully helps the user decide.
-    const hasRestricted = (list || []).some(c =>
-        RESTRICTED_STATUSES.has(c.status),
-    )
-    if (!hasRestricted) {
-        log(
-            `getCoupons: ${list?.length || 0} coupons, none restricted — skipping classify-cart`,
-        )
-        return list
-    }
-    log(
-        `getCoupons: restricted coupon(s) present — classifying cart for insights`,
-    )
-    const cat = await classifyCartCategory()
-    // 3) Annotate restricted coupons with cart category so the popup can render
-    //    a contextual "may not apply — your cart is X" hint.
-    if (cat?.primary) {
-        return list.map(c =>
-            RESTRICTED_STATUSES.has(c.status)
-                ? {
-                      ...c,
-                      cartCategory: cat.primary,
-                      cartCategorySecondary: cat.secondary,
-                  }
-                : c,
-        )
-    }
-    return list
+    // Use the codes already fetched at detection time (cached): falls back to a
+    // fresh fetch if the cache is cold. Nothing else is asked here: the shopper
+    // is waiting for the first code to be tried.
+    return _caramelCleanCodes(await getCachedCodes(rec))
 }

@@ -155,6 +155,28 @@ export const welcomeUrl = (store, version, iid) =>
             new URLSearchParams({ src: 'ext', store, v: version, iid }),
     )
 
+// The page the first install opens. Firefox alone can install us without site
+// access, and then no script of ours runs on any page, our own /welcome
+// included: the website can neither see the problem nor ask for the access. So
+// that install starts on our own page (entrypoints/site-access), which says it,
+// asks, and goes on to /welcome. "Could not tell" (null) opens /welcome. Asked
+// of Firefox's own `browser` directly: permissions-api.js is for code that runs
+// in every browser.
+const firefoxFirstPageUrl = async welcome => {
+    let granted = null
+    try {
+        granted = await globalThis.browser.permissions.contains({
+            origins: ['https://*/*'],
+        })
+    } catch {
+        // could not tell
+    }
+    if (granted !== false) return welcome
+    return currentBrowser.runtime.getURL(
+        `site-access.html?${new URLSearchParams({ next: welcome })}`,
+    )
+}
+
 // Same policy as `logError` in caramel-base.js, which the service worker
 // cannot share (separate context, no content-script files loaded here): a
 // shipped build prints nothing anywhere, and the failure is still recorded
@@ -1092,21 +1114,30 @@ export function initBackground() {
             saveInstallId(currentBrowser, iid).catch(err =>
                 logError('onInstalledSaveInstallId', err),
             )
-            const url = welcomeUrl(
-                detectStoreChannel(
-                    currentBrowser.runtime.getURL(''),
-                    navigator.userAgent,
-                ),
+            const store = detectStoreChannel(
+                currentBrowser.runtime.getURL(''),
+                navigator.userAgent,
+            )
+            const welcome = welcomeUrl(
+                store,
                 currentBrowser.runtime.getManifest().version,
                 iid,
             )
-            currentBrowser.tabs.create({ url }, () => {
-                if (currentBrowser.runtime.lastError)
-                    logError(
-                        'onInstalledWelcome',
-                        currentBrowser.runtime.lastError,
-                    )
-            })
+            const open = url =>
+                currentBrowser.tabs.create({ url }, () => {
+                    if (currentBrowser.runtime.lastError)
+                        logError(
+                            'onInstalledWelcome',
+                            currentBrowser.runtime.lastError,
+                        )
+                })
+            if (store !== 'firefox') {
+                open(welcome)
+                return
+            }
+            firefoxFirstPageUrl(welcome)
+                .then(open)
+                .catch(err => logError('onInstalledWelcome', err))
         } catch (err) {
             logError('onInstalledWelcome', err)
         }
@@ -1155,6 +1186,9 @@ export function initBackground() {
             } else if (message.action === 'keepAlive') {
                 sendResponse({ status: 'alive' }) // Respond to the message
             } else if (message.action === 'classifyCart') {
+                // TODO(cart-category): nothing sends this since the run stopped waiting for it; it goes
+                // together with cart-signals.js and the parity goldens. The server route stays for
+                // installed older versions.
                 fetchCaramelApi(caramelUrl('api/classify-cart'), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },

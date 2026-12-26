@@ -17,6 +17,7 @@
 // Claude user together). The operations the tools reach are rate-limited per
 // user inside the route bridge (routeBridge.ts, `mcp:<userId>` key).
 import { withRoute } from '@/lib/api/withRoute'
+import { scheduleBearerRejected } from '@/lib/mcp/bearerRejected'
 import { PRINCIPAL_EXTRA_KEY } from '@/lib/mcp/guard'
 import {
     MCP_RESOURCE,
@@ -136,6 +137,7 @@ async function readJsonBody(
 async function handleMcp(req: NextRequest): Promise<NextResponse> {
     const result = await resolveMcpPrincipal(req.headers)
     if (!result.ok) {
+        scheduleBearerRejected(req.headers, result.description)
         return challenge(result.error, result.description)
     }
     const { principal } = result

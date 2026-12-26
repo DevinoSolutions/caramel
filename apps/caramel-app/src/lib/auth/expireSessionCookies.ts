@@ -3,19 +3,19 @@
 // Expires the better-auth session cookies a browser holds, from a route that
 // ends the account outside better-auth's own endpoints (account/delete, T-8946).
 //
-// WHY: auth.ts enables the session COOKIE CACHE (session_data, maxAge 5 min).
-// getSession answers from that signed cookie without reading the sessions
-// table, so deleting the user row (and, by cascade, its sessions) does NOT sign
-// the browser out: until the cache expires, /profile renders the deleted
-// account and the client re-identifies the deleted id to PostHog, which
-// re-creates the person the route just deleted (found in the T-7505 proof walk,
-// 2026-10-26). better-auth's own deleteSessionCookie needs an endpoint context,
-// so this does the same thing on a NextResponse with better-auth's cookie
-// names and attributes (getCookies), never hand-written ones.
+// WHY: the cookies outlive the account otherwise. Until 2026-12-25 auth.ts also
+// kept a session COOKIE CACHE (session_data, 5 min) that getSession answered
+// from without reading the sessions table, so /profile went on rendering the
+// deleted account and the client re-identified the deleted id to PostHog, which
+// re-created the person the route just deleted (T-7505 proof walk, 2026-10-26).
+// The cache is off now (T-27403); its cookies are still expired here for
+// browsers that hold one. better-auth's own deleteSessionCookie needs an
+// endpoint context, so this does the same thing on a NextResponse with
+// better-auth's cookie names and attributes (getCookies), never hand-written
+// ones.
 //
-// LIMIT: this clears the cookies of the browser that made the request only.
-// Another browser of the same account keeps a valid-looking cache for up to
-// session.cookieCache.maxAge; its next DB-backed check (cache expiry) fails.
+// This clears the cookies of the browser that made the request. Another browser
+// of the same account keeps its cookies, and its next request finds no session.
 import { auth } from '@/lib/auth/auth'
 import { getCookies } from 'better-auth/cookies'
 import type { NextRequest, NextResponse } from 'next/server'

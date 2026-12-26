@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
     isUkStoreDomain,
     resolveStoreDomain,
+    storeNameDomains,
     storeSearchTerm,
 } from '../../src/lib/storeDomain'
 
@@ -135,9 +136,30 @@ describe('storeSearchTerm', () => {
         expect(storeSearchTerm('amaz')).toBe('amaz')
         expect(storeSearchTerm('https://www.ama')).toBe('ama')
         expect(storeSearchTerm('amazon.c')).toBe('amazon.c')
-        expect(storeSearchTerm('spanish boot company')).toBe(
-            'spanish boot company',
-        )
+    })
+
+    it('joins a store name the way its domain writes it', () => {
+        expect(storeSearchTerm('Best Buy')).toBe('bestbuy')
+        expect(storeSearchTerm("Macy's")).toBe('macys')
+        expect(storeSearchTerm('Macy’s')).toBe('macys')
+        expect(storeSearchTerm('H&M')).toBe('hm')
+        expect(storeSearchTerm('Bath & Body Works')).toBe('bathandbodyworks')
+        expect(storeSearchTerm('Lancôme')).toBe('lancome')
+        expect(storeSearchTerm('best buy.com')).toBe('bestbuy.com')
+        expect(storeSearchTerm('coca-cola')).toBe('coca-cola')
+        expect(storeSearchTerm('Dr. Martens')).toBe('drmartens')
+        expect(storeSearchTerm('Dr.Martens')).toBe('drmartens')
+        expect(storeSearchTerm('J. Crew')).toBe('jcrew')
+        expect(storeSearchTerm('J.Crew')).toBe('jcrew')
+        expect(storeSearchTerm('L.L.Bean')).toBe('llbean')
+        expect(storeSearchTerm('H & M')).toBe('hm')
+        expect(storeSearchTerm('Barnes&Noble')).toBe('barnesandnoble')
+        expect(storeSearchTerm('Macy’s.com')).toBe('macys.com')
+    })
+
+    it('keeps text no domain can hold, so it finds nothing instead of everything', () => {
+        expect(storeSearchTerm('アマゾン')).not.toBe('')
+        expect(storeSearchTerm('アマゾン.c')).toBe('アマゾン.c')
     })
 
     it('does not turn an email address into its mail provider', () => {
@@ -165,5 +187,18 @@ describe('isUkStoreDomain', () => {
         expect(isUkStoreDomain('uk.example.com')).toBe(false)
         expect(isUkStoreDomain('amazon.com.au')).toBe(false)
         expect(isUkStoreDomain('')).toBe(false)
+    })
+})
+
+describe('storeNameDomains', () => {
+    it('gives a bare store name its likeliest addresses', () => {
+        expect(storeNameDomains('nike')).toEqual(['nike.com', 'nike.co.uk'])
+        expect(storeNameDomains("Macy's")[0]).toBe('macys.com')
+        expect(storeNameDomains('Best Buy')[0]).toBe('bestbuy.com')
+    })
+
+    it('gives nothing for a host, a bare suffix or text that is no name', () => {
+        for (const raw of ['nike.com', 'co.uk', '', 'x', '!!!nope!!!', '../a'])
+            expect(storeNameDomains(raw)).toEqual([])
     })
 })

@@ -78,13 +78,13 @@ const SAVINGS_BATCH_MAX = 100
 // Only that store's page can do it, for its own code, and no money moves.
 const AMOUNT_CENTS_MAX = 10_000_000
 
-// occurredAt is client-reported wall-clock, so it is checked against a window
-// rather than trusted. Forward: a device clock may legitimately run a few
-// minutes fast, but an event "happening" tomorrow would sort above every real
-// one forever. Backward: `t: entry.t || Date.now()` upstream means a corrupted
-// timestamp degrades to 0 (epoch), and 1970 in a savings list is noise, not
-// history.
-const CLOCK_SKEW_MS = 5 * 60 * 1000
+// occurredAt is client-reported wall-clock. A device clock that runs fast must
+// not cost a shopper their saving: a refusal is final, the extension marks the
+// entry and never sends it again. So a time ahead of ours is stored as the moment
+// it reached us (see toStoredTime), which also keeps an event "happening" tomorrow
+// from sorting above every real one forever. Backward: `t: entry.t || Date.now()`
+// upstream means a corrupted timestamp degrades to 0 (epoch), and 1970 in a
+// savings list is noise, not history.
 const OCCURRED_AT_FLOOR_MS = Date.UTC(2020, 0, 1)
 
 const BatchEnvelopeSchema = z.object({
@@ -118,13 +118,6 @@ const SavingsEventSchema = z
             })
             return
         }
-        if (ms > Date.now() + CLOCK_SKEW_MS) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['occurredAt'],
-                message: 'is in the future',
-            })
-        }
         if (ms < OCCURRED_AT_FLOOR_MS) {
             ctx.addIssue({
                 code: 'custom',
@@ -133,6 +126,11 @@ const SavingsEventSchema = z
             })
         }
     })
+
+/** The device's time, but never later than now. */
+function toStoredTime(occurredAt: string): Date {
+    return new Date(Math.min(Date.parse(occurredAt), Date.now()))
+}
 
 interface RejectedEvent {
     /** Position in the submitted array — the only handle a caller has on a row
@@ -224,7 +222,7 @@ export const POST = withRoute(
                 // Uppercased at the boundary so 'usd' and 'USD' never become two
                 // currency groups on the profile page's per-currency totals.
                 currency: event.currency.toUpperCase(),
-                occurredAt: new Date(event.occurredAt),
+                occurredAt: toStoredTime(event.occurredAt),
                 clientEventId: event.clientEventId,
             })
         })

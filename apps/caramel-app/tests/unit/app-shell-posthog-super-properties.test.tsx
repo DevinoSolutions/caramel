@@ -17,6 +17,10 @@ const posthog = vi.hoisted(() => {
     const captured: Array<Record<string, unknown>> = []
     return {
         init: vi.fn(),
+        unregister: vi.fn((property: string) => {
+            const { [property]: _gone, ...rest } = registered
+            registered = rest
+        }),
         register: vi.fn((properties: Record<string, unknown>) => {
             registered = { ...registered, ...properties }
         }),

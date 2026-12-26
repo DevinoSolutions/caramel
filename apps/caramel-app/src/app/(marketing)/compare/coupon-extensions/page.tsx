@@ -26,6 +26,11 @@ import Link from 'next/link'
 // the HTML an answer engine fetches. The FAQPage JSON-LD is built from the
 // same COMPARISON_FAQ array as the visible questions.
 
+/** A plain table cell; on narrow screens a block under its column's name.
+ *  Every size here means "up to this width" (styles/globals.css). */
+const STACKED_CELL =
+    'px-4 py-3 lg:mt-3 lg:block lg:p-0 lg:before:block lg:before:text-xs lg:before:text-gray-500 lg:before:content-[attr(data-label)] dark:lg:before:text-gray-400'
+
 const origin = BASE_URL.replace(/\/+$/, '')
 const canonical = `${origin}${COMPARISON_PATH}`
 const checkedOn = formatComparisonDate(COMPARISON_CHECKED_ON)
@@ -109,72 +114,170 @@ export default function CompareCouponExtensionsPage() {
                     <h2 id="compare-table-heading" className={sectionHeading}>
                         {COMPARISON_BODY.tableHeading}
                     </h2>
+                    {/* On narrow screens each row is a block and every answer carries its
+                        column's name: as a table that slides sideways, a phone
+                        showed one column and a half. The roles are written out
+                        because display: block takes a table's own away. */}
                     <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-white/10">
-                        <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
+                        <table
+                            role="table"
+                            className="w-full min-w-[56rem] border-collapse text-left text-sm lg:block lg:min-w-0"
+                        >
                             <caption className="sr-only">
                                 Coupon extensions compared on price, revenue,
                                 rewards, account, browsers, source code and
                                 sources, as checked on {checkedOn}
                             </caption>
-                            <thead className="dark:bg-darkSurface bg-gray-50 text-gray-900 dark:text-white">
-                                <tr>
-                                    <th scope="col" className="px-4 py-3">
+                            <thead
+                                role="rowgroup"
+                                className="dark:bg-darkSurface bg-gray-50 text-gray-900 lg:sr-only dark:text-white"
+                            >
+                                <tr role="row">
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3"
+                                    >
                                         {COMPARISON_BODY.tableLabels.name}
                                     </th>
-                                    <th scope="col" className="px-4 py-3">
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3"
+                                    >
                                         {COMPARISON_BODY.tableLabels.price}
                                     </th>
-                                    <th scope="col" className="px-4 py-3">
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3"
+                                    >
                                         {COMPARISON_BODY.tableLabels.revenue}
                                     </th>
-                                    <th scope="col" className="px-4 py-3">
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3"
+                                    >
                                         {COMPARISON_BODY.tableLabels.rewards}
                                     </th>
-                                    <th scope="col" className="px-4 py-3">
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3"
+                                    >
                                         {COMPARISON_BODY.tableLabels.account}
                                     </th>
-                                    <th scope="col" className="px-4 py-3">
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3"
+                                    >
                                         {COMPARISON_BODY.tableLabels.browsers}
                                     </th>
-                                    <th scope="col" className="px-4 py-3">
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3"
+                                    >
                                         {COMPARISON_BODY.tableLabels.sourceCode}
                                     </th>
-                                    <th scope="col" className="px-4 py-3">
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3"
+                                    >
                                         {GUIDE_BODY.sourcesHeading}
                                     </th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-200 text-gray-700 dark:divide-white/10 dark:text-gray-300">
+                            <tbody
+                                role="rowgroup"
+                                className="divide-y divide-gray-200 text-gray-700 lg:block dark:divide-white/10 dark:text-gray-300"
+                            >
                                 {COMPARED_EXTENSIONS.map(row => (
-                                    <tr key={row.name} className="align-top">
+                                    <tr
+                                        key={row.name}
+                                        role="row"
+                                        className="align-top lg:block lg:p-4"
+                                    >
                                         <th
+                                            role="rowheader"
                                             scope="row"
-                                            className="px-4 py-3 font-semibold text-gray-900 dark:text-white"
+                                            className="px-4 py-3 font-semibold text-gray-900 lg:block lg:p-0 lg:text-base dark:text-white"
                                         >
                                             {row.name}
                                             <span className="block text-xs font-normal text-gray-500 dark:text-gray-400">
                                                 {row.maker}
                                             </span>
                                         </th>
-                                        <td className="px-4 py-3">
+                                        <td
+                                            role="cell"
+                                            data-label={
+                                                COMPARISON_BODY.tableLabels
+                                                    .price
+                                            }
+                                            className={STACKED_CELL}
+                                        >
                                             {row.price}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td
+                                            role="cell"
+                                            data-label={
+                                                COMPARISON_BODY.tableLabels
+                                                    .revenue
+                                            }
+                                            className={STACKED_CELL}
+                                        >
                                             {row.revenue}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td
+                                            role="cell"
+                                            data-label={
+                                                COMPARISON_BODY.tableLabels
+                                                    .rewards
+                                            }
+                                            className={STACKED_CELL}
+                                        >
                                             {row.rewards}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td
+                                            role="cell"
+                                            data-label={
+                                                COMPARISON_BODY.tableLabels
+                                                    .account
+                                            }
+                                            className={STACKED_CELL}
+                                        >
                                             {row.account}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td
+                                            role="cell"
+                                            data-label={
+                                                COMPARISON_BODY.tableLabels
+                                                    .browsers
+                                            }
+                                            className={STACKED_CELL}
+                                        >
                                             {row.browsers}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td
+                                            role="cell"
+                                            data-label={
+                                                COMPARISON_BODY.tableLabels
+                                                    .sourceCode
+                                            }
+                                            className={STACKED_CELL}
+                                        >
                                             {row.sourceCode}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td
+                                            role="cell"
+                                            data-label={
+                                                GUIDE_BODY.sourcesHeading
+                                            }
+                                            className={STACKED_CELL}
+                                        >
                                             <PageSourceRefs ids={row.sources} />
                                         </td>
                                     </tr>

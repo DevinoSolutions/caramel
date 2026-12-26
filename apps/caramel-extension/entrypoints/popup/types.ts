@@ -17,8 +17,6 @@ export interface Coupon {
     description?: string
     status?: string
     verificationMessage?: string
-    cartCategory?: string
-    cartCategorySecondary?: string
     lastWorkedAt?: string
     /** "New customers only" label: the code works only for a new account.
      *  An older server omits it — absent means no label. */

@@ -5,15 +5,18 @@ import StoreFavoriteStar from '@/components/coupons/store-favorite-star'
 import StoreIntentPilotNote from '@/components/coupons/store-intent-pilot-note'
 import StoreNeighbours from '@/components/coupons/store-neighbours'
 import SuggestionForm from '@/components/supported-site/suggestion-form'
+import { isCodesOnlyStore } from '@/lib/codesOnlyStores'
 import { attachSignals } from '@/lib/couponSignals'
 import {
     type StoreCouponFacts,
     countStoreCodesWorkedWithinDays,
+    findKnownStoreByName,
     isKnownStore,
     listStoreCoupons,
 } from '@/lib/couponsRepo'
 import { BASE_URL } from '@/lib/env.client'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
+import { HOW_CARAMEL_PICKS } from '@/lib/marketing/howCaramelPicks'
 import {
     COUPONS_OG_CARD_ID,
     ogCardMeta,
@@ -35,7 +38,7 @@ import { isUkStoreDomain, resolveStoreDomain } from '@/lib/storeDomain'
 import type { Coupon } from '@/types/coupon'
 import * as Sentry from '@sentry/nextjs'
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { cache } from 'react'
 
 // Codes server-rendered on a store page, and CouponsSection's page size for
@@ -65,6 +68,23 @@ function getBaseDomain(raw: string): string {
 }
 
 type StoreParams = { store: string }
+
+/**
+ * The store a bare NAME in the address means: /coupons/nike is nike.com's page.
+ * Until 2026-12-26 it said there were no codes while /coupons/nike.com listed
+ * five. Only a store Caramel carries counts, so an unknown name keeps the
+ * honest empty page. A failed lookup keeps it too, and tells Sentry.
+ */
+async function findStoreByName(name: string): Promise<string | null> {
+    try {
+        return await findKnownStoreByName(name)
+    } catch (error) {
+        Sentry.captureException(error, {
+            tags: { area: 'storePage.findStoreByName' },
+        })
+        return null
+    }
+}
 
 const NO_FACTS: StoreCouponFacts = {
     percentOffCodes: 0,
@@ -238,6 +258,10 @@ export default async function StoreCouponsPage({
     if (!storeParam) {
         notFound()
     }
+    if (!getBaseDomain(storeParam)) {
+        const named = await findStoreByName(storeParam)
+        if (named) redirect(`/coupons/${named}`)
+    }
 
     // ONE catalog read, plus the known-store EXISTS probe only when needed. The
     // known-store check gates the "Add a code" form: the API answers 422
@@ -348,6 +372,9 @@ export default async function StoreCouponsPage({
         })),
     }
 
+    // Amazon: the extension shows the codes and never tries them.
+    const codesOnly = isCodesOnlyStore(base)
+
     // BreadcrumbList mirrors the crumb trail Google shows in the snippet; the
     // final item carries no `item` URL per the spec (it IS the current page).
     const breadcrumbData = {
@@ -398,7 +425,11 @@ export default async function StoreCouponsPage({
                     base ? <StoreFavoriteStar store={base} /> : undefined
                 }
                 heroTitle={pilot?.h1 ?? `Best ${name} ${codeNoun} codes today`}
-                heroSubtitle={`Save at ${base} with Caramel—the privacy-first coupon finder that applies the top deals automatically at checkout.`}
+                heroSubtitle={
+                    codesOnly
+                        ? `Codes for ${base} from Caramel, the privacy-first coupon finder. They only work for specific products, so copy the one that matches your item.`
+                        : `Save at ${base} with Caramel—the privacy-first coupon finder that applies the top deals automatically at checkout.`
+                }
                 heroNote={
                     pilot ? (
                         <StoreIntentPilotNote
@@ -454,15 +485,22 @@ export default async function StoreCouponsPage({
                     The Caramel coupon extension is free, open source, and
                     available for Chrome, Firefox, Edge, and Safari.
                 </p>
-                <p className="leading-relaxed text-gray-600 dark:text-gray-400">
-                    When you reach checkout on {base}, Caramel looks up the
-                    codes for that store from its own catalog, tries them in the
-                    promo-code field, and keeps the one with the biggest
-                    discount. It never replaces affiliate links, and it reports
-                    back whether a code worked (linked to your account only when
-                    you're signed in) so code rankings stay accurate for every
-                    shopper.
-                </p>
+                {codesOnly ? (
+                    <p className="leading-relaxed text-gray-600 dark:text-gray-400">
+                        On {base}, Caramel shows you its codes but doesn&apos;t
+                        try them, because they only work for specific products.
+                        Copy one if it matches your item. Caramel never replaces
+                        affiliate links.
+                    </p>
+                ) : (
+                    <p className="leading-relaxed text-gray-600 dark:text-gray-400">
+                        When you tap Caramel&apos;s prompt at checkout on {base}
+                        , {HOW_CARAMEL_PICKS} It never replaces affiliate links,
+                        and it reports back whether a code worked (linked to
+                        your account only when you're signed in) so code
+                        rankings stay accurate for every shopper.
+                    </p>
+                )}
             </section>
             {faqItems.length > 0 && (
                 // Visible questions and answers, not a collapsed accordion:

@@ -118,27 +118,52 @@ export default function HoneyExtensionPage() {
                     >
                         {HONEY_GUIDE_BODY.tableHeading}
                     </h2>
+                    {/* On a phone a row is its name, then the two answers side by side
+                        under the header: as a table that slides sideways, the
+                        Caramel column was off the screen. The roles are written
+                        out because display: grid takes a table's own away. */}
                     <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-white/10">
-                        <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+                        <table
+                            role="table"
+                            className="w-full min-w-[36rem] border-collapse text-left text-sm sm:block sm:min-w-0"
+                        >
                             <caption className="sr-only">
                                 Honey and Caramel compared on maker, price,
                                 revenue, rewards, account, browsers and source
                                 code, as checked on {checkedOn}
                             </caption>
-                            <thead className="dark:bg-darkSurface bg-gray-50 text-gray-900 dark:text-white">
-                                <tr>
-                                    <th scope="col" className="px-4 py-3">
+                            <thead
+                                role="rowgroup"
+                                className="dark:bg-darkSurface bg-gray-50 text-gray-900 sm:block dark:text-white"
+                            >
+                                <tr
+                                    role="row"
+                                    className="sm:grid sm:grid-cols-2"
+                                >
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3 sm:sr-only"
+                                    >
                                         <span className="sr-only">
                                             Compared on
                                         </span>
                                     </th>
-                                    <th scope="col" className="px-4 py-3">
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3"
+                                    >
                                         Honey
                                         <PageSourceRefs
                                             ids={HONEY_ROW.sources}
                                         />
                                     </th>
-                                    <th scope="col" className="px-4 py-3">
+                                    <th
+                                        role="columnheader"
+                                        scope="col"
+                                        className="px-4 py-3"
+                                    >
                                         Caramel
                                         <PageSourceRefs
                                             ids={CARAMEL_ROW.sources}
@@ -146,19 +171,33 @@ export default function HoneyExtensionPage() {
                                     </th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-200 text-gray-700 dark:divide-white/10 dark:text-gray-300">
+                            <tbody
+                                role="rowgroup"
+                                className="divide-y divide-gray-200 text-gray-700 sm:block dark:divide-white/10 dark:text-gray-300"
+                            >
                                 {HONEY_VS_CARAMEL.map(row => (
-                                    <tr key={row.label} className="align-top">
+                                    <tr
+                                        key={row.label}
+                                        role="row"
+                                        className="align-top sm:grid sm:grid-cols-2"
+                                    >
                                         <th
+                                            role="rowheader"
                                             scope="row"
-                                            className="px-4 py-3 font-semibold text-gray-900 dark:text-white"
+                                            className="px-4 py-3 font-semibold text-gray-900 sm:col-span-2 sm:pb-0 dark:text-white"
                                         >
                                             {row.label}
                                         </th>
-                                        <td className="px-4 py-3">
+                                        <td
+                                            role="cell"
+                                            className="min-w-0 break-words px-4 py-3"
+                                        >
                                             {row.honey}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td
+                                            role="cell"
+                                            className="min-w-0 break-words px-4 py-3"
+                                        >
                                             {row.caramel}
                                         </td>
                                     </tr>

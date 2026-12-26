@@ -15,6 +15,7 @@
 // (→ Sentry via handleRouteError on API routes, → onRequestError on the SSR
 // page) instead of silently serving malformed/zeroed data. See
 // DESIGN.md §2 "Write-ownership" for the catalog coordination contract.
+import { REAL_TRY_RESULTS } from '@/lib/coupons'
 import { z } from 'zod'
 
 // ---------------------------------------------------------------------------
@@ -120,13 +121,16 @@ export type CouponListRow = z.infer<typeof CouponListRowSchema>
 
 /**
  * couponsRepo.listStoreCoupons's list rows: CouponListRow plus `isSupplier`
- * (`submission_source IS NULL`, i.e. NOT a shopper-submitted row). Only the
- * store page's list read selects it, so CouponListRowSchema itself stays strict
- * for every other read; listStoreCoupons strips the flag after reading it, so it
- * never reaches a component prop or an API payload.
+ * (`submission_source IS NULL`, i.e. NOT a shopper-submitted row) and the last
+ * real try. Only the store page's list read selects them, so CouponListRowSchema
+ * itself stays strict for every other read; listStoreCoupons strips them after
+ * reading (the tries come back beside the rows, as `lastRealTries`), so they
+ * never reach a component prop or an API payload by themselves.
  */
 export const StoreListRowSchema = CouponListRowSchema.extend({
     isSupplier: z.boolean(),
+    lastRealTryAt: z.coerce.date().nullable(),
+    lastRealTryResult: z.enum(REAL_TRY_RESULTS).nullable(),
 })
 
 /**

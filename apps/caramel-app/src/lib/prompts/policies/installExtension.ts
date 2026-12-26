@@ -49,8 +49,8 @@ export function decideInstallExtension(
         return { show: false, reason: 'auth_page' }
     }
     if (!canInstallExtension(context.platform)) {
-        // An iPhone reports `safari` and would be offered the MAC App Store
-        // listing; an Android phone reports `chrome` and cannot run one.
+        // Phones are left out: Chrome on Android cannot run an extension, and
+        // on an iPhone only Safari can, whichever browser is asking.
         return { show: false, reason: 'platform_cannot_install' }
     }
     if (listingForBrowser(context.browser) === null) {

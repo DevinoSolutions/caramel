@@ -38,6 +38,13 @@
 // opinion": a push that omits it (or sends null) keeps the stored value, via
 // COALESCE in the ON CONFLICT clause, like the selector columns below.
 //
+// `last_real_try_at` + `last_real_try_result` (T-28514) say when the code was
+// last really tried in the shop, which is not when it was last checked: a check
+// that proved nothing sends the older real try again. Absent keeps the stored
+// pair too, but here null is said on purpose and clears it: the producer found
+// that what it once sent was no answer of the shop. The identity guard below
+// makes sure that a kept pair is never another coupon's.
+//
 // Identity guard: a pushed row is applied to a stored row ONLY when both are the
 // same coupon (isSameCatalogCoupon: same site, same code ignoring case). The
 // catalog's ids come from two id spaces. The 2026-08-08 bridge-sync seeded the
@@ -86,10 +93,27 @@
 // a later verdict updates it under the usual only-if-newer and identity rules,
 // and the different coupon holding the pushed id is never touched. Each routed
 // or re-keyed pair is returned in `reassignedIds` ({ id: pushed, catalogId }).
+//
+// Verdicts for colliding ids (`adoptCollidingIds: true`, T-5016): the same
+// repair for a push that carries tested codes. A coupon whose id holds a
+// DIFFERENT coupon while the catalog lists it (same site and code) under
+// another id is applied to that row, under the usual only-if-newer, referral
+// and tombstone rules, and the row records the pushed id in `supplier_id`, so
+// every later push reaches it too. Only a seed row inside the colliding band: any
+// other row is the pipeline's own coupon of that id, and another spelling's
+// result must not overwrite it. Never a shopper's row, never a row that
+// already belongs to another pushed id, never a row whose own id is pushed or a
+// code listed on several rows: those stay `skippedIdMismatch`. A coupon listed
+// nowhere is inserted under a fresh id, as with `reassignCollidingIds`.
+//
+// Dry run (`dryRun: true`): classify and write as asked, then roll the whole
+// transaction back and answer what it would have done. No fresh id is drawn
+// (a sequence does not roll back), so `reassignedIds` lacks the new rows.
 import { Prisma } from '@/generated/prisma/client'
 import type { IngestCatalogPayload } from '@/lib/catalog/ingestSchemas'
 import {
     REASSIGNED_COUPON_ID_SEQUENCE,
+    isCollidingSeedId,
     isReassignedCouponId,
 } from '@/lib/catalog/reassignedCouponIds'
 import { couponInputNamesOtherField } from '@/lib/catalog/storeConfigSanity'
@@ -134,6 +158,9 @@ export interface CatalogCounts {
     skippedIdMismatchIds: string[]
     reassigned: number
     reassignedIds: ReassignedCouponId[]
+    /** Rows that already listed a colliding coupon and now carry its pushed id
+     * (only answered to `adoptCollidingIds`); each pair is in `reassignedIds` too. */
+    adopted?: number
 }
 
 /** A pushed id whose coupon the catalog stores under a different (re-keyed) id. */
@@ -205,6 +232,14 @@ const WRITE_CHUNK = 500
 // fits one statement, but chunk anyway so an unexpectedly huge push can't blow
 // the parameter cap (the "guard" the contract calls for).
 const SELECT_ID_CHUNK = 10_000
+
+/** Carries a dry run's answer out of the transaction it rolls back. */
+class DryRunRollback extends Error {
+    constructor(readonly result: Extract<ApplyResult, { gated: false }>) {
+        super('catalog ingest dry run: rolled back on purpose')
+        this.name = 'DryRunRollback'
+    }
+}
 
 /**
  * Thrown INSIDE the transaction when the tombstone gate trips, to roll the
@@ -283,7 +318,7 @@ const MISMATCH_LOG_ID_LIMIT = 50
 function logCouponOutcome(counts: CatalogCounts) {
     const mismatchedIds = counts.skippedIdMismatchIds
     console.info(
-        `[ingest/catalog] coupons inserted=${counts.inserted} updated=${counts.updated} skippedOlder=${counts.skippedOlder} tombstoned=${counts.tombstoned} skippedReferral=${counts.skippedReferral} skippedIdMismatch=${counts.skippedIdMismatch} skippedExisting=${counts.skippedExisting} reassigned=${counts.reassigned}`,
+        `[ingest/catalog] coupons inserted=${counts.inserted} updated=${counts.updated} skippedOlder=${counts.skippedOlder} tombstoned=${counts.tombstoned} skippedReferral=${counts.skippedReferral} skippedIdMismatch=${counts.skippedIdMismatch} skippedExisting=${counts.skippedExisting} reassigned=${counts.reassigned} adopted=${counts.adopted ?? 0}`,
     )
     if (mismatchedIds.length === 0) return
     const named = mismatchedIds.slice(0, MISMATCH_LOG_ID_LIMIT).join(',')
@@ -513,14 +548,31 @@ function provenMinimum<T>(r: IngestCoupon, value: T | undefined): T | null {
     return r.status === MINIMUM_SPEND_STATUS ? (value ?? null) : null
 }
 
+/**
+ * `last_real_try_result` in the VALUES tuple: NULL is "no opinion" there, so a
+ * push that clears a STORED pair says '' (as for the selectors above), which the
+ * ON CONFLICT clause turns into NULL. '' itself is never stored: a row that is
+ * inserted has nothing to clear.
+ */
+function realTryResult(r: IngestCoupon, isStored: boolean): string | null {
+    return (
+        r.last_real_try_result ??
+        (isStored && r.last_real_try_result === null ? '' : null)
+    )
+}
+
 /** One `coupons` VALUES tuple, in the column order every coupon INSERT uses, under `id`. */
-function couponTuple(r: IngestCoupon, id: string): Prisma.Sql {
-    return Prisma.sql`(${id}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${provenMinimum(r, r.minimum_order)}, ${provenMinimum(r, r.minimum_order_currency)})`
+function couponTuple(
+    r: IngestCoupon,
+    id: string,
+    isStored: boolean,
+): Prisma.Sql {
+    return Prisma.sql`(${id}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${provenMinimum(r, r.minimum_order)}, ${provenMinimum(r, r.minimum_order_currency)}, ${r.last_real_try_at ?? null}, ${realTryResult(r, isStored)})`
 }
 
 /** couponTuple under the catalog id, plus `supplier_id` = the id the producer pushed. */
 function rekeyedTuple(r: IngestCoupon, catalogId: string): Prisma.Sql {
-    return Prisma.sql`(${catalogId}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${provenMinimum(r, r.minimum_order)}, ${provenMinimum(r, r.minimum_order_currency)}, ${r.id})`
+    return Prisma.sql`(${catalogId}, ${r.code}, ${normalizeSite(r.site)}, ${r.title}, ${r.description}, ${r.rating}, ${r.discount_type}, ${r.discount_amount}, ${r.expiry}, ${r.expired}, ${r.times_used}, ${r.last_time_used ?? null}, ${r.status}, ${r.verification_message}, ${r.created_at ?? new Date()}, ${r.updated_at}, ${r.new_customers_only ?? null}, ${provenMinimum(r, r.minimum_order)}, ${provenMinimum(r, r.minimum_order_currency)}, ${r.last_real_try_at ?? null}, ${realTryResult(r, false)}, ${r.id})`
 }
 
 /**
@@ -547,6 +599,82 @@ async function readRekeyedIds(
 }
 
 /**
+ * Pushed id -> catalog id, for every pushed coupon whose own id holds a
+ * DIFFERENT coupon while exactly one other row lists it (`adoptCollidingIds`,
+ * see the module header for the rows this never picks).
+ */
+async function findAdoptableIds(
+    tx: Prisma.TransactionClient,
+    rows: readonly IngestCoupon[],
+): Promise<Map<string, string>> {
+    const pushedIds = new Set(rows.map(r => r.id))
+    const twins = new Map<string, string[]>()
+    const keyed = rows.flatMap(row => {
+        const site = normalizeSite(row.site)
+        return site == null ? [] : [{ row, site }]
+    })
+    for (const keyChunk of chunk(keyed, WRITE_CHUNK)) {
+        const values = keyChunk.map(
+            k =>
+                Prisma.sql`(${k.row.id}::text, ${k.site}::text, ${k.row.code.toLowerCase()}::text)`,
+        )
+        const found = await tx.$queryRaw<
+            Array<{ pushed_id: string; id: string; adoptable: boolean }>
+        >(
+            Prisma.sql`
+                SELECT v.pushed_id, c.id,
+                       (c.supplier_id IS NULL AND c.submitted_by_user_id IS NULL AND c.submission_source IS NULL) AS adoptable
+                FROM (VALUES ${Prisma.join(values)}) AS v(pushed_id, site, code_key)
+                JOIN coupons held ON held.id = v.pushed_id
+                    AND (lower(held.site) IS DISTINCT FROM v.site OR lower(held.code) <> v.code_key)
+                JOIN coupons c ON c.site = v.site AND lower(c.code) = v.code_key
+            `,
+        )
+        for (const { pushed_id, id, adoptable } of found) {
+            // An unusable twin still counts, so the coupon stays skipped.
+            const usable =
+                adoptable && !pushedIds.has(id) && isCollidingSeedId(id)
+            const list = twins.get(pushed_id) ?? []
+            list.push(usable ? id : '')
+            twins.set(pushed_id, list)
+        }
+    }
+    const adoptable = new Map<string, string>()
+    const taken = new Set<string>()
+    for (const [pushedId, ids] of twins) {
+        const id = ids.length === 1 ? ids[0] : undefined
+        if (!id || taken.has(id)) continue
+        taken.add(id)
+        adoptable.set(pushedId, id)
+    }
+    return adoptable
+}
+
+/** Record the pushed id on each adopted row, so later pushes are routed to it. */
+async function recordAdoptedIds(
+    tx: Prisma.TransactionClient,
+    adopted: ReadonlyMap<string, string>,
+): Promise<void> {
+    for (const pairs of chunk([...adopted], WRITE_CHUNK)) {
+        const values = pairs.map(
+            ([pushedId, id]) => Prisma.sql`(${id}::text, ${pushedId}::text)`,
+        )
+        const written = await tx.$executeRaw(
+            Prisma.sql`
+                UPDATE coupons SET supplier_id = v.pushed_id
+                FROM (VALUES ${Prisma.join(values)}) AS v(id, pushed_id)
+                WHERE coupons.id = v.id AND coupons.supplier_id IS NULL
+            `,
+        )
+        if (written !== pairs.length) {
+            throw new Error(
+                `recordAdoptedIds: ${written} of ${pairs.length} rows took their pushed id; another push changed them meanwhile`,
+            )
+        }
+    }
+}
+
+/**
  * Re-key the insert-only rows whose pushed id holds a DIFFERENT coupon (see the
  * module header). Runs inside the push's transaction, after its other writes.
  *
@@ -569,6 +697,7 @@ async function reassignCollidingCoupons(
     tx: Prisma.TransactionClient,
     rows: readonly IngestCoupon[],
     counts: CatalogCounts,
+    dryRun: boolean,
 ): Promise<void> {
     const candidates: Array<{ row: IngestCoupon; site: string }> = []
     for (const row of rows) {
@@ -620,6 +749,11 @@ async function reassignCollidingCoupons(
         toInsert.push(c.row)
     }
     if (toInsert.length === 0) return
+    if (dryRun) {
+        counts.inserted += toInsert.length
+        counts.reassigned += toInsert.length
+        return
+    }
 
     const minted = await tx.$queryRaw<Array<{ id: string }>>(
         Prisma.sql`SELECT nextval(${REASSIGNED_COUPON_ID_SEQUENCE}::regclass)::text AS id FROM generate_series(1, ${toInsert.length}::int)`,
@@ -638,7 +772,7 @@ async function reassignCollidingCoupons(
     for (const insertChunk of chunk(inserts, WRITE_CHUNK)) {
         await tx.$executeRaw(
             Prisma.sql`
-                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency, supplier_id)
+                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency, last_real_try_at, last_real_try_result, supplier_id)
                 VALUES ${Prisma.join(insertChunk.map(c => rekeyedTuple(c.row, c.catalogId)))}
             `,
         )
@@ -657,8 +791,11 @@ export async function applyCatalogRows(
     const insertOnly = payload.insertOnly === true
     // The schema refuses reassignCollidingIds without insertOnly; the && keeps
     // a direct caller that skipped the schema on the safe side.
+    const adoptCollidingIds = !insertOnly && payload.adoptCollidingIds === true
     const reassignCollidingIds =
-        insertOnly && payload.reassignCollidingIds === true
+        adoptCollidingIds ||
+        (insertOnly && payload.reassignCollidingIds === true)
+    const dryRun = payload.dryRun === true
     // Filled inside the transaction, logged only once it commits.
     const skippedStoreConfigNames: string[] = []
 
@@ -676,6 +813,15 @@ export async function applyCatalogRows(
                               payload.coupons.map(c => c.id),
                           )
                         : new Map<string, string>()
+                const adopted = adoptCollidingIds
+                    ? await findAdoptableIds(
+                          tx,
+                          payload.coupons.filter(c => !rekeyed.has(c.id)),
+                      )
+                    : new Map<string, string>()
+                for (const [id, catalogId] of adopted) {
+                    rekeyed.set(id, catalogId)
+                }
                 const pushedIdOf = new Map<string, string>()
                 const coupons = dedupeByKey(
                     payload.coupons.map(c => {
@@ -691,6 +837,7 @@ export async function applyCatalogRows(
                 for (const [catalogId, id] of pushedIdOf) {
                     couponCounts.reassignedIds.push({ id, catalogId })
                 }
+                if (adoptCollidingIds) couponCounts.adopted = adopted.size
 
                 if (coupons.length > 0) {
                     // Current state of every pushed id (chunked so a huge push
@@ -833,13 +980,15 @@ export async function applyCatalogRows(
                     // only — deliberately NOT in the DO UPDATE SET — so it is
                     // preserved forever after the first insert.
                     for (const rowChunk of chunk(toWrite, WRITE_CHUNK)) {
-                        const tuples = rowChunk.map(r => couponTuple(r, r.id))
+                        const tuples = rowChunk.map(r =>
+                            couponTuple(r, r.id, current.has(r.id)),
+                        )
                         if (insertOnly) {
                             // A row stored by a concurrent write since the
                             // snapshot read stays as it is.
                             await tx.$executeRaw(
                                 Prisma.sql`
-                                    INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency)
+                                    INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency, last_real_try_at, last_real_try_result)
                                     VALUES ${Prisma.join(tuples)}
                                     ON CONFLICT (id) DO NOTHING
                                 `,
@@ -848,7 +997,7 @@ export async function applyCatalogRows(
                         }
                         await tx.$executeRaw(
                             Prisma.sql`
-                                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency)
+                                INSERT INTO coupons (id, code, site, title, description, rating, discount_type, discount_amount, expiry, expired, times_used, last_time_used, status, verification_message, created_at, updated_at, new_customers_only, minimum_order, minimum_order_currency, last_real_try_at, last_real_try_result)
                                 VALUES ${Prisma.join(tuples)}
                                 ON CONFLICT (id) DO UPDATE SET
                                     code = excluded.code,
@@ -867,7 +1016,9 @@ export async function applyCatalogRows(
                                     updated_at = excluded.updated_at,
                                     new_customers_only = COALESCE(excluded.new_customers_only, coupons.new_customers_only),
                                     minimum_order = excluded.minimum_order,
-                                    minimum_order_currency = excluded.minimum_order_currency
+                                    minimum_order_currency = excluded.minimum_order_currency,
+                                    last_real_try_at = CASE WHEN excluded.last_real_try_result IS NULL THEN coupons.last_real_try_at ELSE excluded.last_real_try_at END,
+                                    last_real_try_result = CASE WHEN excluded.last_real_try_result IS NULL THEN coupons.last_real_try_result ELSE NULLIF(excluded.last_real_try_result, '') END
                                 WHERE excluded.updated_at >= coupons.updated_at
                                     AND lower(coupons.site) IS NOT DISTINCT FROM excluded.site
                                     AND lower(coupons.code) = lower(excluded.code)
@@ -875,11 +1026,14 @@ export async function applyCatalogRows(
                         )
                     }
 
+                    if (adopted.size > 0) await recordAdoptedIds(tx, adopted)
+
                     if (toReassign.length > 0) {
                         await reassignCollidingCoupons(
                             tx,
                             toReassign,
                             couponCounts,
+                            dryRun,
                         )
                     }
                 }
@@ -949,7 +1103,7 @@ export async function applyCatalogRows(
                     )
                 }
 
-                return {
+                const applied = {
                     gated: false as const,
                     coupons: couponCounts,
                     // upserted = rows offered after dedupe. A row the
@@ -968,6 +1122,9 @@ export async function applyCatalogRows(
                     },
                     sources: { upserted: sources.length },
                 }
+                // Thrown, because only a throw rolls the transaction back.
+                if (dryRun) throw new DryRunRollback(applied)
+                return applied
             },
             {
                 // Large pushes (up to ~23k coupons → dozens of chunked INSERTs)
@@ -983,6 +1140,10 @@ export async function applyCatalogRows(
         logStoreConfigsSkippedOlder(skippedStoreConfigNames)
         return result
     } catch (error) {
+        if (error instanceof DryRunRollback) {
+            console.info('[ingest/catalog] dry run: rolled back, nothing kept')
+            return error.result
+        }
         if (error instanceof TombstoneGateError) {
             return {
                 gated: true,

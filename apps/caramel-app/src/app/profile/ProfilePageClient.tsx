@@ -43,6 +43,16 @@ export default function ProfilePageClient() {
 
     useEffect(() => setMounted(true), [])
 
+    // The link in the verification mail leads here (VERIFIED_LANDING). Said
+    // once: the parameter goes, so a reload or a bookmark does not repeat it.
+    const [justVerified, setJustVerified] = useState(false)
+    useEffect(() => {
+        const { pathname, search, hash } = window.location
+        if (new URLSearchParams(search).get('verified') !== 'true') return
+        setJustVerified(true)
+        window.history.replaceState(null, '', pathname + hash)
+    }, [])
+
     useEffect(() => {
         if (mounted && !isPending && !session?.user) {
             // replace, not push: a pushed /login leaves this page behind it in
@@ -214,6 +224,20 @@ export default function ProfilePageClient() {
 
                     {/* Column 2: the sections. */}
                     <div className="min-w-0 space-y-8 md:space-y-6">
+                        {justVerified ? (
+                            <div role="status" className={noticeClasses}>
+                                <p className={noticeTitleClasses}>
+                                    Your email is verified and you are signed
+                                    in.
+                                </p>
+                                {isZeroState ? (
+                                    <p className={noticeBodyClasses}>
+                                        Welcome to Caramel. The list below shows
+                                        what to do first.
+                                    </p>
+                                ) : null}
+                            </div>
+                        ) : null}
                         {/* Renders immediately from the session — never waits
                             on the overview, so there is no whole-page
                             spinner. */}

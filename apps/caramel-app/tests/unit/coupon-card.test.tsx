@@ -36,6 +36,29 @@ const baseCoupon: Coupon = {
 
 afterEach(cleanup)
 
+describe('CouponCard names its store where a list mixes stores', () => {
+    it('links the store above the title', () => {
+        render(
+            <CouponCard
+                now={Date.now()}
+                coupon={baseCoupon}
+                index={0}
+                showStore
+            />,
+        )
+        expect(
+            screen
+                .getByRole('link', { name: 'example.com' })
+                .getAttribute('href'),
+        ).toBe('/coupons/example.com')
+    })
+
+    it("stays without it on a store's own page", () => {
+        render(<CouponCard now={Date.now()} coupon={baseCoupon} index={0} />)
+        expect(screen.queryByTestId('coupon-store')).toBeNull()
+    })
+})
+
 describe('CouponCard — worked-ago trust line (W1)', () => {
     it('shows "Worked Xh ago" when lastWorkedAt is recent', () => {
         const twoHoursAgo = new Date(
@@ -253,10 +276,14 @@ describe('CouponCard: "Get Coupon Code" when the clipboard is refused', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Get Coupon Code' }))
 
-        await waitFor(() => expect(screen.getByText('SAVE10')).toBeTruthy())
-        expect(
-            screen.getByText('Select the code above to copy it'),
-        ).toBeTruthy()
+        await waitFor(() =>
+            expect(screen.getByText('Select the code to copy it')).toBeTruthy(),
+        )
+        // On the card itself: an overlay would cover it and the way to the shop.
+        expect(screen.getByTestId('coupon-taken-code').textContent).toContain(
+            'SAVE10',
+        )
+        expect(screen.queryByText('Your Code:')).toBeNull()
         expect(screen.queryByText('Code copied to clipboard!')).toBeNull()
         expect(screen.getByText('Did it work?')).toBeTruthy()
         expect(toastMock.info).toHaveBeenCalledWith(
@@ -278,6 +305,51 @@ describe('CouponCard: "Get Coupon Code" when the clipboard is refused', () => {
         expect(toastMock.info).not.toHaveBeenCalled()
         expect(screen.getByText('Did it work?')).toBeTruthy()
     })
+})
+
+// The code is used at the shop. The overlay that shows it closes after 3
+// seconds, and until now nothing on the card led to the shop.
+describe('CouponCard: the way to the shop once a code is taken', () => {
+    beforeEach(() => {
+        Object.defineProperty(window.navigator, 'clipboard', {
+            value: { writeText: vi.fn(() => Promise.resolve()) },
+            configurable: true,
+        })
+    })
+
+    const takeCode = async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Get Coupon Code' }))
+        await screen.findByTestId('coupon-taken-code')
+    }
+
+    it('keeps the code readable and links to the plain shop address, only after the code is taken', async () => {
+        render(<CouponCard now={Date.now()} coupon={baseCoupon} index={0} />)
+        expect(screen.queryByRole('link')).toBeNull()
+
+        await takeCode()
+
+        expect(screen.getByTestId('coupon-taken-code').textContent).toBe(
+            'Your code: SAVE10',
+        )
+        const link = screen.getByRole('link', { name: 'Open example.com' })
+        expect(link.getAttribute('href')).toBe('https://example.com')
+        expect(link.getAttribute('rel')).toBe('nofollow noopener noreferrer')
+    })
+
+    it.each(['', 'example', 'example.com/sale', 'user@example.com', 'a b.com'])(
+        'shows no link when the catalog has %j where a shop address belongs',
+        async site => {
+            render(
+                <CouponCard
+                    now={Date.now()}
+                    coupon={{ ...baseCoupon, site }}
+                    index={0}
+                />,
+            )
+            await takeCode()
+            expect(screen.queryByRole('link')).toBeNull()
+        },
+    )
 })
 
 // CARAMEL-18: the card's relative-time lines are computed from the `now` it is

@@ -19,6 +19,7 @@
 // is the month the store's list was last updated (its newest updated_at, the
 // date the FAQ prints), and it appears only while that month is the current
 // one: a title never dates a list to a month it was not updated in.
+import { isCodesOnlyStore } from '@/lib/codesOnlyStores'
 import type { StoreCouponFacts } from '@/lib/couponsRepo'
 import { storeIntentPilotFor } from '@/lib/seo/storeIntentPilot'
 import { parse } from 'tldts'
@@ -511,9 +512,14 @@ export function buildStoreDescription(input: StoreMetadataInput): string {
         : one
           ? 'promo code'
           : 'promo codes & coupons'
-    const action = one
-        ? "Copy it, or let Caramel's free extension try it at checkout."
-        : "Copy a code, or let Caramel's free extension try them at checkout."
+    // The extension never tries codes at a codes-only store (codesOnlyStores.ts).
+    const action = isCodesOnlyStore(base)
+        ? one
+            ? 'Copy it if it matches your item.'
+            : 'Copy the one that matches your item.'
+        : one
+          ? "Copy it, or let Caramel's free extension try it at checkout."
+          : "Copy a code, or let Caramel's free extension try them at checkout."
     // T-7856 pilot: say what the store is first, so "coursehero promo code"
     // readers see Coursera is the online-course platform. Tried before the
     // default candidates; they remain the fallback when it does not fit.
