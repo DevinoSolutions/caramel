@@ -10,6 +10,7 @@ import {
     oauthRefreshGuard,
 } from '@/lib/auth/oauthRefreshGuard'
 import { signupAuthHooks, signupDatabaseHooks } from '@/lib/auth/signupHook'
+import { aTokenForNoAddressIsMadeForOurOwn } from '@/lib/auth/tokenDefaultResource'
 import { sendVerificationEmail } from '@/lib/auth/verificationEmail'
 import { authSecret } from '@/lib/authSecret'
 import { CLIENT_IP_HEADERS } from '@/lib/clientIp'
@@ -338,6 +339,12 @@ export const auth = betterAuth({
         // A registration that omits token_endpoint_auth_method stays a public
         // PKCE client instead of being minted an unrequested secret.
         dynamicRegistrationDefaultsToPublicClient(),
+        // An app that names no `resource` on either request gets a token made
+        // for /api/mcp; without this it was told "connected" and then refused
+        // on every request (tokenDefaultResource.ts).
+        aTokenForNoAddressIsMadeForOurOwn({
+            addresses: () => [MCP_RESOURCE],
+        }),
         // A stale refresh token is refused alone (no family wipe) and agent
         // refresh tokens are unbound from the web session.
         oauthRefreshGuard(),
