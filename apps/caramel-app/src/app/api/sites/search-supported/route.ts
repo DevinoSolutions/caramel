@@ -32,7 +32,7 @@ export const POST = withRoute(
         body: SearchSupportedBodySchema,
     },
     async ({ req, body }) => {
-        // Shoppers paste full URLs (the box's placeholder is one), so the
+        // Shoppers paste full URLs and type names, so the
         // query is reduced to a store domain before the substring match.
         const q = storeSearchTerm(
             String(body?.query ?? '').slice(0, 2048),

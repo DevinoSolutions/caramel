@@ -32,7 +32,7 @@ export default function SuggestionForm({
         e.preventDefault()
         if (!url.trim()) return
         if (!isValidUrl(url)) {
-            toast.warning('Please enter a valid URL.')
+            toast.warning('Please enter the store’s website, like store.com.')
             return
         }
         setLoading(true)
@@ -100,8 +100,11 @@ export default function SuggestionForm({
                 We don’t support that store yet. Let us know and we’ll add it!
             </p>
             <input
-                type="url"
+                // Not type "url": the browser would refuse `store.com`, which
+                // the form accepts.
+                type="text"
                 inputMode="url"
+                autoCapitalize="none"
                 value={url}
                 onChange={e => setUrl(e.target.value)}
                 placeholder="https://example.com"
@@ -126,11 +129,13 @@ export default function SuggestionForm({
             >
                 {loading ? (
                     'Sending…'
-                ) : (
+                ) : url.trim() ? (
                     <>
                         Request Support for{' '}
                         <span className="font-bold">{url}</span>
                     </>
+                ) : (
+                    'Request Support'
                 )}
             </motion.button>
         </form>

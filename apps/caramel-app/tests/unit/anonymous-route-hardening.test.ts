@@ -170,6 +170,12 @@ describe('GET /api/coupons/stores — limit parsing (same T-6229 class)', () => 
         expect(repo.listStoreOptions).toHaveBeenCalledWith('', want)
     })
 
+    it('a typed address without a store in it lists nothing, not every store', async () => {
+        const res = await storesGET(get('/api/coupons/stores?q=https://www.'))
+        expect(await res.json()).toEqual({ sites: [] })
+        expect(repo.listStoreOptions).not.toHaveBeenCalled()
+    })
+
     it('no limit at all keeps the documented default of 20', async () => {
         await storesGET(get('/api/coupons/stores'))
         expect(repo.listStoreOptions).toHaveBeenCalledWith('', 20)
