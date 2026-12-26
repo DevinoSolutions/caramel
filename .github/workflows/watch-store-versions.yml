@@ -25,6 +25,10 @@ name: Watch – Store versions
 #
 # A store being briefly behind is normal — review queues take days — so nothing
 # is reported inside the grace window. Silence means "stores agree with main".
+#
+# The home page also prints our rating on Firefox (FIREFOX_RATING in
+# homeContent.ts). The same run reads the rating Mozilla shows today and
+# reports when the page no longer says the same.
 
 on:
   schedule:
@@ -115,6 +119,24 @@ jobs:
               return (data.get("current_version") or {}).get("version"), None
 
 
+          def firefox_rating():
+              # What the home page says against what Mozilla shows today.
+              path = "apps/caramel-app/src/lib/marketing/homeContent.ts"
+              source = open(path, encoding="utf-8").read()
+              block = re.search(r"export const FIREFOX_RATING = \{(.*?)\n\}", source, re.S)
+              if block is None:
+                  raise ValueError(f"FIREFOX_RATING not found in {path}")
+              average = re.search(r"average: '([0-9.]+)'", block.group(1)).group(1)
+              count = re.search(r"count: ([0-9]+)", block.group(1)).group(1)
+              slug = os.environ["AMO_SLUG"]
+              data = json.loads(get(f"https://addons.mozilla.org/api/v5/addons/addon/{slug}/?lang=en-US"))
+              live = data["ratings"]
+              return {
+                  "page": f"{average} from {count}",
+                  "live": f"{live['average']:.1f} from {live['count']}",
+              }
+
+
           def apple():
               app_id = os.environ["APPLE_APP_ID"]
               data = json.loads(get(f"https://itunes.apple.com/lookup?id={app_id}"))
@@ -136,6 +158,10 @@ jobs:
               except Exception as exc:  # a store being unreachable must not fail the watch
                   version, err = None, f"{type(exc).__name__}: {exc}"
               out["stores"][name] = {"version": version, "error": err}
+          try:
+              out["rating"] = firefox_rating()
+          except Exception as exc:  # same rule: report it, never fail the watch
+              out["rating"] = {"error": f"{type(exc).__name__}: {exc}"}
 
           print(f"payload={json.dumps(out)}")
           PY
@@ -184,8 +210,15 @@ jobs:
 
             const staleTooLong = behind.length > 0 && ageDays > graceDays
             const somethingCaughtUp = caughtUp.length > 0
+            const rating = payload.rating
+            const ratingNote = rating.error
+              ? `⚠️ The Firefox rating on the home page could not be compared: \`${rating.error}\``
+              : rating.page !== rating.live
+                ? `⭐ The home page says ${rating.page} on Firefox, Mozilla shows ${rating.live}. Update FIREFOX_RATING in homeContent.ts.`
+                : ''
+            core.info(ratingNote || `Firefox rating agrees: ${rating.live}`)
 
-            if (!staleTooLong && !somethingCaughtUp) {
+            if (!staleTooLong && !somethingCaughtUp && !ratingNote) {
               core.info(`Nothing to report (behind=${behind.join(', ') || 'none'}, age=${ageDays}d).`)
               return
             }
@@ -203,6 +236,7 @@ jobs:
               staleTooLong
                 ? `⏳ Behind for more than ${graceDays} days: ${behind.join(', ')}. A release that never reaches users is the failure this watch exists to catch.`
                 : '',
+              ratingNote,
             ].filter(Boolean).join('\n')
 
             if (issue) {
