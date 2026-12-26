@@ -149,7 +149,7 @@ export const DOCS_SECTIONS: ReadonlyArray<DocsSection> = [
         id: 'supported-stores',
         heading: 'Supported stores',
         paragraphs: [
-            'Caramel’s catalog holds over 100,000 coupon codes across more than 4,000 online stores, and it is refreshed continuously as new codes are found and dead ones are retired.',
+            'Caramel’s catalog holds over 100,000 coupon codes across more than 4,000 online stores, and it is refreshed continuously as new codes are found and dead ones are retired. At more than 3,000 of those stores the extension also tries the codes for you at checkout.',
             'You can search the supported stores, browse them A to Z, or open a store’s own page (for example /coupons/amazon.com) to see its codes.',
         ],
         links: [
