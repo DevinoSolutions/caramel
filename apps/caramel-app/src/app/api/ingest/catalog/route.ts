@@ -66,7 +66,13 @@ export const POST = withRoute(
         // GET /api/extension/supported-stores serves a 5-min in-process cache
         // of the serialized store_configs projection; drop it the moment a
         // push changes that table so new selectors are live on the next hit.
-        if (result.storeConfigs.upserted > 0) resetSupportedStoresCache()
-        return NextResponse.json({ ok: true, applied: result }, { status: 200 })
+        const dryRun = body.dryRun === true
+        if (result.storeConfigs.upserted > 0 && !dryRun) {
+            resetSupportedStoresCache()
+        }
+        return NextResponse.json(
+            { ok: true, applied: result, ...(dryRun ? { dryRun } : {}) },
+            { status: 200 },
+        )
     },
 )

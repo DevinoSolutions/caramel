@@ -4,7 +4,7 @@ import { isReassignedCouponId } from '@/lib/catalog/reassignedCouponIds'
 import { VISIBLE_COUPON_STATUSES } from '@/lib/coupons'
 import { listStoreCoupons, listStoreSitemapEntries } from '@/lib/couponsRepo'
 import prisma from '@/lib/prisma'
-import { afterAll, afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 // W3b integration — applyCatalogRows exercised against the REAL prisma client +
 // live local Postgres (:28005), catalog tables migrated (the harness/CI runs
@@ -320,6 +320,118 @@ describe('applyCatalogRows — reassignCollidingIds re-keys a colliding coupon (
         expect(r.coupons.skippedIdMismatchIds).toEqual([clash])
         expect(r.coupons.reassignedIds).toEqual([])
         expect(await prisma.coupon.count({ where: { site: SITE } })).toBe(1)
+    })
+})
+
+describe('applyCatalogRows — adoptCollidingIds brings a tested code to the row that lists it (real pg, T-5016)', () => {
+    const SITE = 'adopt-itest.example'
+    const CLASH = '800000085'
+    const TWIN = '800000086'
+    const verdict = (over: Partial<Parameters<typeof coupon>[2]> = {}) =>
+        coupon(CLASH, '2026-12-20T09:00:00.000Z', {
+            site: SITE,
+            code: 'NEWYEAR',
+            status: 'valid',
+            ...over,
+        })
+    const read = (id: string) => prisma.coupon.findUnique({ where: { id } })
+    beforeEach(async () => {
+        await applyCatalogRows(
+            push([
+                coupon(CLASH, '2026-08-03T02:33:07.000Z', {
+                    site: 'vitabiotics.com',
+                    code: 'GPN10',
+                    status: 'pending',
+                }),
+                coupon(TWIN, '2026-08-03T02:33:07.000Z', {
+                    site: SITE,
+                    code: 'NewYear',
+                    status: 'pending',
+                }),
+            ]),
+        )
+    })
+    afterEach(async () => {
+        await prisma.coupon.deleteMany({ where: { site: SITE } })
+    })
+
+    it('a dry run answers the counts and leaves both rows byte-for-byte', async () => {
+        const before = [await read(CLASH), await read(TWIN)]
+
+        const dry = await applyCatalogRows({
+            ...push([verdict()]),
+            adoptCollidingIds: true,
+            dryRun: true,
+        })
+
+        expect(dry.gated).toBe(false)
+        if (dry.gated) return
+        expect(dry.coupons).toMatchObject({ updated: 1, adopted: 1 })
+        expect([await read(CLASH), await read(TWIN)]).toEqual(before)
+    })
+
+    it('updates the listing row, keeps the row that holds the id, and a later push without the flag reaches it too', async () => {
+        const holder = await read(CLASH)
+
+        const first = await applyCatalogRows({
+            ...push([verdict()]),
+            adoptCollidingIds: true,
+        })
+
+        expect(first.gated).toBe(false)
+        if (first.gated) return
+        expect(first.coupons).toMatchObject({
+            updated: 1,
+            adopted: 1,
+            reassigned: 0,
+            reassignedIds: [{ id: CLASH, catalogId: TWIN }],
+        })
+        expect(await read(TWIN)).toMatchObject({
+            status: 'valid',
+            supplierId: CLASH,
+        })
+        expect(await read(CLASH)).toEqual(holder)
+
+        // force: one hidden code is more than 20 % of this small catalog.
+        await applyCatalogRows(
+            push(
+                [
+                    coupon(CLASH, '2026-12-21T09:00:00.000Z', {
+                        site: SITE,
+                        code: 'NEWYEAR',
+                        status: 'invalid',
+                    }),
+                ],
+                true,
+            ),
+        )
+        expect(await read(TWIN)).toMatchObject({ status: 'invalid' })
+        expect(await read(CLASH)).toEqual(holder)
+        expect(await prisma.coupon.count({ where: { site: SITE } })).toBe(1)
+    })
+
+    it("never takes over a shopper's code", async () => {
+        await prisma.coupon.update({
+            where: { id: TWIN },
+            data: { submissionSource: 'manual' },
+        })
+
+        const result = await applyCatalogRows({
+            ...push([verdict()]),
+            adoptCollidingIds: true,
+        })
+
+        expect(result.gated).toBe(false)
+        if (result.gated) return
+        expect(result.coupons).toMatchObject({
+            updated: 0,
+            adopted: 0,
+            skippedIdMismatchIds: [CLASH],
+        })
+        expect(await read(TWIN)).toMatchObject({
+            status: 'pending',
+            supplierId: null,
+        })
     })
 })
 
