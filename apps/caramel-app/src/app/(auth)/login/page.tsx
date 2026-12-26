@@ -1,7 +1,10 @@
+import { auth } from '@/lib/auth/auth'
 import { safeReturnPath } from '@/lib/auth/safeReturnPath'
 import { oauthAuthorizeContinuation } from '@/lib/mcp/authorizeContinuation'
 import { ogCardMeta } from '@/lib/og/ogCards'
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 import LoginPageClient from './LoginPageClient'
 
 /* Brand-first title: the query this page can realistically win is "caramel
@@ -75,6 +78,12 @@ export default async function Login({
     // after sign-in, resume its authorize request instead of the home page.
     const returnPath =
         oauthAuthorizeContinuation(allParams) ?? safeReturnPath(next)
+    // A verification link signs the visitor in and leads here: go on to the
+    // page they signed up from instead of asking them to sign in again.
+    if (verified === 'true' && !error) {
+        const session = await auth.api.getSession({ headers: await headers() })
+        if (session) redirect(returnPath)
+    }
     return (
         <LoginPageClient
             verified={verified}

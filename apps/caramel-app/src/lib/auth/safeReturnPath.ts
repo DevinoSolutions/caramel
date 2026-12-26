@@ -27,6 +27,14 @@ export function safeReturnPath(raw: string | undefined | null): string {
     }
 }
 
+/** Where a verification mail's link leads: the sign-in page, which says when a
+ *  link has expired and sends a visitor it just signed in on to `returnPath`. */
+export function verifiedReturnUrl(returnPath: string): string {
+    return returnPath !== '/'
+        ? `/login?verified=true&next=${encodeURIComponent(returnPath)}`
+        : '/login?verified=true'
+}
+
 function hasBackslashOrControl(s: string): boolean {
     for (let i = 0; i < s.length; i++) {
         const c = s.charCodeAt(i)

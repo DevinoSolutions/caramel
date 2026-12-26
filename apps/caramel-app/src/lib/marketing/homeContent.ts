@@ -241,7 +241,7 @@ export const HOME_CONTRIBUTIONS = [
         title: 'Store Requests',
         desc: 'Request support for new e-commerce platforms and stores',
         action: 'Request Store',
-        href: 'https://github.com/DevinoSolutions/caramel/issues/new?assignees=&labels=store-request&projects=&template=store-request.md&title=%5BStore+Request%5D+Add+support+for+',
+        href: '/supported-stores',
     },
     {
         title: 'Bug Reports',

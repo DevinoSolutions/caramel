@@ -368,8 +368,14 @@ export default function OpenSourceSection() {
                                             </p>
                                             <m.a
                                                 href={contribution.href}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
+                                                {...(contribution.href.startsWith(
+                                                    '/',
+                                                )
+                                                    ? {}
+                                                    : {
+                                                          target: '_blank',
+                                                          rel: 'noopener noreferrer',
+                                                      })}
                                                 className="from-caramel inline-flex items-center rounded-full bg-gradient-to-r to-orange-600 px-6 py-3 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:shadow-xl"
                                                 whileHover={{
                                                     scale: 1.05,

@@ -11,6 +11,7 @@ import {
 import PasswordField from '@/components/auth/PasswordField'
 import SocialSignIn from '@/components/auth/SocialSignIn'
 import { signUp } from '@/lib/auth/client'
+import { verifiedReturnUrl } from '@/lib/auth/safeReturnPath'
 import { firstPasswordFailure } from '@/lib/passwordRules'
 import { usePageIsReady } from '@/lib/usePageIsReady'
 import { useFormik } from 'formik'
@@ -85,6 +86,7 @@ export default function SignupPageClient({
                     email: email.trim().toLowerCase(),
                     password,
                     username: username.trim().toLowerCase(),
+                    callbackURL: verifiedReturnUrl(returnPath),
                 })
 
                 if (result?.error) {
@@ -138,7 +140,7 @@ export default function SignupPageClient({
                 </p>
             }
         >
-            <SocialSignIn verb="Sign up" />
+            <SocialSignIn verb="Sign up" callbackURL={returnPath} />
             <AuthDivider />
 
             <form
