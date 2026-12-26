@@ -11,6 +11,15 @@ In production the browser SDK talks to **`/_t/k3v`** on our own origin instead o
 - `ui_host` stays the real PostHog host (toolbar and links); the server SDK (`posthog-node`) keeps talking to the real host directly.
 - posthog-js POSTs to endpoints with a trailing slash (`/_t/k3v/i/v0/e/`), so `next.config.mjs` sets `skipTrailingSlashRedirect: true`. That flag is global; `src/middleware.ts` therefore 308s `/foo/` to `/foo` itself for everything except `/` and the telemetry prefix (`trailingSlashRedirectPath`, one redirect together with the www/https canonicalisation).
 
+## Our own visits are marked, not dropped
+
+`src/lib/analytics/ownVisits.ts` puts two properties on every browser event, with the same names in every Devino app (T-29260); PostHog's "Filter out internal and test users" already reads both:
+
+- `is_internal: "true"`: one of our own browsers. Open any page once with `?internal=1`; the browser remembers it. `?internal=0` forgets it.
+- `automated_browser: true`: a program drives the browser (`navigator.webdriver`).
+
+Events the server sends carry neither.
+
 ## First touch: `cm_ft`
 
 `captureFirstTouch()` (`firstTouch.ts`) records the visitor's first campaign context once: `utm_*`, `ref`, ad click ids (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`, `ttclid`), external `referrer_domain`, `landing_path`, `captured_at`.

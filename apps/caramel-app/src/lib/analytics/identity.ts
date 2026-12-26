@@ -29,6 +29,7 @@ import {
     identityPayloadSignature,
     type IdentityUser,
 } from './identityProperties'
+import { registerOwnVisitMarks } from './ownVisits'
 import {
     isPosthogActive,
     startPosthogLoad,
@@ -201,11 +202,12 @@ export function initPosthogBrowser(): boolean {
 
 /**
  * Every super property this app puts on its events: the base ones (app id,
- * version, environment, platform) and, inside the native app shell (T-10055),
- * the shell's platform, version and build. Registered at init (withPosthog
- * drops tasks made before startPosthogLoad(), so an effect elsewhere can run
- * first and lose the registration) and again right after posthog.reset(),
- * which clears every super property and does not rerun init.
+ * version, environment, platform), the shell's platform, version and build
+ * inside the native app shell (T-10055), and the marks of our own visits
+ * (./ownVisits.ts). Registered at init (withPosthog drops tasks made before
+ * startPosthogLoad(), so an effect elsewhere can run first and lose the
+ * registration) and again right after posthog.reset(), which clears every super
+ * property and does not rerun init.
  */
 function registerSuperProperties(posthog: PostHog, environment: string): void {
     posthog.register({
@@ -218,6 +220,7 @@ function registerSuperProperties(posthog: PostHog, environment: string): void {
         typeof navigator === 'undefined' ? '' : String(navigator.userAgent),
     )
     if (appShell) posthog.register(appShellSuperProperties(appShell))
+    if (typeof window !== 'undefined') registerOwnVisitMarks(posthog)
 }
 
 export function initPosthogInstance(

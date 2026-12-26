@@ -25,6 +25,7 @@ const WORDS = 'fake-shop-of-jane-doe'
 function productionOptions(): Partial<PostHogConfig> {
     const client = {
         init: vi.fn(),
+        unregister: vi.fn(),
         register: vi.fn(),
         get_session_id: vi.fn(() => 'session-test'),
         get_distinct_id: vi.fn(() => 'distinct-test'),
