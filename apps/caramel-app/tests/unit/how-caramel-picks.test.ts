@@ -43,7 +43,7 @@ describe('how Caramel picks a code', () => {
                 ' ',
             )
             expect(text, file).not.toMatch(
-                /keeps the one (with|that gives) the (best|biggest) discount|keeps the one that saves you most/,
+                /keeps the one (with|that gives) the (best|biggest) discount|keeps the one that saves you most|always get the best deal|applies the best deals automatically/,
             )
         }
     })

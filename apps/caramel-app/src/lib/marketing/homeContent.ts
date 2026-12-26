@@ -29,7 +29,7 @@ export const HOME_FEATURES = [
     {
         title: 'Automated Coupon Application',
         desc: 'Saves you money by finding and applying the best coupon codes.',
-        detail: 'We monitor thousands of coupon codes across 4,000+ stores, ensuring you always get the best deal without lifting a finger.',
+        detail: 'We monitor thousands of coupon codes across 4,000+ stores, and the extension tries them for you at checkout.',
     },
     {
         title: 'Privacy-First & Transparent',
