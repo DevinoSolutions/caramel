@@ -1,8 +1,7 @@
 'use client'
 
+import ProfileInstallLink from '@/components/profile/ProfileInstallLink'
 import ProfileSection from '@/components/profile/ProfileSection'
-import { trackGrowthEvent } from '@/lib/analytics/growthEvents'
-import { CHROME_WEB_STORE_URL } from '@/lib/brandLinks'
 import {
     bodyTextClasses,
     secondaryButtonClasses,
@@ -38,7 +37,7 @@ export default function GetStartedChecklist({
                 overview.hasExtensionActivity || !canAdvertiseInstall(surface),
             title: 'Install the Caramel extension',
             body: 'Caramel finds and applies codes at checkout for you.',
-            cta: { label: 'Get the extension', href: CHROME_WEB_STORE_URL },
+            cta: null, // ProfileInstallLink knows the visitor's store
         },
         {
             key: 'follow',
@@ -92,27 +91,8 @@ export default function GetStartedChecklist({
                                 </p>
                                 {step.done ? null : (
                                     <div className="mt-3">
-                                        {step.cta.href.startsWith('http') ? (
-                                            <a
-                                                href={step.cta.href}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                onClick={() =>
-                                                    trackGrowthEvent(
-                                                        'install_cta_click',
-                                                        {
-                                                            store: 'chrome',
-                                                            placement:
-                                                                'profile_checklist',
-                                                        },
-                                                    )
-                                                }
-                                                className={
-                                                    secondaryButtonClasses
-                                                }
-                                            >
-                                                {step.cta.label}
-                                            </a>
+                                        {step.cta === null ? (
+                                            <ProfileInstallLink placement="profile_checklist" />
                                         ) : (
                                             <Link
                                                 href={step.cta.href}

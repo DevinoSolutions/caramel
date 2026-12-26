@@ -324,7 +324,7 @@ test.describe('Auth Flows — before any JavaScript runs', () => {
         await page.goto('/verify?signup=success')
 
         await expect(
-            page.getByText(/we've sent a verification link/i),
+            page.getByText(/a verification link is on its way/i),
         ).toBeVisible()
         await expect(page.getByText(/didn't get it/i)).toBeVisible()
     })
@@ -347,9 +347,21 @@ test.describe('Auth Flows — Verify Page', () => {
         await page.goto('/verify?signup=success')
 
         await expect(
-            page.getByText(/we've sent a verification link/i),
+            page.getByText(/a verification link is on its way/i),
         ).toBeVisible()
         await expect(page.getByText(/didn't get it/i)).toBeVisible()
+        // Somebody who already has an account gets no link, so the page says it
+        // to everybody and offers the two ways in. It never says whether THIS
+        // address has an account.
+        await expect(
+            page.getByText(/already have an account with this email/i),
+        ).toBeVisible()
+        await expect(
+            page.getByRole('link', { name: 'Sign in', exact: true }),
+        ).toHaveAttribute('href', '/login')
+        await expect(
+            page.getByRole('link', { name: 'reset your password' }),
+        ).toHaveAttribute('href', '/forgot-password')
     })
 
     test('verify page without params shows default messaging', async ({
