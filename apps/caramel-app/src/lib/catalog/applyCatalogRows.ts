@@ -99,7 +99,9 @@
 // DIFFERENT coupon while the catalog lists it (same site and code) under
 // another id is applied to that row, under the usual only-if-newer, referral
 // and tombstone rules, and the row records the pushed id in `supplier_id`, so
-// every later push reaches it too. Never a shopper's row, never a row that
+// every later push reaches it too. Only a seed row inside the colliding band: any
+// other row is the pipeline's own coupon of that id, and another spelling's
+// result must not overwrite it. Never a shopper's row, never a row that
 // already belongs to another pushed id, never a row whose own id is pushed or a
 // code listed on several rows: those stay `skippedIdMismatch`. A coupon listed
 // nowhere is inserted under a fresh id, as with `reassignCollidingIds`.
@@ -111,6 +113,7 @@ import { Prisma } from '@/generated/prisma/client'
 import type { IngestCatalogPayload } from '@/lib/catalog/ingestSchemas'
 import {
     REASSIGNED_COUPON_ID_SEQUENCE,
+    isCollidingSeedId,
     isReassignedCouponId,
 } from '@/lib/catalog/reassignedCouponIds'
 import { couponInputNamesOtherField } from '@/lib/catalog/storeConfigSanity'
@@ -120,7 +123,6 @@ import {
     isReferralCoupon,
 } from '@/lib/coupons'
 import prisma from '@/lib/prisma'
-import { SHOPPER_COUPON_ID_FLOOR } from '@/lib/shopperCoupons'
 
 /** The tombstone-gate detail returned (409) when a push is refused. */
 export interface CatalogGate {
@@ -631,9 +633,7 @@ async function findAdoptableIds(
         for (const { pushed_id, id, adoptable } of found) {
             // An unusable twin still counts, so the coupon stays skipped.
             const usable =
-                adoptable &&
-                !pushedIds.has(id) &&
-                BigInt(id) < BigInt(SHOPPER_COUPON_ID_FLOOR)
+                adoptable && !pushedIds.has(id) && isCollidingSeedId(id)
             const list = twins.get(pushed_id) ?? []
             list.push(usable ? id : '')
             twins.set(pushed_id, list)

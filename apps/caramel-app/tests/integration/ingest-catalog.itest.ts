@@ -326,7 +326,7 @@ describe('applyCatalogRows — reassignCollidingIds re-keys a colliding coupon (
 describe('applyCatalogRows — adoptCollidingIds brings a tested code to the row that lists it (real pg, T-5016)', () => {
     const SITE = 'adopt-itest.example'
     const CLASH = '800000085'
-    const TWIN = '800000086'
+    const TWIN = '80086' // inside the colliding band
     const verdict = (over: Partial<Parameters<typeof coupon>[2]> = {}) =>
         coupon(CLASH, '2026-12-20T09:00:00.000Z', {
             site: SITE,

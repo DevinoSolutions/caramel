@@ -82,13 +82,15 @@ the identical path.
   `reassignedIds: [{ id, catalogId }]`. The stored row holding the pushed id is
   never written.
 - `adoptCollidingIds` (optional, default `false`, not with `insertOnly`, else 422) is the same repair for a push that carries tested codes (T-5016). When
-  the pushed id holds a DIFFERENT coupon and exactly one other row lists the
-  same site and code, the result is applied to that row under the usual
+  the pushed id holds a DIFFERENT coupon and exactly one other row, a seed row
+  with an id in 74351..103514, lists the same site and code, the result is applied to that row under the usual
   only-if-newer, referral and tombstone rules, and the row records the pushed id
   in `coupons.supplier_id`, so every later push reaches it without the flag.
   Counted in `adopted`, each pair in `reassignedIds`. A coupon listed nowhere is
   inserted under a fresh id, as with `reassignCollidingIds`. Still
-  `skippedIdMismatch`: a code a shopper sent in, a row that already belongs to
+  `skippedIdMismatch`: a row outside that band (the pipeline's own coupon of
+  that id, so another spelling's result must not overwrite it), a code a shopper
+  sent in, a row that already belongs to
   another pushed id, a row whose own id is in the same push, and a code listed on
   several rows.
 - `dryRun` (optional, default `false`) classifies and writes as asked, then rolls

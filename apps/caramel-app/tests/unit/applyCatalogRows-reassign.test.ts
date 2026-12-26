@@ -477,7 +477,7 @@ describe('reassignCollidingIds contract', () => {
 
 describe('applyCatalogRows adoptCollidingIds - a tested code whose id holds another coupon still gets its result onto the store page', () => {
     // prod shape: the seed gave 100056 to another store's code, and the
-    // catalog lists the tested code under 2001.
+    // catalog lists the tested code under 90001.
     const holder = () => row('100056', 'vitabiotics.com', 'GPN10')
     const tested = (over: Partial<IngestCoupon> = {}) =>
         pending('100056', 'udemy.com', 'NEWYEAR', {
@@ -502,7 +502,7 @@ describe('applyCatalogRows adoptCollidingIds - a tested code whose id holds anot
             .map(c => c.values)
 
     it('writes the result to the row that lists the code, and that row remembers the pushed id', async () => {
-        state.catalog = [holder(), row('2001', 'udemy.com', 'newyear')]
+        state.catalog = [holder(), row('90001', 'udemy.com', 'newyear')]
 
         const result = await send([tested()])
 
@@ -512,17 +512,17 @@ describe('applyCatalogRows adoptCollidingIds - a tested code whose id holds anot
             adopted: 1,
             reassigned: 0,
             skippedIdMismatch: 0,
-            reassignedIds: [{ id: '100056', catalogId: '2001' }],
+            reassignedIds: [{ id: '100056', catalogId: '90001' }],
         })
         expect(written()).toMatchObject([
-            { id: '2001', status: 'valid', upsert: true },
+            { id: '90001', status: 'valid', upsert: true },
         ])
-        expect(recorded()).toEqual([['2001', '100056']])
+        expect(recorded()).toEqual([['90001', '100056']])
         expect(state.minted).toBe(0)
     })
 
     it('never overwrites a newer result, but still remembers the id for the next push', async () => {
-        const newer = row('2001', 'udemy.com', 'NEWYEAR')
+        const newer = row('90001', 'udemy.com', 'NEWYEAR')
         newer.updated_at = new Date('2026-12-20T00:00:00.000Z')
         state.catalog = [holder(), newer]
 
@@ -534,13 +534,13 @@ describe('applyCatalogRows adoptCollidingIds - a tested code whose id holds anot
             adopted: 1,
         })
         expect(written()).toEqual([])
-        expect(recorded()).toEqual([['2001', '100056']])
+        expect(recorded()).toEqual([['90001', '100056']])
     })
 
     it.each<[string, CatalogRow[], IngestCoupon[]]>([
         [
             'a code a shopper sent in',
-            [{ ...row('2001', 'udemy.com', 'NEWYEAR'), shopper: true }],
+            [{ ...row('90001', 'udemy.com', 'NEWYEAR'), shopper: true }],
             [],
         ],
         [
@@ -549,22 +549,32 @@ describe('applyCatalogRows adoptCollidingIds - a tested code whose id holds anot
             [],
         ],
         [
+            "the pipeline's own coupon of that id, below the colliding band",
+            [row('74350', 'udemy.com', 'NEWYEAR')],
+            [],
+        ],
+        [
+            "the pipeline's own coupon of that id, above the colliding band",
+            [row('103515', 'udemy.com', 'NEWYEAR')],
+            [],
+        ],
+        [
             'a row that already belongs to another pushed id',
-            [row('2001', 'udemy.com', 'NEWYEAR', '77777')],
+            [row('90001', 'udemy.com', 'NEWYEAR', '77777')],
             [],
         ],
         [
             'a code listed on two rows',
             [
-                row('2001', 'udemy.com', 'NEWYEAR'),
-                row('2002', 'udemy.com', 'NewYear'),
+                row('90001', 'udemy.com', 'NEWYEAR'),
+                row('90002', 'udemy.com', 'NewYear'),
             ],
             [],
         ],
         [
             'a row whose own id is in the same push',
-            [row('2001', 'udemy.com', 'NEWYEAR')],
-            [pending('2001', 'udemy.com', 'NEWYEAR')],
+            [row('90001', 'udemy.com', 'NEWYEAR')],
+            [pending('90001', 'udemy.com', 'NEWYEAR')],
         ],
     ])('leaves alone and logs as skipped: %s', async (_, rows, also) => {
         state.catalog = [holder(), ...rows]
@@ -598,7 +608,7 @@ describe('applyCatalogRows adoptCollidingIds - a tested code whose id holds anot
     })
 
     it('changes nothing for a push without the flag', async () => {
-        state.catalog = [holder(), row('2001', 'udemy.com', 'NEWYEAR')]
+        state.catalog = [holder(), row('90001', 'udemy.com', 'NEWYEAR')]
 
         const result = await send([tested()], {})
 
@@ -615,7 +625,7 @@ describe('applyCatalogRows adoptCollidingIds - a tested code whose id holds anot
     it('answers a dry run with the same counts, rolls the transaction back and draws no id', async () => {
         state.catalog = [
             holder(),
-            row('2001', 'udemy.com', 'NEWYEAR'),
+            row('90001', 'udemy.com', 'NEWYEAR'),
             row('100057', 'vitabiotics.com', 'OTHER'),
         ]
         let rolledBack = false
