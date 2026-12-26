@@ -304,3 +304,19 @@ endpoint directly (a later workstream).
   under the only-if-newer ingest rule). Switching the display to `workCount` is
   **deferred pending UX sign-off** and carries a `TODO:` marker at the display
   site.
+
+## `POST /api/ingest/last-real-tries`
+
+Fills in `last_real_try_at` + `last_real_try_result` for codes the catalog
+already holds, without a catalog push (T-28514). Same bearer as above.
+
+- Body: `{ rows: [{ id, site, code, at, result }] }`, 1 to 1000 rows. `at` is an
+  ISO datetime with offset, `result` is `works` or `refused`.
+- It sets those two columns and nothing else, `updated_at` included, so it never
+  brings back an expired code, hides one or moves one in a list.
+- A row is written only when id, site and code match the stored coupon (letter
+  case ignored) and the pushed try is newer than the stored one. Nothing is ever
+  inserted.
+- `200 { ok, received, changed, unchanged, otherCoupon, notFound }`: `unchanged`
+  already held this try or a newer one, `otherCoupon` is an id stored with another
+  site or code.
