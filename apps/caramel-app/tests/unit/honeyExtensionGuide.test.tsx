@@ -179,6 +179,21 @@ describe('SourceRefList', () => {
 })
 
 describe('/honey-extension page', () => {
+    // Until 2026-12-26 the Caramel column was off the screen on a phone: the
+    // table kept 576px and slid sideways in its own box.
+    it('puts both answers side by side on a phone, under a header that stays visible', () => {
+        const { container } = mount()
+        const table = container.querySelector('table')
+        expect(table?.className).toMatch(/(^| )sm:min-w-/)
+        expect(table?.className).not.toMatch(/(^| )min-w-/)
+        const rows = Array.from(table?.querySelectorAll('tr') ?? [])
+        expect(rows).toHaveLength(HONEY_VS_CARAMEL.length + 1)
+        for (const row of rows) {
+            expect(row.className).toContain('max-sm:grid-cols-2')
+            expect(row.children).toHaveLength(3)
+        }
+    })
+
     it('has one h1 without "alternative", the summary, and numbered sources that resolve', () => {
         const { container } = mount()
         const h1s = container.querySelectorAll('h1')
