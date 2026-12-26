@@ -298,7 +298,7 @@ describe('Markdown document responses', () => {
         vi.mocked(listStoreCoupons).mockResolvedValue({
             coupons: [],
             total: 0,
-            facts,
+            facts: { ...facts, provenCodes: 0, indexabilityCodes: 0 },
             hasSupplierRow: false,
             lastRealTries: new Map(),
         })
