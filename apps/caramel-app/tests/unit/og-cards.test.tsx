@@ -511,7 +511,9 @@ describe('every public page has its own link-preview card', () => {
     it('a page that declares openGraph names the site in it', () => {
         const nameless = pages
             .filter(page => page.source.includes('openGraph: {'))
-            .filter(page => !/siteName: (?:'Caramel'|APP_NAME)/.test(page.source))
+            .filter(
+                page => !/siteName: (?:'Caramel'|APP_NAME)/.test(page.source),
+            )
             .map(page => page.route)
         expect(nameless).toEqual([])
     })
