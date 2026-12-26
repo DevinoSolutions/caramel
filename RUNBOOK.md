@@ -371,8 +371,10 @@ mass-expiry is legitimate (e.g. a genuine large delisting), then re-runs with
 **Catalog freshness.** Check it any time via `GET /api/health/db` — the
 `catalog` check's `details` carries `{count, freshestUpdatedAt, ageMinutes,
 stale}`. `stale: true` (newest row older than 48h by default, tunable per
-deploy via `CATALOG_MAX_AGE_HOURS`) is observability only; it never fails the
-check. Only an empty or unreachable catalog is a `503`.
+deploy via `CATALOG_MAX_AGE_HOURS`) never fails the check, but it sends one
+Sentry message ("Coupon catalog: no new data from the supplier", at most every
+6 hours per process). It rings only when something calls this route. Only an
+empty or unreachable catalog is a `503`.
 
 ## Post-deploy smoke check
 

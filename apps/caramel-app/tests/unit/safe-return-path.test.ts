@@ -29,6 +29,21 @@ describe('safeReturnPath', () => {
         expect(safeReturnPath('//evil.com/path')).toBe('/')
     })
 
+    it.each([
+        '/.//evil.com',
+        '/x/..//evil.com',
+        '/%2e//evil.com',
+        '/./%2E%2e//evil.com/path',
+    ])('rejects %s, which the URL parser shortens to another site', path => {
+        expect(safeReturnPath(path)).toBe('/')
+    })
+
+    it('keeps a dot path that stays on this site', () => {
+        expect(safeReturnPath('/x/../coupons/nike.com')).toBe(
+            '/coupons/nike.com',
+        )
+    })
+
     it('rejects scheme injection via colon', () => {
         expect(safeReturnPath('/javascript:alert(1)')).toBe('/')
     })

@@ -16,6 +16,9 @@ export function safeReturnPath(raw: string | undefined | null): string {
         const parsed = new URL(trimmed, PLACEHOLDER)
         if (parsed.origin !== PLACEHOLDER) return '/'
         if (!parsed.pathname.startsWith('/')) return '/'
+        // "/.//evil.com" passes every check above, and the parser turns it into
+        // "//evil.com": what is returned would then be another site's address.
+        if (parsed.pathname.startsWith('//')) return '/'
         // Reject scheme-like first segments (/javascript:..., /data:...)
         if (/^\/[^/]*:/.test(parsed.pathname)) return '/'
         const lower = parsed.pathname.toLowerCase()

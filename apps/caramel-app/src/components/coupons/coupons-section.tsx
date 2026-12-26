@@ -128,7 +128,7 @@ export default function CouponsSection({
     const sidebarDescription = storeDomain
         ? codesOnly
             ? `Coupon codes for ${storeDomain}. They only work for specific products, so copy the one that matches your item.`
-            : `Save at ${storeDomain} with coupon codes. Caramel applies the best deals automatically at checkout.`
+            : `Save at ${storeDomain} with coupon codes. The Caramel extension tries them for you at checkout.`
         : COUPONS_BODY.sidebarDescription
 
     useEffect(() => {
@@ -137,9 +137,9 @@ export default function CouponsSection({
 
     // Codes shoppers keep reporting as not working (coupons.ts keepsFailing,
     // flagged server-side) are collapsed behind a disclosure at the END of a
-    // STORE's list instead of mixed into it (DESIGN.md §2(q)). Only a store-
-    // scoped list is ordered so they form its tail (couponsRepo
-    // storeRankingOrderSql); the site-less browse list keeps them in place.
+    // STORE's list instead of mixed into it (DESIGN.md §2(q)). Every list is
+    // ordered so they come last (couponsRepo storeRankingOrderSql); only a
+    // store's list collapses them.
     //
     // The collapsed codes loaded so far are ALWAYS rendered (inside the
     // disclosure's hidden region, so they are in the server HTML too); while more

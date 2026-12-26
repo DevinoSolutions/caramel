@@ -442,7 +442,7 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         await listCoupons({ limit: 10, skip: 0, search: 'Nike' })
         const named = listQuery()
         expect(orderBy(named.sql)).toMatch(
-            /^ORDER BY \(site = \? OR site LIKE \?\) DESC, \(id IN/,
+            /^ORDER BY \(site = \? OR site LIKE \?\) IS TRUE DESC, \(id IN/,
         )
         expect(named.values).toEqual(expect.arrayContaining(['nike', 'nike.%']))
 

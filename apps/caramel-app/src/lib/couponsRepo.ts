@@ -279,7 +279,8 @@ const storeRankingOrderSql = () =>
 const searchedStoreFirstSql = (search: string | undefined) => {
     const name = search ? storeSearchTerm(search) : ''
     if (!/^[a-z0-9][a-z0-9.-]*$/.test(name)) return Prisma.empty
-    return Prisma.sql`(site = ${name} OR site LIKE ${`${likeLiteral(name)}.%`}) DESC, `
+    // IS TRUE: a code without a store compares as NULL, which DESC puts first.
+    return Prisma.sql`(site = ${name} OR site LIKE ${`${likeLiteral(name)}.%`}) IS TRUE DESC, `
 }
 
 /**
