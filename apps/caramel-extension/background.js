@@ -28,6 +28,7 @@ import {
     finderFlagMemoryEntry,
 } from './finder-flag-memory.js'
 import { saveInstallId } from './install-attribution.js'
+import { resolveAllSitesGranted } from './permissions-api.js'
 import { caramelTabHandoffs } from './tab-handoff.js'
 // The server's own redaction rules (T-9959), bundled from the app so the cart
 // rows, the box-pick outline and a store's refusal are cleaned BEFORE they
@@ -154,6 +155,18 @@ export const welcomeUrl = (store, version, iid) =>
         'welcome?' +
             new URLSearchParams({ src: 'ext', store, v: version, iid }),
     )
+
+// The page the first install opens. Firefox alone can install us without site
+// access, and then no script of ours runs on any page, our own /welcome
+// included: the website can neither see the problem nor ask for the access. So
+// that install starts on our own page (entrypoints/site-access), which says it,
+// asks, and goes on to /welcome. "Could not tell" (null) opens /welcome.
+const firefoxFirstPageUrl = async welcome => {
+    if ((await resolveAllSitesGranted()) !== false) return welcome
+    return currentBrowser.runtime.getURL(
+        `site-access.html?${new URLSearchParams({ next: welcome })}`,
+    )
+}
 
 // Same policy as `logError` in caramel-base.js, which the service worker
 // cannot share (separate context, no content-script files loaded here): a
@@ -1092,21 +1105,30 @@ export function initBackground() {
             saveInstallId(currentBrowser, iid).catch(err =>
                 logError('onInstalledSaveInstallId', err),
             )
-            const url = welcomeUrl(
-                detectStoreChannel(
-                    currentBrowser.runtime.getURL(''),
-                    navigator.userAgent,
-                ),
+            const store = detectStoreChannel(
+                currentBrowser.runtime.getURL(''),
+                navigator.userAgent,
+            )
+            const welcome = welcomeUrl(
+                store,
                 currentBrowser.runtime.getManifest().version,
                 iid,
             )
-            currentBrowser.tabs.create({ url }, () => {
-                if (currentBrowser.runtime.lastError)
-                    logError(
-                        'onInstalledWelcome',
-                        currentBrowser.runtime.lastError,
-                    )
-            })
+            const open = url =>
+                currentBrowser.tabs.create({ url }, () => {
+                    if (currentBrowser.runtime.lastError)
+                        logError(
+                            'onInstalledWelcome',
+                            currentBrowser.runtime.lastError,
+                        )
+                })
+            if (store !== 'firefox') {
+                open(welcome)
+                return
+            }
+            firefoxFirstPageUrl(welcome)
+                .then(open)
+                .catch(err => logError('onInstalledWelcome', err))
         } catch (err) {
             logError('onInstalledWelcome', err)
         }
