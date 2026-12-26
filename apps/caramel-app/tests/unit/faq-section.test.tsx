@@ -84,5 +84,9 @@ describe('FaqSection — visible copy is the source of truth for the JSON-LD', (
         renderAndParseJsonLd()
         expect(screen.getByText(/over 100,000 coupon codes/)).toBeTruthy()
         expect(screen.getByText(/more than 4,000 online stores/)).toBeTruthy()
+        // The page says "3,000+ Supported Stores" higher up; the answer explains both numbers.
+        expect(
+            screen.getByText(/more than 3,000 of those stores the extension/),
+        ).toBeTruthy()
     })
 })

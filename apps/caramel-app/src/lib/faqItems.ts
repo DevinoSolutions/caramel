@@ -79,7 +79,7 @@ export const faqItems: ReadonlyArray<{ question: string; answer: string }> = [
     },
     {
         question: 'How many coupon codes does Caramel have?',
-        answer: "Caramel's catalog holds over 100,000 coupon codes across more than 4,000 online stores, and it is refreshed continuously as new codes are found and dead ones are retired.",
+        answer: "Caramel's catalog holds over 100,000 coupon codes across more than 4,000 online stores, and it is refreshed continuously as new codes are found and dead ones are retired. At more than 3,000 of those stores the extension also tries the codes for you at checkout.",
     },
     {
         question: 'Do I need an account to use Caramel?',
