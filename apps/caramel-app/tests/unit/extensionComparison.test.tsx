@@ -112,8 +112,8 @@ describe('/compare/coupon-extensions page', () => {
                 ),
             ).toEqual(columns.slice(1))
         }
-        expect(table?.className).toMatch(/(^| )lg:min-w-/)
-        expect(table?.className).not.toMatch(/(^| )min-w-/)
+        expect(table?.className).toMatch(/(^| )lg:min-w-0( |$)/)
+        expect(table?.className).toMatch(/(^| )lg:block( |$)/)
     })
 
     it('renders one row header per extension with numbered source links that resolve', () => {

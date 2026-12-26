@@ -184,12 +184,12 @@ describe('/honey-extension page', () => {
     it('puts both answers side by side on a phone, under a header that stays visible', () => {
         const { container } = mount()
         const table = container.querySelector('table')
-        expect(table?.className).toMatch(/(^| )sm:min-w-/)
-        expect(table?.className).not.toMatch(/(^| )min-w-/)
+        expect(table?.className).toMatch(/(^| )sm:min-w-0( |$)/)
+        expect(table?.className).toMatch(/(^| )sm:block( |$)/)
         const rows = Array.from(table?.querySelectorAll('tr') ?? [])
         expect(rows).toHaveLength(HONEY_VS_CARAMEL.length + 1)
         for (const row of rows) {
-            expect(row.className).toContain('max-sm:grid-cols-2')
+            expect(row.className).toMatch(/(^| )sm:grid-cols-2( |$)/)
             expect(row.children).toHaveLength(3)
         }
     })
