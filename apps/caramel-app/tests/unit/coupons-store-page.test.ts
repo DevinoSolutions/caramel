@@ -885,13 +885,12 @@ describe('StoreCouponsPage — a store whose codes the extension never tries', (
     it('says at Amazon that it shows the codes and does not try them', async () => {
         const text = await pageText('amazon.com')
         expect(text).toContain("Caramel shows you its codes but doesn't try")
-        expect(text).not.toMatch(/tries them|automatically at checkout/)
-        expect(text).not.toContain('keeps the one with the biggest')
+        expect(text).not.toMatch(/tries up to|automatically at checkout/)
     })
 
     it('keeps the sentence for every other store', async () => {
         const text = await pageText('nike.com')
-        expect(text).toContain('tries them in the')
+        expect(text).toContain('it tries up to 8 codes')
         expect(text).toContain('automatically at checkout')
     })
 })

@@ -15,6 +15,7 @@ import {
 } from '@/lib/couponsRepo'
 import { BASE_URL } from '@/lib/env.client'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
+import { HOW_CARAMEL_PICKS } from '@/lib/marketing/howCaramelPicks'
 import {
     COUPONS_OG_CARD_ID,
     ogCardMeta,
@@ -498,13 +499,11 @@ export default async function StoreCouponsPage({
                     </p>
                 ) : (
                     <p className="leading-relaxed text-gray-600 dark:text-gray-400">
-                        When you reach checkout on {base}, Caramel looks up the
-                        codes for that store from its own catalog, tries them in
-                        the promo-code field, and keeps the one with the biggest
-                        discount. It never replaces affiliate links, and it
-                        reports back whether a code worked (linked to your
-                        account only when you're signed in) so code rankings
-                        stay accurate for every shopper.
+                        When you tap Caramel&apos;s prompt at checkout on {base}
+                        , {HOW_CARAMEL_PICKS} It never replaces affiliate links,
+                        and it reports back whether a code worked (linked to
+                        your account only when you're signed in) so code
+                        rankings stay accurate for every shopper.
                     </p>
                 )}
             </section>

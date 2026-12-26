@@ -59,7 +59,7 @@ export const faqItems: ReadonlyArray<{ question: string; answer: string }> = [
     },
     {
         question: 'Is Caramel the same as Honey?',
-        answer: "No. Caramel is an independent coupon extension, not affiliated with Honey or PayPal. Like Honey, it looks up coupon codes for the store you are checking out on and applies the best one; unlike Honey, its extension and web app are open source, it contains no affiliate code, and it leaves creators' affiliate links untouched.",
+        answer: "No. Caramel is an independent coupon extension, not affiliated with Honey or PayPal. Like Honey, it looks up coupon codes for the store you are checking out on and tries them for you; unlike Honey, its extension and web app are open source, it contains no affiliate code, and it leaves creators' affiliate links untouched.",
     },
     {
         question: 'How is Caramel different from Honey?',

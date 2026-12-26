@@ -25,6 +25,7 @@ import {
     GITHUB_REPO_URL,
     SAFARI_APP_STORE_URL,
 } from '@/lib/brandLinks'
+import { HOW_CARAMEL_TRIES } from '@/lib/marketing/howCaramelPicks'
 
 export const DOCS_PATH = '/docs'
 
@@ -127,7 +128,7 @@ export const DOCS_SECTIONS: ReadonlyArray<DocsSection> = [
         steps: [
             'You shop normally; Caramel detects a supported store’s checkout page.',
             'It looks up known coupon codes for that store from its own catalog.',
-            'It tries the codes at checkout and keeps the one with the best discount.',
+            HOW_CARAMEL_TRIES,
             'It reports whether a code worked so the catalog’s rankings stay accurate.',
         ],
         links: [

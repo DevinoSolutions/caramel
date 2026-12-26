@@ -31,9 +31,9 @@ export type PlatformAdvantage = {
 }
 
 const AUTO_APPLY: PlatformAdvantage = {
-    text: 'Tries every known code at checkout and keeps the one that saves you most.',
+    text: 'Tries up to 8 codes for you at checkout, so you don’t have to.',
     provenance:
-        'apps/caramel-extension/coupon-apply.js + coupon-runner.js (apply loop, best-total verdict)',
+        'apps/caramel-extension/coupon-apply.js + coupon-runner.js (apply loop: 8 codes at most)',
 }
 
 const TOOLBAR_COUNT: PlatformAdvantage = {
