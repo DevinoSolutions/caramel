@@ -103,11 +103,13 @@ const couponFixture = {
     minimumOrderCurrency: null,
 }
 
-// listStoreCoupons's list rows carry `isSupplier` (submission_source IS NULL).
+// listStoreCoupons's list rows carry `isSupplier` (submission_source IS NULL)
+// and the last real try.
 // A supplier row proves the store is known (the page skips the probe); a
 // shopper-only row does not (the page probes).
-const supplierRow = { ...couponFixture, isSupplier: true }
-const shopperRow = { ...couponFixture, isSupplier: false }
+const noRealTry = { lastRealTryAt: null, lastRealTryResult: null }
+const supplierRow = { ...couponFixture, isSupplier: true, ...noRealTry }
+const shopperRow = { ...couponFixture, isSupplier: false, ...noRealTry }
 
 describe('StoreCouponsPage — CouponListRow + TotalCountRow', () => {
     it('parses production-shaped rows into both the CouponsSection props and the structured-data script', async () => {

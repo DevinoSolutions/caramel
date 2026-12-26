@@ -125,7 +125,8 @@ export function buildIngestPayload(
         // No minimum_order here: the external `coupons` table has no such column
         // (the proof lives in the pipeline's run log), so a bridge replay of a
         // code with a proven minimum turns it back to Unverified until the
-        // pipeline pushes it again.
+        // pipeline pushes it again. No last_real_try_* either (same log), but
+        // there absent means "no opinion", so the stored pair stays.
     }))
 
     const storeConfigs = rows.storeConfigs.map(row => ({

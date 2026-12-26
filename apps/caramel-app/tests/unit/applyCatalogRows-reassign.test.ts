@@ -176,21 +176,21 @@ type Written = {
     upsert: boolean
 }
 
-/** Every coupon row an INSERT carried (19 columns, 20 with supplier_id). */
+/** Every coupon row an INSERT carried (21 columns, 22 with supplier_id). */
 function written(): Written[] {
     const out: Written[] = []
     for (const w of captured.filter(c =>
         c.sql.includes('INSERT INTO coupons'),
     )) {
         const rekeyed = w.sql.includes('supplier_id')
-        const width = rekeyed ? 20 : 19
+        const width = rekeyed ? 22 : 21
         for (let i = 0; i < w.values.length; i += width) {
             out.push({
                 id: w.values[i + ID_AT],
                 code: w.values[i + CODE_AT],
                 site: w.values[i + SITE_AT],
                 status: w.values[i + STATUS_AT],
-                supplierId: rekeyed ? w.values[i + 19] : null,
+                supplierId: rekeyed ? w.values[i + 21] : null,
                 upsert: w.sql.includes('DO UPDATE'),
             })
         }

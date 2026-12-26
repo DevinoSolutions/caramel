@@ -47,6 +47,7 @@ import {
     KEEPS_FAILING_MIN_FAIL_WEIGHT,
     MINIMUM_SPEND_STATUS,
     PROVEN_COUPON_STATUSES,
+    REAL_TRY_RESULTS,
     REFUSED_MIN_FAIL_WEIGHT,
     RESTRICTED_COUPON_STATUSES,
     SOURCE_DROPPED_MIN_DAYS,
@@ -493,13 +494,25 @@ export type StoreCouponFacts = {
     lastUpdated: Date | null
 }
 
+/** The last time a code was really tried in the shop: the shop took it, or the
+ *  shop itself said no. An inconclusive check is neither, so `at` can be older
+ *  than the code's last check and `result` can disagree with its status. */
+type LastRealTry = {
+    at: Date
+    result: (typeof REAL_TRY_RESULTS)[number]
+}
+
 /** (marketing)/coupons/[store]/page.tsx — SSR store page, fixed PAGE_SIZE, no pagination/search/type/keyword.
  *
  *  `hasSupplierRow`: at least one RETURNED row is a supplier row (not
  *  shopper-submitted), which already proves the store is known, so the page can
  *  skip isKnownStore's probe. False does not mean unknown: the supplier rows may
  *  sit beyond `limit` or be invisible, or the store may be known only through a
- *  store_configs row. */
+ *  store_configs row.
+ *
+ *  `lastRealTries`: coupon id -> its last real try, for the returned rows that
+ *  have one (T-28514). Beside the rows, not on them: CouponListRow is also what
+ *  GET /api/coupons (the extension), the MCP tools and the card get. */
 export async function listStoreCoupons(
     baseSite: string,
     limit: number,
@@ -508,6 +521,7 @@ export async function listStoreCoupons(
     total: number
     facts: StoreCouponFacts
     hasSupplierRow: boolean
+    lastRealTries: Map<string, LastRealTry>
 }> {
     // Match /api/coupons: same visibility predicate, so SSR HTML and the
     // client fetch agree (no hydration flash) — see lib/coupons.ts's
@@ -526,7 +540,9 @@ export async function listStoreCoupons(
                    status, verification_message AS "verificationMessage",
                    (new_customers_only IS TRUE) AS "newCustomersOnly",
                    ${minimumSpendColumnsSql()},
-                   (submission_source IS NULL) AS "isSupplier"
+                   (submission_source IS NULL) AS "isSupplier",
+                   last_real_try_at AS "lastRealTryAt",
+                   last_real_try_result AS "lastRealTryResult"
             FROM coupons
             WHERE ${visible}
               AND ${onStoreSql(base)}
@@ -553,9 +569,28 @@ export async function listStoreCoupons(
         'store-page.coupons',
     )
     const hasSupplierRow = listRows.some(row => row.isSupplier)
-    // Strip the flag: it is read here and goes no further (StoreListRowSchema).
+    const lastRealTries = new Map<string, LastRealTry>()
+    // Strip what only this read selects: it goes no further on the row itself
+    // (StoreListRowSchema).
     const coupons = forShoppers(
-        listRows.map(({ isSupplier: _isSupplier, ...row }) => row),
+        listRows.map(
+            ({
+                isSupplier: _isSupplier,
+                lastRealTryAt: at,
+                lastRealTryResult: result,
+                ...row
+            }) => {
+                // Where the shop takes any code, `forShoppers` hides a
+                // `valid`; its "works" is worth as little.
+                const provesNothing =
+                    result === 'works' &&
+                    shopperStatus(row.site, 'valid') !== 'valid'
+                if (at && result && !provesNothing) {
+                    lastRealTries.set(row.id, { at, result })
+                }
+                return row
+            },
+        ),
     )
     const [aggregate] = parseCouponRows(
         StoreCouponAggregateRowSchema,
@@ -574,6 +609,7 @@ export async function listStoreCoupons(
             lastUpdated: aggregate?.last_updated ?? null,
         },
         hasSupplierRow,
+        lastRealTries,
     }
 }
 
