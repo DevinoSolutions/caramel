@@ -10,6 +10,7 @@ import { attachSignals } from '@/lib/couponSignals'
 import {
     type StoreCouponFacts,
     countStoreCodesWorkedWithinDays,
+    findKnownStoreByName,
     isKnownStore,
     listStoreCoupons,
 } from '@/lib/couponsRepo'
@@ -33,11 +34,7 @@ import {
     buildStoreTitle,
     storeDisplayName,
 } from '@/lib/seo/storeMetadata'
-import {
-    isUkStoreDomain,
-    resolveStoreDomain,
-    storeNameDomains,
-} from '@/lib/storeDomain'
+import { isUkStoreDomain, resolveStoreDomain } from '@/lib/storeDomain'
 import type { Coupon } from '@/types/coupon'
 import * as Sentry from '@sentry/nextjs'
 import type { Metadata } from 'next'
@@ -80,15 +77,13 @@ type StoreParams = { store: string }
  */
 async function findStoreByName(name: string): Promise<string | null> {
     try {
-        for (const domain of storeNameDomains(name)) {
-            if (await isKnownStore(domain)) return domain
-        }
+        return await findKnownStoreByName(name)
     } catch (error) {
         Sentry.captureException(error, {
             tags: { area: 'storePage.findStoreByName' },
         })
+        return null
     }
-    return null
 }
 
 const NO_FACTS: StoreCouponFacts = {

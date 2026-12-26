@@ -101,7 +101,7 @@ import {
     UnknownStoreError,
     normalizeShopperCode,
 } from '@/lib/shopperCoupons'
-import { storeSearchTerm } from '@/lib/storeDomain'
+import { storeNameDomains, storeSearchTerm } from '@/lib/storeDomain'
 import { shopperStatus } from '@/lib/unprovenStores'
 import { randomUUID } from 'node:crypto'
 
@@ -1443,6 +1443,20 @@ export async function isKnownStore(
         throw new Error('isKnownStore: known-store query returned no row')
     }
     return row.known
+}
+
+/**
+ * The store a bare NAME means: `nike` and `Best Buy` are nike.com and
+ * bestbuy.com. Only a store Caramel carries counts; null for any other name.
+ * Read by the store page (/coupons/nike) and the MCP tools.
+ */
+export async function findKnownStoreByName(
+    name: string,
+): Promise<string | null> {
+    for (const domain of storeNameDomains(name)) {
+        if (await isKnownStore(domain)) return domain
+    }
+    return null
 }
 
 // The hyphen-joined checkout prefixes the extension's own host match accepts
