@@ -122,48 +122,56 @@ describe('sitemap.ts — store entries are canonical, lowercase, deduped, policy
             {
                 site: 'athleta.gap.com',
                 coupon_count: 7,
+                indexability_count: 7,
                 proven_count: 7,
                 last_updated: d('2026-09-01T00:00:00Z'),
             },
             {
                 site: 'gap.com',
                 coupon_count: 30,
+                indexability_count: 30,
                 proven_count: 30,
                 last_updated: d('2026-08-15T00:00:00Z'),
             },
             {
                 site: 'Brooklinen.com',
                 coupon_count: 2,
+                indexability_count: 2,
                 proven_count: 2,
                 last_updated: d('2026-07-01T00:00:00Z'),
             },
             {
                 site: 'brooklinen.com',
                 coupon_count: 9,
+                indexability_count: 9,
                 proven_count: 9,
                 last_updated: d('2026-09-05T00:00:00Z'),
             },
             {
                 site: 'eNasco.com',
                 coupon_count: 3,
+                indexability_count: 3,
                 proven_count: 3,
                 last_updated: d('2026-08-20T00:00:00Z'),
             },
             {
                 site: 'dhl.com-us-en-home.html',
                 coupon_count: 5,
+                indexability_count: 5,
                 proven_count: 5,
                 last_updated: d('2026-09-01T00:00:00Z'),
             },
             {
                 site: 'co.uk',
                 coupon_count: 50,
+                indexability_count: 50,
                 proven_count: 50,
                 last_updated: d('2026-09-01T00:00:00Z'),
             },
             {
                 site: 'zero-codes.com',
                 coupon_count: 0,
+                indexability_count: 0,
                 proven_count: 0,
                 last_updated: d('2026-09-01T00:00:00Z'),
             },
@@ -203,12 +211,14 @@ describe('sitemap.ts — store entries are canonical, lowercase, deduped, policy
             {
                 site: 'athleta.gap.com',
                 coupon_count: 7,
+                indexability_count: 7,
                 proven_count: 7,
                 last_updated: d('2026-11-02T12:00:00Z'),
             },
             {
                 site: 'gap.com',
                 coupon_count: 30,
+                indexability_count: 30,
                 proven_count: 30,
                 last_updated: d('2026-08-15T00:00:00Z'),
             },
@@ -231,12 +241,14 @@ describe('sitemap.ts — store entries are canonical, lowercase, deduped, policy
             {
                 site: 'coursera.org',
                 coupon_count: 4,
+                indexability_count: 4,
                 proven_count: 4,
                 last_updated: d('2026-08-04T11:19:49Z'),
             },
             {
                 site: 'nodate.com',
                 coupon_count: 3,
+                indexability_count: 3,
                 proven_count: 3,
                 last_updated: null,
             },
@@ -261,6 +273,7 @@ describe('sitemap.ts — store entries are canonical, lowercase, deduped, policy
             {
                 site: 'mymemory.co.uk',
                 coupon_count: 4,
+                indexability_count: 4,
                 proven_count: 4,
                 last_updated: d('2026-09-01T00:00:00Z'),
             },
@@ -288,6 +301,7 @@ describe('sitemap.ts — the row cap is never hit silently', () => {
     const row = (site: string) => ({
         site,
         coupon_count: 5,
+        indexability_count: 5,
         proven_count: 5,
         last_updated: d('2026-09-01T00:00:00Z'),
     })
@@ -330,6 +344,7 @@ describe('sitemap.ts — the thin-page bar (storeIndexability.ts)', () => {
                 {
                     site: 'example.com',
                     coupon_count: count,
+                    indexability_count: count,
                     proven_count: proven,
                     last_updated: d('2026-09-01T00:00:00Z'),
                 },
@@ -345,12 +360,14 @@ describe('sitemap.ts — the thin-page bar (storeIndexability.ts)', () => {
             {
                 site: 'us.example.com',
                 coupon_count: 2,
+                indexability_count: 2,
                 proven_count: 0,
                 last_updated: d('2026-09-01T00:00:00Z'),
             },
             {
                 site: 'example.com',
                 coupon_count: 1,
+                indexability_count: 1,
                 proven_count: 1,
                 last_updated: d('2026-09-01T00:00:00Z'),
             },
@@ -367,18 +384,21 @@ describe('sitemap.ts — A–Z store directory pages', () => {
             {
                 site: 'athleta.gap.com',
                 coupon_count: 7,
+                indexability_count: 7,
                 proven_count: 7,
                 last_updated: d('2026-09-01T00:00:00Z'),
             },
             {
                 site: 'brooklinen.com',
                 coupon_count: 9,
+                indexability_count: 9,
                 proven_count: 9,
                 last_updated: d('2026-09-05T00:00:00Z'),
             },
             {
                 site: '123ink.ca',
                 coupon_count: 25,
+                indexability_count: 25,
                 proven_count: 25,
                 last_updated: d('2026-09-05T00:00:00Z'),
             },
@@ -386,12 +406,14 @@ describe('sitemap.ts — A–Z store directory pages', () => {
             {
                 site: 'co.uk',
                 coupon_count: 50,
+                indexability_count: 50,
                 proven_count: 50,
                 last_updated: d('2026-09-01T00:00:00Z'),
             },
             {
                 site: 'zero-codes.com',
                 coupon_count: 0,
+                indexability_count: 0,
                 proven_count: 0,
                 last_updated: d('2026-09-01T00:00:00Z'),
             },

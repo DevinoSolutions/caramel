@@ -167,6 +167,7 @@ describe('pickNeighbourStores', () => {
         site,
         proven_count: coupon_count,
         coupon_count,
+        indexability_count: coupon_count,
         last_updated: d('2026-09-01T00:00:00Z'),
     })
 

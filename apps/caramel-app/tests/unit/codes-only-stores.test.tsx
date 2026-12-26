@@ -31,6 +31,7 @@ const facts: StoreCouponFacts = {
     bestPercentOff: 20,
     fixedAmountCodes: 3,
     provenCodes: 0,
+    indexabilityCodes: 0,
     lastUpdated: new Date('2026-12-20T10:00:00Z'),
 }
 const faqText = (base: string) =>

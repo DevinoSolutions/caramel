@@ -115,13 +115,56 @@ import { randomUUID } from 'node:crypto'
 // immutable data either way).
 
 /**
- * The visibility predicate every listing read shares: verified,
- * restriction-tagged, AND not-yet-verified coupons (VISIBLE_COUPON_STATUSES),
- * excluding expired. `Prisma.join([...VISIBLE_COUPON_STATUSES])` expands to a
+ * The status half of the visibility predicate every listing read shares
+ * (visibleCouponsWhere, below): verified, restriction-tagged, AND
+ * not-yet-verified coupons (VISIBLE_COUPON_STATUSES), excluding expired. `Prisma.join([...VISIBLE_COUPON_STATUSES])` expands to a
  * parameterized `?,?,...` list (our own constants, never user input).
  */
-const visibleCouponsWhere = () =>
+const statusVisibleSql = () =>
     Prisma.sql`status IN (${Prisma.join([...VISIBLE_COUPON_STATUSES])}) AND expired = FALSE`
+
+/**
+ * False for an old untested copy of a code that also has a tested row
+ * (T-29375). The catalog holds some codes twice for one store: the row a source
+ * listed (`pending`, never tested) and the row the checker tested. When the
+ * tested row is refused it is hidden, and the untested copy kept the refused
+ * code on the page as "Unverified"; when it is not, the code was listed twice.
+ *
+ * Two copies stay: one a shopper submitted (it is theirs), and one the shop
+ * itself took on its last real try, which outranks an older refusal.
+ *
+ * `coupons` is the name the surrounding query gives the table: inside the
+ * subquery a bare column would mean the tested row.
+ */
+const notOldCopySql = (coupons: 'coupons' | 'c') => {
+    const row = Prisma.raw(coupons)
+    return Prisma.sql`NOT EXISTS (
+        SELECT 1 FROM coupons tested
+        WHERE tested.site = ${row}.site
+          AND LOWER(tested.code) = LOWER(${row}.code)
+          AND (tested.status <> 'pending' OR tested.expired)
+          AND ${row}.status = 'pending'
+          AND ${row}.submission_source IS NULL
+          AND ${row}.last_real_try_result IS DISTINCT FROM 'works'
+    )`
+}
+
+const visibleCouponsWhere = (coupons: 'coupons' | 'c' = 'coupons') =>
+    Prisma.sql`${statusVisibleSql()} AND ${notOldCopySql(coupons)}`
+
+/**
+ * The code count for ONE decision only: may Google index the store page
+ * (storeIndexability.ts). It still counts the old copies every shown number
+ * leaves out, so that hiding them closed no page: 48 of the 1,401 open pages
+ * would have fallen below the three-code bar (2026-12-26, T-29375). That is for
+ * now: whether those pages should close is an open question there.
+ * Never show this number. Use it in a query whose WHERE is statusVisibleSql().
+ */
+const indexabilityCountSql = () => Prisma.sql`COUNT(*)::int`
+
+/** The code count a visitor and Google read, in that same kind of query. */
+const shownCountSql = () =>
+    Prisma.sql`COUNT(*) FILTER (WHERE ${notOldCopySql('coupons')})::int`
 
 /**
  * Shared ranking order — the list query and the marketing store page both sort
@@ -492,6 +535,8 @@ export type StoreCouponFacts = {
     provenCodes: number
     /** Newest `updated_at` among the store's visible codes. */
     lastUpdated: Date | null
+    /** Only for the robots rule, never shown: see indexabilityCountSql. */
+    indexabilityCodes: number
 }
 
 /** The last time a code was really tried in the shop: the shop took it, or the
@@ -557,7 +602,10 @@ export async function listStoreCoupons(
                    MAX(discount_amount) FILTER (WHERE ${percentOffSql()}) AS best_percent_off,
                    COUNT(*) FILTER (WHERE ${fixedAmountOffSql()})::int AS fixed_amount_codes,
                    ${provenCountSql()} AS proven_codes,
-                   MAX(updated_at) AS last_updated
+                   MAX(updated_at) AS last_updated,
+                   (SELECT ${indexabilityCountSql()} FROM coupons
+                    WHERE ${statusVisibleSql()} AND ${onStoreSql(base)}
+                   ) AS indexability_count
             FROM coupons
             WHERE ${visible}
               AND ${onStoreSql(base)}
@@ -607,6 +655,7 @@ export async function listStoreCoupons(
             fixedAmountCodes: aggregate?.fixed_amount_codes ?? 0,
             provenCodes: aggregate?.proven_codes ?? 0,
             lastUpdated: aggregate?.last_updated ?? null,
+            indexabilityCodes: aggregate?.indexability_count ?? 0,
         },
         hasSupplierRow,
         lastRealTries,
@@ -636,7 +685,7 @@ export async function countStoreCodesWorkedWithinDays(
             SELECT COUNT(*)::int AS worked
             FROM coupon_signals s
             JOIN coupons c ON c.id = s.coupon_id
-            WHERE ${visibleCouponsWhere()}
+            WHERE ${visibleCouponsWhere('c')}
               AND ${onStoreSql(baseSite.toLowerCase())}
               AND s.last_worked_at > (NOW() AT TIME ZONE 'UTC') - (${days}::int * INTERVAL '1 day')
         `),
@@ -713,7 +762,7 @@ export async function countCouponsForStores(
         FROM UNNEST(${stores}::text[]) AS f(store)
         LEFT JOIN coupons c
                ON ${onStoreSql(Prisma.sql`f.store`, Prisma.sql`c.site`)}
-              AND ${visibleCouponsWhere()}
+              AND ${visibleCouponsWhere('c')}
         GROUP BY f.store
     `)
     const rows = parseCouponRows(
@@ -763,7 +812,8 @@ export async function listStoreOptions(
  *
  * `MAX(updated_at)` is the sitemap's `<lastmod>` source — a real catalog
  * timestamp (the producer's last-write stamp), never an invented date.
- * `visibleCouponsWhere()` is the same predicate the store page counts with, so
+ * `coupon_count` is the number the store page shows, `indexability_count` the
+ * one its robots rule reads (indexabilityCountSql), so
  * a site that appears here has ≥1 visible coupon under that raw slug.
  * `site IS NOT NULL` makes the row's `site` non-null (SiteAggregateRowSchema).
  */
@@ -772,11 +822,12 @@ export async function listStoreSitemapEntries(
 ): Promise<SiteAggregateRow[]> {
     const rawRows = await prisma.$queryRaw(Prisma.sql`
         SELECT site,
-               COUNT(*)::int AS coupon_count,
+               ${shownCountSql()} AS coupon_count,
+               ${indexabilityCountSql()} AS indexability_count,
                ${provenCountSql()} AS proven_count,
                MAX(updated_at) AS last_updated
         FROM coupons
-        WHERE ${visibleCouponsWhere()} AND site IS NOT NULL
+        WHERE ${statusVisibleSql()} AND site IS NOT NULL
         GROUP BY site
         ORDER BY site ASC
         LIMIT ${limit}
@@ -819,22 +870,24 @@ export async function listNeighbourStoreRows(
     const [beforeRaw, afterRaw] = await Promise.all([
         prisma.$queryRaw(Prisma.sql`
             SELECT site,
-                   COUNT(*)::int AS coupon_count,
+                   ${shownCountSql()} AS coupon_count,
+                   ${indexabilityCountSql()} AS indexability_count,
                    ${provenCountSql()} AS proven_count,
                    MAX(updated_at) AS last_updated
             FROM coupons
-            WHERE ${visibleCouponsWhere()} AND site IS NOT NULL AND site < ${base}
+            WHERE ${statusVisibleSql()} AND site IS NOT NULL AND site < ${base}
             GROUP BY site
             ORDER BY site DESC
             LIMIT ${limit}
         `),
         prisma.$queryRaw(Prisma.sql`
             SELECT site,
-                   COUNT(*)::int AS coupon_count,
+                   ${shownCountSql()} AS coupon_count,
+                   ${indexabilityCountSql()} AS indexability_count,
                    ${provenCountSql()} AS proven_count,
                    MAX(updated_at) AS last_updated
             FROM coupons
-            WHERE ${visibleCouponsWhere()} AND site IS NOT NULL AND site > ${base}
+            WHERE ${statusVisibleSql()} AND site IS NOT NULL AND site > ${base}
             GROUP BY site
             ORDER BY site ASC
             LIMIT ${limit}
@@ -929,7 +982,7 @@ export async function listRecentlyAddedStores(
         FROM store_configs sc
         WHERE EXISTS (
             SELECT 1 FROM coupons c
-            WHERE c.site = sc.store_name AND ${visibleCouponsWhere()}
+            WHERE c.site = sc.store_name AND ${visibleCouponsWhere('c')}
         )
         ORDER BY sc.created_at DESC
         LIMIT ${limit}
@@ -978,7 +1031,7 @@ export async function listRecentlyWorkedCoupons(
         FROM coupon_signals s
         JOIN coupons c ON c.id = s.coupon_id
         WHERE s.last_worked_at IS NOT NULL
-          AND ${visibleCouponsWhere()}
+          AND ${visibleCouponsWhere('c')}
           AND c.status NOT IN (${Prisma.join([...RESTRICTED_COUPON_STATUSES])})
           AND c.site IS NOT NULL
         ORDER BY s.last_worked_at DESC, s.coupon_id DESC

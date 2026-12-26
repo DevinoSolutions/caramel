@@ -12,6 +12,7 @@ const facts = (over: Partial<StoreCouponFacts> = {}): StoreCouponFacts => ({
     bestPercentOff: 20,
     fixedAmountCodes: 3,
     provenCodes: 0,
+    indexabilityCodes: 0,
     lastUpdated: new Date('2026-09-24T23:30:00Z'),
     ...over,
 })
@@ -70,6 +71,7 @@ describe('buildStoreFaq', () => {
                 bestPercentOff: 12.5,
                 fixedAmountCodes: 0,
                 provenCodes: 0,
+                indexabilityCodes: 0,
                 lastUpdated: new Date('2026-09-24T23:30:00Z'),
             }),
             topCoupon: null,
@@ -119,6 +121,7 @@ describe('buildStoreFaq', () => {
                 bestPercentOff: null,
                 fixedAmountCodes: 0,
                 provenCodes: 0,
+                indexabilityCodes: 0,
                 lastUpdated: null,
             }),
             topCoupon: null,

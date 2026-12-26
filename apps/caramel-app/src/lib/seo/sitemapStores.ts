@@ -54,6 +54,8 @@ export function storeLastModified(catalogUpdatedAt: Date | null): Date {
 export type StoreSitemapRow = {
     site: string | null
     coupon_count: number
+    /** The count the indexability rule reads, never shown (couponsRepo.ts). */
+    indexability_count: number
     /** Of `coupon_count`, how many are `valid` (verified). */
     proven_count: number
     last_updated: Date | null
@@ -85,6 +87,7 @@ export function collapseStoreRows(
 ): StoreSitemapEntry[] {
     const byBase = new Map<string, StoreSitemapEntry>()
     const provenByBase = new Map<string, number>()
+    const indexabilityByBase = new Map<string, number>()
     for (const row of rows) {
         if (!row.site) continue
         const base = resolveStoreDomain(row.site)
@@ -96,6 +99,13 @@ export function collapseStoreRows(
             ? Math.max(0, row.proven_count)
             : 0
         provenByBase.set(base, (provenByBase.get(base) ?? 0) + proven)
+        const forIndexability = Number.isFinite(row.indexability_count)
+            ? Math.max(0, row.indexability_count)
+            : 0
+        indexabilityByBase.set(
+            base,
+            (indexabilityByBase.get(base) ?? 0) + forIndexability,
+        )
         const existing = byBase.get(base)
         if (existing) {
             existing.couponCount += count
@@ -117,7 +127,7 @@ export function collapseStoreRows(
             entry =>
                 evaluateStorePageIndexability({
                     base: entry.base,
-                    visibleCouponCount: entry.couponCount,
+                    visibleCouponCount: indexabilityByBase.get(entry.base) ?? 0,
                     provenCouponCount: provenByBase.get(entry.base) ?? 0,
                 }).indexable,
         )

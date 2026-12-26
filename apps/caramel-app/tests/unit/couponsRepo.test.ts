@@ -138,6 +138,7 @@ function storeAggregateRow(total: number) {
         best_percent_off: total > 0 ? 10 : null,
         fixed_amount_codes: 0,
         proven_codes: total,
+        indexability_count: total,
         last_updated: total > 0 ? new Date('2026-09-24T12:00:00Z') : null,
     }
 }
@@ -472,12 +473,14 @@ describe('listStoreSitemapEntries (app/sitemap.ts read)', () => {
                 {
                     site: 'athleta.gap.com',
                     coupon_count: 7,
+                    indexability_count: 7,
                     proven_count: 7,
                     last_updated: new Date('2026-09-01T00:00:00.000Z'),
                 },
                 {
                     site: 'gap.com',
                     coupon_count: 30,
+                    indexability_count: 30,
                     proven_count: 30,
                     // A driver handing the timestamp back as a string is
                     // normalized, not treated as drift (z.coerce.date).
@@ -492,12 +495,14 @@ describe('listStoreSitemapEntries (app/sitemap.ts read)', () => {
             {
                 site: 'athleta.gap.com',
                 coupon_count: 7,
+                indexability_count: 7,
                 proven_count: 7,
                 last_updated: new Date('2026-09-01T00:00:00.000Z'),
             },
             {
                 site: 'gap.com',
                 coupon_count: 30,
+                indexability_count: 30,
                 proven_count: 30,
                 last_updated: new Date('2026-08-15T00:00:00.000Z'),
             },
@@ -507,7 +512,12 @@ describe('listStoreSitemapEntries (app/sitemap.ts read)', () => {
         // every listing read inlines), sited rows only, grouped per raw site.
         expect(capturedQueries).toHaveLength(1)
         const q = capturedQueries[0]!
-        expect(q).toContain('COUNT(*)::int AS coupon_count')
+        // Shown count without old untested copies; the plain one is for
+        // the index decision only (T-29375).
+        expect(q).toMatch(
+            /COUNT\(\*\) FILTER \(WHERE NOT EXISTS \([^`]*?\)\)::int AS coupon_count/,
+        )
+        expect(q).toContain('COUNT(*)::int AS indexability_count')
         expect(q).toContain('COUNT(*) FILTER (WHERE (status IN')
         expect(q).toContain('AS proven_count')
         expect(q).toContain('MAX(updated_at) AS last_updated')
@@ -555,7 +565,7 @@ describe('listStoreCoupons — supplier-row flag (lets the store page skip the k
         expect(listQuery).toContain(
             '(submission_source IS NULL) AS "isSupplier"',
         )
-        expect(countQuery).not.toContain('submission_source')
+        expect(countQuery).not.toContain('isSupplier')
     })
 
     it('hasSupplierRow is true when any returned row is a supplier row, false when all are shopper rows or none', async () => {
@@ -650,6 +660,7 @@ describe('store-matching reads bind the LOWERCASE base (site column is stored lo
 const aggregateRow = (site: string) => ({
     site,
     coupon_count: 3,
+    indexability_count: 3,
     proven_count: 3,
     last_updated: '2026-09-01T00:00:00.000Z',
 })
@@ -674,7 +685,8 @@ describe('listNeighbourStoreRows — the two raw-slug windows behind "More store
         for (const q of [before, after]) {
             expect(q).toMatch(/status IN \(\?,\?(,\?)*\) AND expired = FALSE/)
             expect(q).toContain('site IS NOT NULL')
-            expect(q).toContain('COUNT(*)::int AS coupon_count')
+            expect(q).toContain('COUNT(*)::int AS indexability_count')
+            expect(q).toMatch(/\)::int AS coupon_count/)
             expect(q).toContain('COUNT(*) FILTER (WHERE (status IN')
             expect(q).toContain('AS proven_count')
             expect(q).toContain('MAX(updated_at) AS last_updated')

@@ -336,6 +336,7 @@ describe('listStoreCoupons — the store page count and its FAQ facts in one agg
             bestPercentOff: null,
             fixedAmountCodes: 0,
             provenCodes: 0,
+            indexabilityCodes: 0,
             lastUpdated: null,
         })
     })
