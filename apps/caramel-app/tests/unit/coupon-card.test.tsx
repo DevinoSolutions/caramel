@@ -276,10 +276,14 @@ describe('CouponCard: "Get Coupon Code" when the clipboard is refused', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Get Coupon Code' }))
 
-        await waitFor(() => expect(screen.getByText('SAVE10')).toBeTruthy())
-        expect(
-            screen.getByText('Select the code above to copy it'),
-        ).toBeTruthy()
+        await waitFor(() =>
+            expect(screen.getByText('Select the code to copy it')).toBeTruthy(),
+        )
+        // On the card itself: an overlay would cover it and the way to the shop.
+        expect(screen.getByTestId('coupon-taken-code').textContent).toContain(
+            'SAVE10',
+        )
+        expect(screen.queryByText('Your Code:')).toBeNull()
         expect(screen.queryByText('Code copied to clipboard!')).toBeNull()
         expect(screen.getByText('Did it work?')).toBeTruthy()
         expect(toastMock.info).toHaveBeenCalledWith(

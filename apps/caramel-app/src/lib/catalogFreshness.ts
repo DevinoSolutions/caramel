@@ -29,7 +29,9 @@ export interface CatalogFreshness {
 export async function readCatalogFreshness(): Promise<CatalogFreshness> {
     const { _count, _max } = await prisma.coupon.aggregate({
         // Supplier rows only: shopper submissions stamp updated_at = NOW(), so counting them would make a stalled supplier feed look fresh.
-        where: { submissionSource: null },
+        // Not the expired ones: a push that only expires codes stamps them too,
+        // and is no new data.
+        where: { submissionSource: null, expired: false },
         _count: true,
         _max: { updatedAt: true },
     })

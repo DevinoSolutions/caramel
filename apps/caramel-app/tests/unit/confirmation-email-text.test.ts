@@ -25,7 +25,9 @@ describe('the mail that confirms an address', () => {
 
     it('says what the click gives, the way back to the shop and how long the link works', async () => {
         const words = (await page()).body.textContent?.replace(/\s+/g, ' ')
-        expect(words).toContain('all the codes Caramel has for a shop')
+        expect(words).toContain(
+            'In the Caramel button in your browser you then see all the codes',
+        )
         expect(words).toContain('Go back to your shop and open it again.')
         expect(words).toContain("Some won't work, and if none does")
         expect(words).toContain('The link works for 1 hour.')

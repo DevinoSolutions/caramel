@@ -118,7 +118,7 @@ export default function SearchSection({
                 <InstallCallout
                     placement="supported_stores"
                     lead="Found your store?"
-                    body="Caramel applies the best code for you at checkout. Free and open source."
+                    body="The Caramel extension tries the codes for you at checkout. Free and open source."
                 />
 
                 {/* loader */}

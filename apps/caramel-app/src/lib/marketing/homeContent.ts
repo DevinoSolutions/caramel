@@ -28,8 +28,8 @@ export const HOME_WORDMARK_ALT = 'Caramel — the open-source coupon extension'
 export const HOME_FEATURES = [
     {
         title: 'Automated Coupon Application',
-        desc: 'Saves you money by finding and applying the best coupon codes.',
-        detail: 'We monitor thousands of coupon codes across 4,000+ stores, and the extension tries them for you at checkout.',
+        desc: 'Finds coupon codes and tries them for you at checkout.',
+        detail: 'We monitor thousands of coupon codes across 4,000+ stores, and the extension keeps a code that lowers your total.',
     },
     {
         title: 'Privacy-First & Transparent',

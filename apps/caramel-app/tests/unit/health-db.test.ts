@@ -120,7 +120,9 @@ describe('GET /api/health/db — auth_db + catalog probe (F-001 / W4-D3)', () =>
     it('freshness/count aggregate covers supplier rows only (submissionSource null), so shopper submissions cannot mask a stalled feed', async () => {
         await GET(makeRequest({ authorization: 'Bearer test-health-secret' }))
         expect(aggregateMock).toHaveBeenCalledWith(
-            expect.objectContaining({ where: { submissionSource: null } }),
+            expect.objectContaining({
+                where: { submissionSource: null, expired: false },
+            }),
         )
     })
 

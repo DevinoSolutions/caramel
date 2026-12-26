@@ -1,4 +1,6 @@
 import { safeReturnPath } from '@/lib/auth/safeReturnPath'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 describe('safeReturnPath', () => {
@@ -72,4 +74,20 @@ describe('safeReturnPath', () => {
     it('preserves hash fragments', () => {
         expect(safeReturnPath('/coupons#top')).toBe('/coupons#top')
     })
+})
+
+describe('pages that take ?next=', () => {
+    it.each(['signup', 'verify', 'login'])(
+        '%s passes on a string only: ?next=/a&next=/b arrives as a list',
+        page => {
+            const source = readFileSync(
+                join(
+                    import.meta.dirname,
+                    `../../src/app/(auth)/${page}/page.tsx`,
+                ),
+                'utf8',
+            )
+            expect(source).toMatch(/typeof [\w.]*next === 'string'/)
+        },
+    )
 })
