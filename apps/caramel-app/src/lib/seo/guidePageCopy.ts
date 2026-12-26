@@ -81,7 +81,7 @@ export const COUPONS_BODY = {
         { name: 'Firefox', href: FIREFOX_ADDONS_URL },
         { name: 'Edge', href: EDGE_ADDONS_URL },
     ],
-    supportedHeading: '4,000+ Supported Stores',
+    supportedHeading: '3,000+ Supported Stores',
     supportedBody:
         'From major retailers to niche marketplaces, Caramel works at thousands of stores.',
     supportedLink: 'View All Supported Stores',
