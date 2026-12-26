@@ -83,7 +83,10 @@ describe('back to the page somebody signed up from', () => {
         )
         await expect(
             visit({ verified: 'true', next: 'https://evil.example/' }),
-        ).rejects.toThrow('REDIRECT /')
+        ).rejects.toThrow('REDIRECT /profile?verified=true')
+        await expect(visit({ verified: 'true' })).rejects.toThrow(
+            'REDIRECT /profile?verified=true',
+        )
     })
 
     it('an expired link stays on the sign-in page, which says so', async () => {

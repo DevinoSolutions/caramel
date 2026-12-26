@@ -12,6 +12,7 @@ import PasswordField from '@/components/auth/PasswordField'
 import SocialSignIn from '@/components/auth/SocialSignIn'
 import { signUp } from '@/lib/auth/client'
 import { verifiedReturnUrl } from '@/lib/auth/safeReturnPath'
+import { rememberVerificationAddress } from '@/lib/auth/verificationAddress'
 import { firstPasswordFailure } from '@/lib/passwordRules'
 import { usePageIsReady } from '@/lib/usePageIsReady'
 import { useFormik } from 'formik'
@@ -99,6 +100,7 @@ export default function SignupPageClient({
                     return
                 }
 
+                rememberVerificationAddress(email.trim().toLowerCase())
                 // Redirect to verify page with success message
                 const verifyUrl =
                     returnPath !== '/'
