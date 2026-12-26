@@ -17,6 +17,7 @@
 // Claude user together). The operations the tools reach are rate-limited per
 // user inside the route bridge (routeBridge.ts, `mcp:<userId>` key).
 import { withRoute } from '@/lib/api/withRoute'
+import { recordBearerRejected } from '@/lib/mcp/bearerRejected'
 import { PRINCIPAL_EXTRA_KEY } from '@/lib/mcp/guard'
 import {
     MCP_RESOURCE,
@@ -27,7 +28,7 @@ import { mcpServerFor, type McpSurface } from '@/lib/mcp/server'
 import type { MCPServer } from '@mastra/mcp'
 import { toFetchResponse, toReqRes } from 'fetch-to-node'
 import type { NextRequest } from 'next/server'
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -136,6 +137,8 @@ async function readJsonBody(
 async function handleMcp(req: NextRequest): Promise<NextResponse> {
     const result = await resolveMcpPrincipal(req.headers)
     if (!result.ok) {
+        // After the answer: analytics never delays or changes it.
+        after(() => recordBearerRejected(req.headers, result.description))
         return challenge(result.error, result.description)
     }
     const { principal } = result
