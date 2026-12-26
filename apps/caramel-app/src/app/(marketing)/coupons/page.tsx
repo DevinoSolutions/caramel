@@ -19,7 +19,7 @@ const PAGE_SIZE = COUPONS_BODY.pageSize
 
 const title = 'Coupon Codes & Promo Codes for Top Stores | Caramel'
 const description =
-    'Browse Caramel coupon codes and promo codes for 4,000+ online stores. The free Caramel extension finds and applies the best codes automatically at checkout.'
+    'Browse Caramel coupon codes and promo codes for 4,000+ online stores. The free Caramel extension tries the codes for you at checkout.'
 const canonicalUrl = 'https://grabcaramel.com/coupons'
 const card = ogCardMeta('coupons')
 

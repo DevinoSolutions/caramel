@@ -24,7 +24,7 @@ import Providers from './providers'
 // list for `caramel app` (67 impr, position 6.0) / `caramel chrome` (28, 4.3).
 // "Caramel" stays first: brand queries sit at position 1.3.
 const description =
-    'Free, open-source coupon extension and app for Chrome, Firefox, Edge & Safari — the privacy-first Honey alternative that applies the best codes at checkout.'
+    'Free, open-source coupon extension and app for Chrome, Firefox, Edge & Safari — the privacy-first Honey alternative that tries codes for you at checkout.'
 
 // The home page's own link-preview card. Every other public page declares
 // its own (src/lib/og/ogCards.ts); tests/unit/og-cards.test.tsx fails on one

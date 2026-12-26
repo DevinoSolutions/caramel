@@ -77,7 +77,7 @@ export const INSTALL_EXTENSION_PROMPT: GrowthPromptDefinition = {
         const browserLabel = listing?.browserLabel ?? 'your browser'
         return {
             title: `Get Caramel for ${browserLabel}`,
-            body: 'Codes apply themselves at checkout on 4,000+ stores. Free, open source, and it never sells your data.',
+            body: 'Codes apply themselves at checkout on 3,000+ stores. Free, open source, and it never sells your data.',
             acceptLabel: `Add to ${browserLabel}`,
             acceptHref: listing?.href ?? '/apps',
             dismissLabel: 'Not now',

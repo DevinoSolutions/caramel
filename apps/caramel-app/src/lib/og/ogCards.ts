@@ -99,7 +99,7 @@ const PAGE_CARDS = {
     },
     'supported-stores': {
         type: 'data',
-        headline: '4,000+ supported stores',
+        headline: '3,000+ supported stores',
         support: 'Codes applied for you at checkout',
     },
     // The page is the four browser listings; Chrome's is the first a shopper

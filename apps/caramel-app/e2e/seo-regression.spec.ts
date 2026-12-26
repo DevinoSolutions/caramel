@@ -237,20 +237,21 @@ test.describe('SEO regression gate (raw server HTML)', () => {
         expect(types).toContain('"@type":"SoftwareApplication"')
     })
 
-    // Claim-integrity pin (2026-09-11): the two catalog figures the site is
-    // allowed to quote are "4,000+ stores" and "100,000+ coupon codes",
-    // rounded DOWN from prod on that date (4,314 store pages in sitemap.xml,
-    // 107,827 from GET /api/coupons?limit=1 → total). Both are static copy
+    // Claim-integrity pin: the three catalog figures the site is allowed to
+    // quote, rounded DOWN from prod on 2026-12-26. "3,000+ supported stores" is
+    // where the extension works (3,113 in GET /api/extension/supported-stores).
+    // "100,000+ codes across more than 4,000 stores" is the catalog (110,540 in
+    // GET /api/coupons?limit=1 -> total, for 4,431 stores): having codes for a
+    // store is not the same as supporting its checkout. All are static copy
     // (heroStats.ts, FaqSection.tsx, PricingSection.tsx, SupportedSection.tsx)
     // so this holds in both e2e contexts. The negative pin is the retired
     // "139,000" FAQ number that outlived the stats-census change for six
-    // weeks — a figure must never drift back silently. Re-verify the live
-    // counts before changing either string; never round up.
+    // weeks. Re-verify the live counts before changing a string; never round up.
     test('home raw HTML quotes only the reconciled catalog figures', async ({
         page,
     }) => {
         const html = await (await page.request.get('/')).text()
-        expect(html, 'store count must read 4,000+').toContain('4,000+')
+        expect(html, 'store count must read 3,000+').toContain('3,000+')
         expect(html, 'coupon count must read 100,000').toContain(
             'over 100,000 coupon codes across more than 4,000 online stores',
         )
@@ -260,8 +261,8 @@ test.describe('SEO regression gate (raw server HTML)', () => {
         ).not.toContain('139,000')
         expect(
             html,
-            'superseded store count 3,000+ must not reappear',
-        ).not.toContain('3,000+')
+            'superseded supported-store count 4,000+ must not reappear',
+        ).not.toMatch(/4,000\+ supported/i)
     })
 
     test('robots.txt honours the env-aware indexing contract', async ({

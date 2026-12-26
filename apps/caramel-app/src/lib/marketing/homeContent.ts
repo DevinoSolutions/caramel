@@ -16,7 +16,7 @@ export const HOME_HERO_COPY = {
     and: 'and',
     privacyFirst: 'privacy-first',
     summaryMain:
-        'alternative to Honey. Automatically finds and applies the best coupon codes at checkout —',
+        'alternative to Honey. Finds coupon codes and tries them for you at checkout —',
     withoutSelling: 'without selling your data',
     or: 'or',
     commissions: 'hijacking creatorsʼ commissions',
@@ -29,7 +29,7 @@ export const HOME_FEATURES = [
     {
         title: 'Automated Coupon Application',
         desc: 'Finds coupon codes and tries them for you at checkout.',
-        detail: 'We monitor thousands of coupon codes across 4,000+ stores, and the extension keeps a code that lowers your total.',
+        detail: 'We monitor coupon codes for thousands of stores, and the extension keeps a code that lowers your total.',
     },
     {
         title: 'Privacy-First & Transparent',
@@ -159,7 +159,7 @@ export const HOME_FEATURED_STORES = [
 ] as const
 
 export const HOME_STORES_COPY = {
-    heading: '4,000+ Supported Stores',
+    heading: '3,000+ Supported Stores',
     summary:
         'From major retailers to niche marketplaces, Caramel works at thousands of stores.',
     requestHeading: 'Donʼt See Your Favorite Store?',

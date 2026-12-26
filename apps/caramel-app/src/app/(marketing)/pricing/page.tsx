@@ -11,7 +11,7 @@ import PricingPageClient from './PricingPageClient'
 // price-intent variant instead of duplicating the home snippet.
 const title = 'Is Caramel Free? Yes — Free Forever & Open Source | Caramel'
 const description =
-    'Yes, Caramel is free forever: no premium tier, no hidden fees, no credit card. An open-source coupon extension for 4,000+ stores that never sells your data.'
+    'Yes, Caramel is free forever: no premium tier, no hidden fees, no credit card. An open-source coupon extension for 3,000+ stores that never sells your data.'
 const canonicalUrl = 'https://grabcaramel.com/pricing'
 const card = ogCardMeta('pricing')
 

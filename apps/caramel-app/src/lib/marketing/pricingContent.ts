@@ -26,7 +26,7 @@ export const PRICING_COPY = {
 
 export const PRICING_FEATURES: readonly string[] = [
     'Automated coupon application at checkout',
-    'Works on 4,000+ supported stores',
+    'Works on 3,000+ supported stores',
     'Zero ads or data selling',
     'Open source & community-driven',
     'Never hijacks affiliate commissions',
@@ -47,7 +47,7 @@ export const PRICING_STATS: ReadonlyArray<{ title: string; desc: string }> = [
         desc: 'Open Source',
     },
     {
-        title: '4,000+',
+        title: '3,000+',
         desc: 'Stores Supported',
     },
 ]
