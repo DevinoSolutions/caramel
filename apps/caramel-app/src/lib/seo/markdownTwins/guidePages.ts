@@ -39,6 +39,12 @@ import {
 } from '@/lib/seo/storeDirectory'
 import { getStoreDirectoryEntries } from '@/lib/seo/storeDirectoryCache'
 import {
+    SYRUP_BODY,
+    SYRUP_CHECKED_ON,
+    SYRUP_OPTIONS,
+    SYRUP_SOURCES,
+} from '@/lib/seo/syrupArchivedGuide'
+import {
     couponMarkdown,
     markdownLink,
     markdownText,
@@ -257,8 +263,31 @@ async function buildStoreDirectory(): Promise<MarkdownPageContent> {
     }
 }
 
+function buildSyrupGuide(): MarkdownPageContent {
+    return {
+        title: SYRUP_BODY.heading,
+        summary: SYRUP_BODY.summary,
+        body: [
+            `## ${SYRUP_BODY.optionsHeading}`,
+            ...SYRUP_OPTIONS.map(
+                option =>
+                    `### ${option.heading}\n\n${markdownText(option.text)}${option.link ? ` ${markdownLink(option.link.label, option.link.url)}` : ''}`,
+            ),
+            `${markdownLink(SYRUP_BODY.installLead, `${origin}/apps`)} ${markdownText(GUIDE_BODY.installBody)}`,
+            `## ${GUIDE_BODY.sourcesHeading}`,
+            markdownText(
+                `${GUIDE_BODY.checkedOn} ${formatComparisonDate(SYRUP_CHECKED_ON)}${SYRUP_BODY.sourceNote}`,
+            ),
+            SYRUP_SOURCES.map(
+                source => `- ${markdownLink(source.label, source.url)}`,
+            ).join('\n'),
+        ].join('\n\n'),
+    }
+}
+
 export const guidePageBuilders = {
     '/honey-extension': buildHoneyGuide,
+    '/syrup-archived': buildSyrupGuide,
     '/compare/coupon-extensions': buildComparison,
     '/coupons': buildCouponHub,
     '/coupons/stores': buildStoreDirectory,

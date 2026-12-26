@@ -132,6 +132,11 @@ const PAGE_CARDS = {
         support: 'What changed, every claim sourced',
         icon: 'brand:honey',
     },
+    'syrup-archived': {
+        type: 'help',
+        headline: 'Does Syrup still work?',
+        support: 'What its users can do now',
+    },
     // The index of the agent guides names no single agent: general icon.
     'agent-setup': {
         type: 'agent-setup',
