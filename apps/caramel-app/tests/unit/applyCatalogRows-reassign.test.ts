@@ -37,9 +37,11 @@ type CatalogRow = {
     updated_at: Date
     new_customers_only: boolean | null
     supplier_id: string | null
+    /** A shopper sent this code in. */
+    shopper?: boolean
 }
 
-const { txMock, captured, state } = vi.hoisted(() => {
+const { txMock, transaction, captured, state } = vi.hoisted(() => {
     const captured: Captured[] = []
     const state = {
         catalog: [] as CatalogRow[],
@@ -59,6 +61,23 @@ const { txMock, captured, state } = vi.hoisted(() => {
             if (arg.sql.includes('FROM coupons WHERE id IN')) {
                 const ids = new Set(arg.values.map(String))
                 return state.catalog.filter(r => ids.has(r.id))
+            }
+            if (arg.sql.includes('JOIN coupons held')) {
+                const out: Array<Record<string, unknown>> = []
+                for (let i = 0; i < arg.values.length; i += 3) {
+                    const [pushedId, site, codeKey] = arg.values.slice(i, i + 3)
+                    const is = (r: CatalogRow) =>
+                        r.site === site && r.code.toLowerCase() === codeKey
+                    const held = state.catalog.find(r => r.id === pushedId)
+                    if (!held || is(held)) continue
+                    for (const r of state.catalog.filter(is))
+                        out.push({
+                            pushed_id: pushedId,
+                            id: r.id,
+                            adoptable: !r.supplier_id && !r.shopper,
+                        })
+                }
+                return out
             }
             if (arg.sql.includes('AS v(pushed_id, site, code_key)')) {
                 const found = new Set<string>()
@@ -89,13 +108,16 @@ const { txMock, captured, state } = vi.hoisted(() => {
             return 1
         }),
     }
-    return { txMock, captured, state }
+    const transaction = vi.fn(
+        (fn: (tx: typeof txMock) => Promise<unknown>): Promise<unknown> =>
+            fn(txMock),
+    )
+    return { txMock, transaction, captured, state }
 })
 
 vi.mock('@/lib/prisma', () => ({
     default: {
-        $transaction: (fn: (tx: typeof txMock) => Promise<unknown>) =>
-            fn(txMock),
+        $transaction: transaction,
     },
 }))
 
@@ -450,5 +472,186 @@ describe('reassignCollidingIds contract', () => {
         expect(isReassignedCouponId(FIRST_NEW_ID)).toBe(true)
         expect(isReassignedCouponId('103514')).toBe(false)
         expect(isReassignedCouponId('900000000000000001')).toBe(false)
+    })
+})
+
+describe('applyCatalogRows adoptCollidingIds - a tested code whose id holds another coupon still gets its result onto the store page', () => {
+    // prod shape: the seed gave 100056 to another store's code, and the
+    // catalog lists the tested code under 2001.
+    const holder = () => row('100056', 'vitabiotics.com', 'GPN10')
+    const tested = (over: Partial<IngestCoupon> = {}) =>
+        pending('100056', 'udemy.com', 'NEWYEAR', {
+            status: 'valid',
+            updated_at: VERIFIED_AT,
+            ...over,
+        })
+    const send = (
+        coupons: IngestCoupon[],
+        flags: Partial<IngestCatalogPayload> = { adoptCollidingIds: true },
+    ) =>
+        applyCatalogRows({
+            coupons,
+            storeConfigs: [],
+            sources: [],
+            force: false,
+            ...flags,
+        })
+    const recorded = () =>
+        captured
+            .filter(c => c.sql.includes('SET supplier_id = v.pushed_id'))
+            .map(c => c.values)
+
+    it('writes the result to the row that lists the code, and that row remembers the pushed id', async () => {
+        state.catalog = [holder(), row('2001', 'udemy.com', 'newyear')]
+
+        const result = await send([tested()])
+
+        expect(result.coupons).toMatchObject({
+            inserted: 0,
+            updated: 1,
+            adopted: 1,
+            reassigned: 0,
+            skippedIdMismatch: 0,
+            reassignedIds: [{ id: '100056', catalogId: '2001' }],
+        })
+        expect(written()).toMatchObject([
+            { id: '2001', status: 'valid', upsert: true },
+        ])
+        expect(recorded()).toEqual([['2001', '100056']])
+        expect(state.minted).toBe(0)
+    })
+
+    it('never overwrites a newer result, but still remembers the id for the next push', async () => {
+        const newer = row('2001', 'udemy.com', 'NEWYEAR')
+        newer.updated_at = new Date('2026-12-20T00:00:00.000Z')
+        state.catalog = [holder(), newer]
+
+        const result = await send([tested()])
+
+        expect(result.coupons).toMatchObject({
+            updated: 0,
+            skippedOlder: 1,
+            adopted: 1,
+        })
+        expect(written()).toEqual([])
+        expect(recorded()).toEqual([['2001', '100056']])
+    })
+
+    it.each<[string, CatalogRow[], IngestCoupon[]]>([
+        [
+            'a code a shopper sent in',
+            [{ ...row('2001', 'udemy.com', 'NEWYEAR'), shopper: true }],
+            [],
+        ],
+        [
+            "a row in the shoppers' id range",
+            [row(String(SHOPPER_COUPON_ID_FLOOR), 'udemy.com', 'NEWYEAR')],
+            [],
+        ],
+        [
+            'a row that already belongs to another pushed id',
+            [row('2001', 'udemy.com', 'NEWYEAR', '77777')],
+            [],
+        ],
+        [
+            'a code listed on two rows',
+            [
+                row('2001', 'udemy.com', 'NEWYEAR'),
+                row('2002', 'udemy.com', 'NewYear'),
+            ],
+            [],
+        ],
+        [
+            'a row whose own id is in the same push',
+            [row('2001', 'udemy.com', 'NEWYEAR')],
+            [pending('2001', 'udemy.com', 'NEWYEAR')],
+        ],
+    ])('leaves alone and logs as skipped: %s', async (_, rows, also) => {
+        state.catalog = [holder(), ...rows]
+
+        const result = await send([tested(), ...also])
+
+        expect(result.coupons).toMatchObject({
+            adopted: 0,
+            reassigned: 0,
+            skippedIdMismatch: 1,
+            skippedIdMismatchIds: ['100056'],
+        })
+        expect(written().filter(w => w.status === 'valid')).toEqual([])
+        expect(recorded()).toEqual([])
+    })
+
+    it('inserts a tested code the catalog does not list at all, with its result, under a fresh id', async () => {
+        state.catalog = [holder()]
+
+        const result = await send([tested()])
+
+        expect(result.coupons).toMatchObject({
+            inserted: 1,
+            adopted: 0,
+            reassigned: 1,
+            reassignedIds: [{ id: '100056', catalogId: FIRST_NEW_ID }],
+        })
+        expect(written()).toMatchObject([
+            { id: FIRST_NEW_ID, status: 'valid', supplierId: '100056' },
+        ])
+    })
+
+    it('changes nothing for a push without the flag', async () => {
+        state.catalog = [holder(), row('2001', 'udemy.com', 'NEWYEAR')]
+
+        const result = await send([tested()], {})
+
+        expect(result.coupons).toMatchObject({
+            updated: 0,
+            skippedIdMismatch: 1,
+        })
+        expect(result.coupons).not.toHaveProperty('adopted')
+        expect(captured.some(c => c.sql.includes('JOIN coupons held'))).toBe(
+            false,
+        )
+    })
+
+    it('answers a dry run with the same counts, rolls the transaction back and draws no id', async () => {
+        state.catalog = [
+            holder(),
+            row('2001', 'udemy.com', 'NEWYEAR'),
+            row('100057', 'vitabiotics.com', 'OTHER'),
+        ]
+        let rolledBack = false
+        transaction.mockImplementationOnce(async fn => {
+            try {
+                return await fn(txMock)
+            } catch (error) {
+                rolledBack = true
+                throw error
+            }
+        })
+
+        const result = await send(
+            [tested(), tested({ id: '100057', code: 'NOWHERE' })],
+            { adoptCollidingIds: true, dryRun: true },
+        )
+
+        expect(result.coupons).toMatchObject({
+            updated: 1,
+            adopted: 1,
+            inserted: 1,
+            reassigned: 1,
+        })
+        expect(rolledBack).toBe(true)
+        expect(state.minted).toBe(0)
+    })
+
+    it('is refused together with insertOnly, and an empty push is only a dry run', () => {
+        const parse = (body: object) =>
+            IngestCatalogPayloadSchema.safeParse(body).success
+        const coupons = [pending('1', 'a.com', 'A')]
+        expect(parse({ coupons, adoptCollidingIds: true })).toBe(true)
+        expect(
+            parse({ coupons, adoptCollidingIds: true, insertOnly: true }),
+        ).toBe(false)
+        expect(parse({ coupons: [], dryRun: true })).toBe(true)
+        expect(parse({ coupons: [] })).toBe(false)
     })
 })

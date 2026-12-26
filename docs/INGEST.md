@@ -81,6 +81,21 @@ the identical path.
   producer keeps no id map. Every routed or re-keyed pair is returned as
   `reassignedIds: [{ id, catalogId }]`. The stored row holding the pushed id is
   never written.
+- `adoptCollidingIds` (optional, default `false`, not with `insertOnly`, else 422) is the same repair for a push that carries tested codes (T-5016). When
+  the pushed id holds a DIFFERENT coupon and exactly one other row lists the
+  same site and code, the result is applied to that row under the usual
+  only-if-newer, referral and tombstone rules, and the row records the pushed id
+  in `coupons.supplier_id`, so every later push reaches it without the flag.
+  Counted in `adopted`, each pair in `reassignedIds`. A coupon listed nowhere is
+  inserted under a fresh id, as with `reassignCollidingIds`. Still
+  `skippedIdMismatch`: a code a shopper sent in, a row that already belongs to
+  another pushed id, a row whose own id is in the same push, and a code listed on
+  several rows.
+- `dryRun` (optional, default `false`) classifies and writes as asked, then rolls
+  the transaction back: the answer has the usual counts plus `dryRun: true`,
+  nothing is kept and no fresh id is drawn (so `reassignedIds` lacks the new
+  rows). With it, an empty push is allowed: 200 tells a producer that this
+  version knows the two flags, an older one answers 422.
 - **Wire keys are `snake_case`** and map **1:1** to the SQL column names, so
   there is no silent rename layer between producer and `INSERT`.
 - **`updated_at` is the ordering key.** It is **required on every coupon** — a
