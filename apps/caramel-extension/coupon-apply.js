@@ -2341,6 +2341,10 @@ export function _getTriedCodes() {
  * tried: a live code or one the shopper brought is never taken off. Where the
  * list is not cleared, the codes on it stay remembered.
  *
+ * Where money is off but no code on the list says it is the one, the store
+ * doesn't tell us which code saves: then nothing is cleared or tried again, so
+ * a working code can't be lost to a worse total.
+ *
  * `noteOnly`: our own run changed the cart (a code that adds a free gift), not
  * the shopper. Note the cart and forget nothing. */
 const CARAMEL_TRIED_CART_KEY = 'caramel_tried_cart'
@@ -2352,12 +2356,18 @@ export async function caramelForgetTriedOnNewCart(cart, noteOnly = false) {
             0,
         )}`
         const before = sessionStorage.getItem(CARAMEL_TRIED_CART_KEY)
-        sessionStorage.setItem(CARAMEL_TRIED_CART_KEY, now)
-        if (noteOnly || !before || before === now) return
+        // Noted last: a page that goes away in between starts this over.
+        const note = () => sessionStorage.setItem(CARAMEL_TRIED_CART_KEY, now)
+        if (noteOnly || !before || before === now) return note()
         const upper = code => String(code).toUpperCase()
         const tried = _getTriedCodes()
         const ours = Object.keys(tried).map(upper)
         const attached = (cart.discount_codes || []).filter(e => e?.code)
+        const savesUnnamed =
+            cart.total_discount > 0 &&
+            (!cart.discount_codes ||
+                (attached.length > 0 && !attached.some(e => e.applicable)))
+        if (savesUnnamed) return note()
         const allDeadAndOurs = attached.every(
             e => e.applicable === false && ours.includes(upper(e.code)),
         )
@@ -2369,6 +2379,7 @@ export async function caramelForgetTriedOnNewCart(cart, noteOnly = false) {
         for (const code of Object.keys(tried))
             if (!kept.includes(upper(code))) delete tried[code]
         sessionStorage.setItem(CARAMEL_TRIED_KEY, JSON.stringify(tried))
+        note()
     } catch {
         /* storage unavailable: then no code was remembered either */
     }

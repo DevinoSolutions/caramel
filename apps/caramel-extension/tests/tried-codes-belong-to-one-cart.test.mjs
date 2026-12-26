@@ -221,6 +221,33 @@ describe('codes the store refused stay attached to the cart', () => {
         expect(stubs.tried).toEqual([])
     })
 
+    // Money is off, but the store doesn't say which code does it: clearing the
+    // list or trying again could lose that code for good.
+    it.each([
+        ['calls every code dead', () => attached],
+        ['lists no codes at all', () => undefined],
+    ])('stay when the total is lowered and the store %s', async (_, list) => {
+        await cartGrows()
+        stubs.cart = {
+            ...cart(2, 5500, 4950),
+            total_discount: 550,
+            discount_codes: list(),
+        }
+        await startApplyingCoupons(REC)
+        expect(clears).toBe(0)
+        expect(stubs.tried).toEqual([])
+    })
+
+    it('are cleared on the next click when the page went away before', async () => {
+        await cartGrows()
+        const noted = sessionStorage.getItem('caramel_tried_cart')
+        stubs.cart = { ...cart(2, 5500), discount_codes: attached }
+        vi.stubGlobal('fetch', () => new Promise(() => {}))
+        void startApplyingCoupons(REC)
+        await new Promise(done => setTimeout(done, 50))
+        expect(sessionStorage.getItem('caramel_tried_cart')).toBe(noted)
+    })
+
     it('are not sent again when the store does not clear them', async () => {
         await cartGrows()
         clearWorks = false
