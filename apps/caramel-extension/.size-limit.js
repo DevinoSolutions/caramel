@@ -482,10 +482,7 @@ module.exports = [
         // another extension, refuses the popup's account calls from a content
         // script, and checks a coupon id and a caller id before using them.
         // Measured 26.17 kB (+0.53 kB).
-        // 2026-12-26, raised 26.5 -> 26.7 kB: a first install in Firefox asks
-        // whether we have site access before it opens a page (permissions-api.js
-        // joined this bundle). Measured 26.51 kB.
-        limit: '26.7 kB',
+        limit: '26.5 KB',
         brotli: false,
     },
     {

@@ -28,7 +28,6 @@ import {
     finderFlagMemoryEntry,
 } from './finder-flag-memory.js'
 import { saveInstallId } from './install-attribution.js'
-import { resolveAllSitesGranted } from './permissions-api.js'
 import { caramelTabHandoffs } from './tab-handoff.js'
 // The server's own redaction rules (T-9959), bundled from the app so the cart
 // rows, the box-pick outline and a store's refusal are cleaned BEFORE they
@@ -160,9 +159,19 @@ export const welcomeUrl = (store, version, iid) =>
 // access, and then no script of ours runs on any page, our own /welcome
 // included: the website can neither see the problem nor ask for the access. So
 // that install starts on our own page (entrypoints/site-access), which says it,
-// asks, and goes on to /welcome. "Could not tell" (null) opens /welcome.
+// asks, and goes on to /welcome. "Could not tell" (null) opens /welcome. Asked
+// of Firefox's own `browser` directly: permissions-api.js is for code that runs
+// in every browser.
 const firefoxFirstPageUrl = async welcome => {
-    if ((await resolveAllSitesGranted()) !== false) return welcome
+    let granted = null
+    try {
+        granted = await globalThis.browser.permissions.contains({
+            origins: ['https://*/*'],
+        })
+    } catch {
+        // could not tell
+    }
+    if (granted !== false) return welcome
     return currentBrowser.runtime.getURL(
         `site-access.html?${new URLSearchParams({ next: welcome })}`,
     )
