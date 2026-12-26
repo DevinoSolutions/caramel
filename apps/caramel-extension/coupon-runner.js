@@ -26,6 +26,7 @@ import {
     applyViaDiscountLink,
     CARAMEL_STORE_REQUEST_MS,
     caramelCodeOnOrder,
+    caramelForgetTriedOnNewCart,
     caramelRefusedForExistingDiscount,
     caramelRowReadsRejected,
     caramelSinkTriedCodes,
@@ -449,6 +450,10 @@ export async function startApplyingCoupons(rec, options) {
         return
     }
 
+    const _cartNow = await probeCartJson()
+    // A resumed run only notes the cart; a click on a changed cart starts over.
+    await caramelForgetTriedOnNewCart(_cartNow, !!resumed)
+
     // Skip codes this tab already tried recently (navigation-type applies
     // reload the page mid-loop; without this a re-run restarts from code #1).
     const _tried = _getTriedCodes()
@@ -462,12 +467,20 @@ export async function startApplyingCoupons(rec, options) {
     // what is left is putting its best back on and the card (T-13322).
     if (!_untried.length && !options?.linkCarry) {
         log('AUTO_INSERT_STOP', { result: 'all-tried', t: performance.now() })
+        // One of them may save by now: a code sent below its minimum stays on
+        // the cart, and the store switches it on when the cart grows (naadam.co
+        // at $100, 2026-12-26). It leaves the copy list, as above.
+        const on = _existingCartDiscount(_cartNow)
         showFinalModal(
             0,
             null,
-            'We already tried these codes on this page — copy one below to use manually, or check back later for fresh codes.',
+            on
+                ? `${on.code} is already applied and saving you ${on.amountText} — we already tried the other codes here.`
+                : 'We already tried these codes on this page — copy one below to use manually, or check back later for fresh codes.',
             false,
-            coupons,
+            on
+                ? coupons.filter(c => String(c.code).toUpperCase() !== on.code)
+                : coupons,
         )
         return
     }
@@ -482,7 +495,6 @@ export async function startApplyingCoupons(rec, options) {
     // synthetic events, while the link path is fast (~0.5s/code, no page
     // freeze), measurable (live totals), and works even when the coupon UI
     // lives behind an untrusted-click gate.
-    const _cartNow = await probeCartJson()
     /* A link run the store's own reload cut short carries on here from what it
      * knew (T-13322, dom-utils.js caramelHoldLinkRun): the total it started
      * from, its best code so far, the shopper's own code, and where it was in
@@ -539,6 +551,8 @@ export async function startApplyingCoupons(rec, options) {
             // decide whether the no-win card may say "none lowered your total".
             let measuredProbes = carry ? carry.measured : 0
             let sawHollowDrop = carry ? carry.sawHollowDrop : false
+            // The cart as our last probe left it.
+            let cartAfter = null
             // What the page the store's own reload puts up needs to carry on from
             // `next` (T-13322). Rewritten before each try, so a reload in the
             // middle of one tries that code again rather than skipping it.
@@ -595,7 +609,10 @@ export async function startApplyingCoupons(rec, options) {
                 // unreadable — we learned nothing about this code, so don't leave
                 // it blacklisted for the rest of the session (see _unmarkTriedCode).
                 if (!after) _unmarkTriedCode(code)
-                else measuredProbes++
+                else {
+                    measuredProbes++
+                    cartAfter = after
+                }
                 if (
                     after &&
                     after.total_price < bestTotal &&
@@ -820,6 +837,8 @@ export async function startApplyingCoupons(rec, options) {
                 location.reload()
                 return
             }
+            // What our own codes changed on the cart is not a new cart.
+            await caramelForgetTriedOnNewCart(cartAfter, true)
             // Nothing we hold beat what the shopper already had. Probing MAY have
             // taken their code off — and may equally have left it untouched, which
             // is the case that used to be destroyed here. Leaving them worse off

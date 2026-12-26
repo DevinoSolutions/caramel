@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <!-- Firefox only: no other browser installs us without site access. -->
+        <meta name="manifest.include" content="['firefox']" />
+        <title>Turn Caramel on</title>
+        <link rel="icon" href="/icons/48.png" />
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+    <body>
+        <main>
+            <img src="/icons/128.png" width="72" height="72" alt="" />
+            <h1>One step left: turn Caramel on</h1>
+            <p>
+                Firefox has site access turned off for Caramel, so its button
+                can't show up at any store yet.
+            </p>
+            <button id="allow" type="button">Allow site access</button>
+            <p id="status" role="status"></p>
+            <a id="later" href="#">Not now</a>
+        </main>
+        <script type="module" src="./main.ts"></script>
+    </body>
+</html>

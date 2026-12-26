@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest'
 
 // Install attribution: on a FIRST install (runtime.onInstalled reason
 // 'install') the worker opens <BASE_URL>/welcome?src=ext&store=..&v=..&iid=..
@@ -42,6 +50,7 @@ let storeSetError
 let detectStoreChannel
 let welcomeUrl
 let manifestVersion
+let runtimeOrigin = 'chrome-extension://abcdef/'
 
 // The worker realm background.js expects (see background.test.mjs for the
 // reasoning): a permissive chrome Proxy plus ServiceWorkerGlobalScope. This is
@@ -80,7 +89,7 @@ function installWorkerRealm() {
     stub.runtime.onInstalled.addListener = fn => {
         onInstalled = fn
     }
-    stub.runtime.getURL = () => 'chrome-extension://abcdef/'
+    stub.runtime.getURL = path => `${runtimeOrigin}${path}`
     stub.runtime.getManifest = () => ({ version: manifestVersion })
     stub.tabs.create = (options, cb) => {
         createdTabs.push(options)
@@ -180,6 +189,45 @@ describe('runtime.onInstalled', () => {
     it('does not throw when the tab cannot be opened (the failure is logged, not raised)', () => {
         tabCreateError = { message: 'tabs.create refused' }
         expect(() => onInstalled({ reason: 'install' })).not.toThrow()
+    })
+})
+
+describe('a first install in Firefox', () => {
+    beforeEach(() => {
+        runtimeOrigin = 'moz-extension://abcdef/'
+    })
+    afterEach(() => {
+        runtimeOrigin = 'chrome-extension://abcdef/'
+        globalThis.browser = undefined
+    })
+
+    const installWith = async contains => {
+        globalThis.browser = { permissions: { contains } }
+        onInstalled({ reason: 'install' })
+        await vi.waitFor(() => expect(createdTabs).toHaveLength(1))
+        return new URL(createdTabs[0].url)
+    }
+
+    it('without site access opens our own page, which knows the welcome address', async () => {
+        const url = await installWith(async () => false)
+        expect(url.protocol).toBe('moz-extension:')
+        expect(url.pathname).toBe('/site-access.html')
+        const next = new URL(url.searchParams.get('next'))
+        expect(next.pathname).toBe('/welcome')
+        expect(next.searchParams.get('store')).toBe('firefox')
+        expect(next.searchParams.get('iid')).toMatch(/^[0-9a-f-]{36}$/)
+    })
+
+    it('with site access opens the welcome page', async () => {
+        const url = await installWith(async () => true)
+        expect(url.href).toContain('https://grabcaramel.com/welcome?')
+    })
+
+    it('opens the welcome page when Firefox gives no answer', async () => {
+        const url = await installWith(async () => {
+            throw new Error('no answer')
+        })
+        expect(url.href).toContain('https://grabcaramel.com/welcome?')
     })
 })
 

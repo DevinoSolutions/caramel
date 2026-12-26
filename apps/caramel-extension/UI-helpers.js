@@ -40,6 +40,7 @@ import {
     caramelPromptTopFor,
     caramelTopBarBottom,
 } from './prompt-placement.js'
+import { caramelShowHost } from './top-layer.js'
 import {
     _caramelInstallFocusTrap,
     _caramelRestoreFocus,
@@ -184,7 +185,7 @@ export async function insertCaramelPrompt(domainRecord) {
     // the prompt for the rest of the tab.
     const _dismiss = (remember = false) => {
         if (remember) caramelMarkPromptDismissed()
-        if (host.parentNode) document.body.removeChild(host)
+        host.remove()
     }
     const _activate = () => {
         try {
@@ -232,7 +233,7 @@ export async function insertCaramelPrompt(domainRecord) {
     )
 
     if (_caramelRunSurfaceUp()) return
-    document.body.appendChild(host)
+    caramelShowHost(host)
 }
 
 // Called from coupon-runner.js.
@@ -267,7 +268,7 @@ ${noLoading ? '' : loadingHTML}`
     scrim.appendChild(modal)
     root.appendChild(scrim)
     host.__caramelPrevFocus = prevFocus
-    document.body.appendChild(host)
+    caramelShowHost(host)
 
     /* Let the user bail out — never trap them behind the overlay.
      *
@@ -358,7 +359,7 @@ export function hideTestingModal() {
     if (host) {
         if (host.__caramelOnKey)
             document.removeEventListener('keydown', host.__caramelOnKey)
-        document.body.removeChild(host)
+        host.remove()
         _caramelRestoreFocus(host)
     }
 }

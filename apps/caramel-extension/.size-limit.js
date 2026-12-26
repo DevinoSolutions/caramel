@@ -318,7 +318,14 @@ module.exports = [
         // takes the token message only from this window, this page's own
         // origin and the shape the site posts (coupon-runner.js
         // caramelSessionFromRelay). Measured 119.57 kB (+0.30 kB).
-        limit: '119.9 KB',
+        // 2026-12-25, raised 119.9 -> 120.3 kB: the memory of tried codes
+        // belongs to one cart, so a changed cart gets every code tried again
+        // (coupon-apply.js caramelForgetTriedOnNewCart). Its first version
+        // measured 119.94 kB; clearing dead codes first came on top.
+        // 2026-12-26, raised 120.3 -> 121.3 kB: our boxes go into a cart drawer
+        // that is an open modal <dialog>, or the shopper could not see or press
+        // them (top-layer.js). Measured 121.09 kB (+0.79 kB).
+        limit: '121.3 KB',
         brotli: false,
     },
     {
