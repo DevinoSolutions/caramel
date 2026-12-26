@@ -1,11 +1,20 @@
-import { recordBearerRejected } from '@/lib/mcp/bearerRejected'
+import {
+    recordBearerRejected,
+    scheduleBearerRejected,
+} from '@/lib/mcp/bearerRejected'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { captureMock } = vi.hoisted(() => ({
+const { captureMock, sentryMock } = vi.hoisted(() => ({
+    sentryMock: vi.fn(),
     captureMock: vi.fn(async (_event: unknown) => true),
 }))
 vi.mock('@/lib/analytics/posthogServer', () => ({
     captureServerEvent: captureMock,
+}))
+
+vi.mock('@sentry/nextjs', async load => ({
+    ...(await load<typeof import('@sentry/nextjs')>()),
+    captureException: sentryMock,
 }))
 
 const REASON = 'The access token is invalid or expired.'
@@ -42,5 +51,15 @@ describe('recordBearerRejected', () => {
     it('records nothing for a request without a token', async () => {
         expect(await recordBearerRejected(asked(), REASON)).toBe(false)
         expect(captureMock).not.toHaveBeenCalled()
+    })
+})
+
+describe('scheduleBearerRejected', () => {
+    it('never throws, not even where nothing can be scheduled', () => {
+        // The real `after` throws here: a unit test has no Next request.
+        expect(() =>
+            scheduleBearerRejected(asked('Bearer a-plain-token'), REASON),
+        ).not.toThrow()
+        expect(sentryMock).toHaveBeenCalledTimes(1)
     })
 })

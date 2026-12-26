@@ -9,11 +9,30 @@ import { captureServerEvent } from '@/lib/analytics/posthogServer'
 import { authSecret } from '@/lib/authSecret'
 import { readClientIp } from '@/lib/clientIp'
 import { extractBearerToken } from '@/lib/mcp/principal'
+import * as Sentry from '@sentry/nextjs'
+import { after } from 'next/server'
 import { createHmac } from 'node:crypto'
 
 const MCP_BEARER_REJECTED_EVENT = 'mcp_bearer_rejected'
 /** The header is the client's own string; the event carries this much of it. */
 const USER_AGENT_MAX_CHARS = 120
+
+/**
+ * Schedules the record for after the response. Never throws: analytics can
+ * neither delay nor change the 401 (`after` throws outside a Next request).
+ */
+export function scheduleBearerRejected(
+    headers: Headers,
+    description: string,
+): void {
+    try {
+        after(() => recordBearerRejected(headers, description))
+    } catch (error) {
+        Sentry.captureException(error, {
+            tags: { operation: 'mcp_bearer_rejected' },
+        })
+    }
+}
 
 /** Records the refusal of the token in `headers`; false when there was none, or nothing was sent. */
 export async function recordBearerRejected(

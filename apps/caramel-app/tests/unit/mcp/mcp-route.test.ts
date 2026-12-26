@@ -19,15 +19,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { resolveMock, auditMock, rejectedMock } = vi.hoisted(() => ({
     resolveMock: vi.fn(),
     auditMock: vi.fn(async () => undefined),
-    rejectedMock: vi.fn(async () => true),
-}))
-// `after` needs a request scope; here it runs its callback at once.
-vi.mock('next/server', async load => ({
-    ...(await load<typeof import('next/server')>()),
-    after: (run: () => unknown) => void run(),
+    rejectedMock: vi.fn(),
 }))
 vi.mock('@/lib/mcp/bearerRejected', () => ({
-    recordBearerRejected: rejectedMock,
+    scheduleBearerRejected: rejectedMock,
 }))
 vi.mock('@/lib/mcp/principal', () => ({ resolveMcpPrincipal: resolveMock }))
 vi.mock('@/lib/mcp/audit', () => ({ recordMcpCall: auditMock }))
