@@ -295,6 +295,28 @@ test.describe('Password reset', () => {
         })
     })
 
+    test('after a reset the page says every device was signed out, the extension included', async ({
+        page,
+    }) => {
+        // Only the answer is stood in for: that a reset really ends the
+        // sessions is tests/integration/password-reset-sessions.itest.ts.
+        await page.route('**/api/auth/reset-password', route =>
+            route.fulfill({ json: { status: true } }),
+        )
+        await page.goto('/reset-password?token=example-key')
+        await expect(page.locator('html[data-hydrated="true"]')).toHaveCount(1)
+        await page.getByPlaceholder('Create a password').fill('Test@12345')
+        await page.getByPlaceholder('Re-type your password').fill('Test@12345')
+        await page.getByRole('button', { name: 'Save new password' }).click()
+
+        await expect(
+            page.getByText(/signed out on all your devices.*browser extension/),
+        ).toBeVisible()
+        await expect(
+            page.getByRole('link', { name: 'Continue to sign in' }),
+        ).toBeVisible()
+    })
+
     test('reset pages are not indexable', async ({ page }) => {
         await page.goto('/reset-password?token=example')
         await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
