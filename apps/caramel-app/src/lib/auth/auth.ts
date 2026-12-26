@@ -1,4 +1,5 @@
 import ResetPasswordTemplate from '@/emails/ResetPasswordTemplate'
+import { recordEmailVerified } from '@/lib/analytics/emailVerified'
 import {
     ACCOUNT_LINKING,
     unverifiedAccountTakeBack,
@@ -116,6 +117,8 @@ export const auth = betterAuth({
         // Every send failure is reported to Sentry; a broken mailer is
         // rethrown, a suppressed recipient is not (verificationEmail.ts).
         sendVerificationEmail,
+        // `email_verified`, sent after the response (emailVerified.ts).
+        afterEmailVerification: recordEmailVerified,
     },
     socialProviders: {
         google: {
