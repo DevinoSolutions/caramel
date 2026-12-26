@@ -19,6 +19,7 @@ import AgentSetupPill from '@/components/growth/AgentSetupPill'
 import { MCP_URL } from '@/lib/agentSetup/agentSetup.config'
 import { trackGrowthEvent } from '@/lib/analytics/growthEvents'
 import { CARAMEL_APP } from '@/lib/apps/caramelApp'
+import { phoneBrowserFor } from '@/lib/surface/detectPlatform'
 import { canAdvertiseInstall } from '@/lib/surface/detectSurface'
 import { useSurface } from '@/lib/surface/SurfaceProvider'
 import Link from 'next/link'
@@ -48,10 +49,10 @@ import {
  */
 function StoreBadgeLink({
     listing,
-    isMatch,
+    isOwnBrowser,
 }: {
     listing: AppStoreListing
-    isMatch: boolean
+    isOwnBrowser: boolean
 }) {
     const { badge, href, platform } = listing
     return (
@@ -64,7 +65,7 @@ function StoreBadgeLink({
             onClick={() =>
                 trackGrowthEvent('store_badge_click', {
                     store: platform,
-                    browser: isMatch ? platform : undefined,
+                    browser: isOwnBrowser ? platform : undefined,
                 })
             }
             className="focus-visible:outline-caramel inline-flex min-h-[44px] w-fit items-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -111,12 +112,22 @@ function ComingSoonBadge({ card }: { card: ComingSoonStoreListing }) {
     )
 }
 
-function BrowserCard({ card, isMatch }: { card: StoreCard; isMatch: boolean }) {
+const YOUR_BROWSER = 'Your browser'
+
+function BrowserCard({
+    card,
+    highlight,
+}: {
+    card: StoreCard
+    /** The words on the leading card's label; null on every other card. */
+    highlight: string | null
+}) {
+    const isOwnBrowser = highlight === YOUR_BROWSER
     return (
         <li
             data-platform={card.platform}
             className={`flex h-full flex-col gap-4 rounded-2xl border p-5 ${
-                isMatch
+                highlight
                     ? 'border-caramel bg-caramel/5 shadow-caramel-lg dark:bg-caramel/10'
                     : 'dark:bg-darkSurface border-gray-200 bg-white dark:border-white/10'
             }`}
@@ -127,14 +138,14 @@ function BrowserCard({ card, isMatch }: { card: StoreCard; isMatch: boolean }) {
                         {card.browserLabel}
                     </h3>
                     <p className="text-sm text-gray-600 dark:text-gray-300">
-                        {card.status === 'listed' && isMatch
+                        {card.status === 'listed' && isOwnBrowser
                             ? card.matchedLabel
                             : card.storeName}
                     </p>
                 </div>
-                {isMatch && (
+                {highlight && (
                     <span className="bg-caramel ml-auto shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold text-white">
-                        Your browser
+                        {highlight}
                     </span>
                 )}
             </div>
@@ -156,7 +167,10 @@ function BrowserCard({ card, isMatch }: { card: StoreCard; isMatch: boolean }) {
 
             <div className="mt-auto pt-1">
                 {card.status === 'listed' ? (
-                    <StoreBadgeLink listing={card} isMatch={isMatch} />
+                    <StoreBadgeLink
+                        listing={card}
+                        isOwnBrowser={isOwnBrowser}
+                    />
                 ) : (
                     <ComingSoonBadge card={card} />
                 )}
@@ -187,10 +201,18 @@ export default function AppsPageClient() {
         trackGrowthEvent('apps_page_view', { surface, platform, browser })
     }, [surface, platform, browser])
 
-    // The visitor's own browser leads; every other card still renders below
-    // in the declared order (someone fetching a link for another machine is
-    // normal), so nothing is ever hidden.
-    const matched = STORE_CARDS.find(card => card.platform === browser)
+    // The visitor's own browser leads, on a phone the one browser that can run
+    // the extension there (Chrome on Android installs none, so it must not be
+    // offered as "your browser"). Every other card still renders below in the
+    // declared order (someone fetching a link for another machine is normal),
+    // so nothing is ever hidden.
+    const only = phoneBrowserFor(platform)
+    const matched = STORE_CARDS.find(
+        card => card.platform === (only ?? browser),
+    )
+    const device = platform === 'ios' ? 'iPhone and iPad' : 'Android'
+    const highlight =
+        matched?.platform === browser ? YOUR_BROWSER : `Works on ${device}`
     const ordered = matched
         ? [matched, ...STORE_CARDS.filter(card => card !== matched)]
         : STORE_CARDS
@@ -215,7 +237,8 @@ export default function AppsPageClient() {
                             Caramel is a free, open-source browser extension.
                             Installed, it finds and applies coupon codes at
                             checkout on its own — every card below lists what
-                            that build actually does. Your browser comes first.
+                            that build actually does.
+                            {only === null && ' Your browser comes first.'}
                         </p>
                     ) : (
                         <p
@@ -247,12 +270,27 @@ export default function AppsPageClient() {
                         >
                             Choose your browser
                         </h2>
+                        {only !== null && matched && (
+                            <p
+                                data-testid="apps-phone-note"
+                                className="-mt-2 mb-4 text-gray-600 dark:text-gray-300"
+                            >
+                                {`On ${device}, Caramel works in ${matched.browserLabel}.`}
+                                {/* The App Store opens from any iPhone browser;
+                                    Firefox adds an extension only from inside. */}
+                                {only === 'firefox' &&
+                                    browser !== 'firefox' &&
+                                    ' Open this page in Firefox to add it.'}
+                            </p>
+                        )}
                         <ul className="grid grid-cols-2 gap-4 md:grid-cols-1">
                             {ordered.map(card => (
                                 <BrowserCard
                                     key={card.platform}
                                     card={card}
-                                    isMatch={card === matched}
+                                    highlight={
+                                        card === matched ? highlight : null
+                                    }
                                 />
                             ))}
                         </ul>

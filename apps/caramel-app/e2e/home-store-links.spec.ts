@@ -13,14 +13,14 @@ import { openTestPrisma } from './support/test-prisma'
 //    spec owns a database (hermetic e2e-pr/local), never against a deployment.
 
 const FEATURED_STORE_PATHS = [
-    '/coupons/amazon.com',
-    '/coupons/ebay.com',
-    '/coupons/codecademy.com',
-    '/coupons/bestbuy.com',
-    '/coupons/target.com',
-    '/coupons/walmart.com',
-    '/coupons/nike.com',
-    '/coupons/adidas.com',
+    '/coupons/surfshark.com',
+    '/coupons/papajohns.com',
+    '/coupons/iherb.com',
+    '/coupons/reebok.com',
+    '/coupons/ecoflow.com',
+    '/coupons/teleflora.com',
+    '/coupons/myprotein.com',
+    '/coupons/eightsleep.com',
 ]
 
 test.describe('home page store links', () => {
@@ -45,16 +45,16 @@ test.describe('home page store links', () => {
         await page.goto('/', { waitUntil: 'load' })
         // The marquee renders each store twice (the second copy is
         // aria-hidden for the seamless loop); the accessible one is first.
-        const amazon = page.getByRole('link', {
-            name: 'Amazon coupon codes',
+        const surfshark = page.getByRole('link', {
+            name: 'Surfshark coupon codes',
         })
-        await amazon.first().scrollIntoViewIfNeeded()
-        await amazon.first().click()
-        await expect(page).toHaveURL(/\/coupons\/amazon\.com$/)
+        await surfshark.first().scrollIntoViewIfNeeded()
+        await surfshark.first().click()
+        await expect(page).toHaveURL(/\/coupons\/surfshark\.com$/)
         await expect(
             page.getByRole('heading', {
                 level: 1,
-                name: 'Best Amazon coupon codes today',
+                name: 'Best Surfshark coupon codes today',
             }),
         ).toBeVisible()
     })

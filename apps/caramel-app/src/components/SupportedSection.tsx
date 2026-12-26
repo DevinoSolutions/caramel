@@ -30,16 +30,13 @@ const marqueeStyles = `
 }
 `
 
-// Logos render in an 80px box, so 240px (3x) is the most any screen can use.
-// Six of the source PNGs were 637–3840px wide (221 KB for the eight); every
-// one loads eagerly with the page (see the marquee note below), so on mobile
-// they shared the network with the hero wordmark, the LCP image. The
-// /home-stores copies are the same logos at 240px, lossless WebP (62 KB total);
-// Amazon and Target were already small and stay as they were.
-// Each card links to its store's coupon page. Until 2026-09-30 the landing,
-// the page with nearly all of the site's organic clicks, linked to no store
-// page in its HTML at all; these eight are stores with live codes in the
-// catalog (checked on prod that day: 22-221 visible codes each).
+// Logos render in an 80px box, so 240px (3x) is the most any screen can use;
+// every one loads eagerly with the page (see the marquee note below).
+// Each card links to its store's coupon page. The eight have to be stores where
+// the extension works (/api/extension/supported-stores) AND a code was accepted
+// by the store itself lately. Checked on prod 2026-12-26; the well-known names
+// that stood here before had almost no accepted code.
+// TODO(home-stores): nothing re-checks this list when a store's codes run out.
 
 export default function SupportedSection() {
     const reduceMotion = useReducedMotion()
