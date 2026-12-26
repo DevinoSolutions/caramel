@@ -322,7 +322,10 @@ module.exports = [
         // belongs to one cart, so a changed cart gets every code tried again
         // (coupon-apply.js caramelForgetTriedOnNewCart). Its first version
         // measured 119.94 kB; clearing dead codes first came on top.
-        limit: '120.3 KB',
+        // 2026-12-26, raised 120.3 -> 121.3 kB: our boxes go into a cart drawer
+        // that is an open modal <dialog>, or the shopper could not see or press
+        // them (top-layer.js). Measured 121.09 kB (+0.79 kB).
+        limit: '121.3 KB',
         brotli: false,
     },
     {

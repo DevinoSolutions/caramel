@@ -1,6 +1,7 @@
 // Split out of UI-helpers.js (T-5446), moved verbatim: no behavior change.
 import { CARAMEL_ENV } from './caramel-env.js'
 import { CODE_SHARING_SYNC_NOTE } from './code-sharing-consent.js'
+import { caramelShowHost } from './top-layer.js'
 import {
     CARAMEL_X_ICON,
     caramelShopperOnly,
@@ -87,6 +88,6 @@ export async function showCodeSharingPrompt({ site, code }) {
         // Capture phase and never stopped: Esc must still reach the store's own
         // handlers, we only listen.
         document.addEventListener('keydown', onKey, true)
-        document.body.appendChild(host)
+        caramelShowHost(host)
     })
 }

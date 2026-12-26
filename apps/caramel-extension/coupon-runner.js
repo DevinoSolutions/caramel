@@ -467,12 +467,20 @@ export async function startApplyingCoupons(rec, options) {
     // what is left is putting its best back on and the card (T-13322).
     if (!_untried.length && !options?.linkCarry) {
         log('AUTO_INSERT_STOP', { result: 'all-tried', t: performance.now() })
+        // One of them may save by now: a code sent below its minimum stays on
+        // the cart, and the store switches it on when the cart grows (naadam.co
+        // at $100, 2026-12-26). It leaves the copy list, as above.
+        const on = _existingCartDiscount(_cartNow)
         showFinalModal(
             0,
             null,
-            'We already tried these codes on this page — copy one below to use manually, or check back later for fresh codes.',
+            on
+                ? `${on.code} is already applied and saving you ${on.amountText} — we already tried the other codes here.`
+                : 'We already tried these codes on this page — copy one below to use manually, or check back later for fresh codes.',
             false,
-            coupons,
+            on
+                ? coupons.filter(c => String(c.code).toUpperCase() !== on.code)
+                : coupons,
         )
         return
     }

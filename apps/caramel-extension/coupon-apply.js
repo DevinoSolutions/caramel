@@ -2343,11 +2343,26 @@ export function _getTriedCodes() {
  *
  * Where money is off but no code on the list says it is the one, the store
  * doesn't tell us which code saves: then nothing is cleared or tried again, so
- * a working code can't be lost to a worse total.
+ * a working code can't be lost to a worse total. Unless the cart says what
+ * takes the money off and all of it is the store's own sale.
  *
  * `noteOnly`: our own run changed the cart (a code that adds a free gift), not
  * the shopper. Note the cart and forget nothing. */
 const CARAMEL_TRIED_CART_KEY = 'caramel_tried_cart'
+function _onlyTheStoresOwnSale(cart) {
+    const reasons = [
+        ...(cart.cart_level_discount_applications || []),
+        ...(cart.items || []).flatMap(item =>
+            (item.line_level_discount_allocations || []).map(
+                a => a?.discount_application,
+            ),
+        ),
+    ]
+    return (
+        reasons.length > 0 &&
+        reasons.every(r => r?.type === 'automatic' || r?.type === 'script')
+    )
+}
 export async function caramelForgetTriedOnNewCart(cart, noteOnly = false) {
     if (!cart?.item_count) return
     try {
@@ -2365,6 +2380,7 @@ export async function caramelForgetTriedOnNewCart(cart, noteOnly = false) {
         const attached = (cart.discount_codes || []).filter(e => e?.code)
         const savesUnnamed =
             cart.total_discount > 0 &&
+            !_onlyTheStoresOwnSale(cart) &&
             (!cart.discount_codes ||
                 (attached.length > 0 && !attached.some(e => e.applicable)))
         if (savesUnnamed) return note()

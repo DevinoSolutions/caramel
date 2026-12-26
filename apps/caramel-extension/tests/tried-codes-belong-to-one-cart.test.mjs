@@ -238,6 +238,63 @@ describe('codes the store refused stay attached to the cart', () => {
         expect(stubs.tried).toEqual([])
     })
 
+    // The same total, but the cart says why: colourpop.com and most stores with
+    // a sale running name it 'automatic' on the line it takes the money off.
+    const onSale = type => ({
+        ...cart(2, 5500, 4950),
+        total_discount: 550,
+        discount_codes: attached,
+        items: [
+            {
+                variant_id: 1,
+                quantity: 2,
+                line_level_discount_allocations: [
+                    { amount: 550, discount_application: { type } },
+                ],
+            },
+        ],
+    })
+
+    it('are cleared and sent again when only the store’s own sale takes money off', async () => {
+        await cartGrows()
+        stubs.cart = onSale('automatic')
+        await startApplyingCoupons(REC)
+        expect(clears).toBe(1)
+        expect(landed).toEqual(['OVER50', 'OTHER'])
+    })
+
+    it.each(['discount_code', undefined])(
+        'stay when what takes the money off is of the type %s',
+        async type => {
+            await cartGrows()
+            stubs.cart = onSale(type)
+            await startApplyingCoupons(REC)
+            expect(clears).toBe(0)
+            expect(stubs.tried).toEqual([])
+        },
+    )
+
+    // naadam.co, 2026-12-26: the code went on below its minimum, the shopper
+    // added an item and the store itself switched it on.
+    it('and one of them that saves by now is named, not called tried', async () => {
+        await cartGrows()
+        attached[0].applicable = true
+        stubs.cart = {
+            ...cart(2, 14600, 12410),
+            total_discount: 2190,
+            discount_codes: attached,
+        }
+        const live = attached[0].code
+        await startApplyingCoupons(REC)
+        expect(stubs.tried).toEqual([])
+        const [, , words, , list] = stubs.cards.at(-1)
+        expect(words).toContain(
+            `${live} is already applied and saving you $21.90`,
+        )
+        expect(list.map(c => c.code)).not.toContain(live)
+        expect(list).toHaveLength(1)
+    })
+
     it('are cleared on the next click when the page went away before', async () => {
         await cartGrows()
         const noted = sessionStorage.getItem('caramel_tried_cart')
