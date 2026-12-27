@@ -71,7 +71,7 @@ export type StoreIndexability = {
  * least MIN_INDEXABLE_COUPONS visible coupons, MIN_INDEXABLE_PROVEN_COUPONS of
  * them verified. Everything else is `noindex, follow` on the page and absent
  * from the sitemap. The one exception is the named list in storesKeptOpen.ts:
- * those stores need the codes, not the proof.
+ * those stores need one visible coupon.
  *
  * HISTORY: until 2026-12-03 ONE visible coupon was enough ("a page with a
  * single live code is still a real answer"), to avoid churning URLs in and out
@@ -94,10 +94,9 @@ export function evaluateStorePageIndexability(
     const provenEnough =
         Number.isFinite(input.provenCouponCount) &&
         input.provenCouponCount >= MIN_INDEXABLE_PROVEN_COUPONS
-    if (
-        input.visibleCouponCount < MIN_INDEXABLE_COUPONS ||
-        (!provenEnough && !STORES_KEPT_OPEN.has(base.toLowerCase()))
-    ) {
+    const pastTheBar =
+        provenEnough && input.visibleCouponCount >= MIN_INDEXABLE_COUPONS
+    if (!pastTheBar && !STORES_KEPT_OPEN.has(base.toLowerCase())) {
         return { indexable: false, reason: 'thin' }
     }
     return { indexable: true, reason: null }
