@@ -212,36 +212,48 @@ function isSensitiveObjectKey(key: string): boolean {
 
 const PARAM_PAIR = /(^|[?&#])([\w.%[\]-]+)=([^&#\s"'<>]*)/g
 const BEARER_TOKEN = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi
-const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@?#]+@/gi
-/** Three base64url parts starting with the `{"` header: a JWT anywhere. */
-const BARE_JWT = /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g
+const URL_USERINFO = /(:\/\/)[^\s/@?#]+@/g
+/** The segment after `/reset-password/`, with plain or percent-encoded slashes.
+ * A route pattern (`/reset-password/[token]`, `:token`) names no value and stays. */
+const RESET_PATH_SEGMENT =
+    /((?:\/|%(?:25)*2F)reset-password(?:\/|%(?:25)*2F))(?![[:{(])[^/?#&%\s"'<>]+/gi
+/** Three base64url parts starting with the `{"` header: a JWT anywhere. The two
+ * later parts are optional here so that a long run without them is read once;
+ * `redactSensitiveText` leaves such a run alone. */
+const BARE_JWT = /\beyJ[A-Za-z0-9_-]{5,}(\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*)?/g
 /** `"id_token":"..."` / `'code': '...'` inside a string (a JSON body in a message). */
 const JSON_STRING_PAIR = /(["'])([\w.-]+)\1(\s*:\s*)(["'])((?:\\.|(?!\4).)*)\4/g
 /** The domain must start with a letter and end in a letters-only label, so
- * `pkg@1.4.17-beta.rc` and `foo@1.2.3-rc.beta/x.js` are not e-mails. */
+ * `pkg@1.4.17-beta.rc` and `foo@1.2.3-rc.beta/x.js` are not e-mails. The
+ * `@…` part is optional so that a run without it is read once and left alone. */
 const EMAIL =
-    /[A-Za-z0-9._%+-]+@[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g
+    /[A-Za-z0-9._%+-]+(@[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})?/g
 const OCTET = '(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)'
 /** Sentry names a clicked or slow element by its raw attributes
  * (`button[aria-label="…"]`), in breadcrumbs and in span names. The value runs
- * to the first `"]`, so a quote inside it cannot end it early. */
-const ELEMENT_LABEL = /\[(aria-label|title|alt)="(?:[^"]|"(?!\]))*"\]/g
+ * to the first `"]`, so a quote inside it cannot end it early. Without a `"]` the
+ * text is read to its end once and left alone. */
+const ELEMENT_LABEL = /\[(aria-label|title|alt)="(?:[^"]|"(?!\]))*("\])?/g
 /** Dotted quad, not part of a longer number, path or version (`Chrome/120.0.0.0`,
- * `v1.2.3.4`, `1.2.3.4.5`). */
+ * `v1.2.3.4`, `1.2.3.4.5`). The character before it is matched, not looked behind
+ * at: Safari before 16.4 cannot parse a lookbehind and drops the whole script. */
 const IPV4 = new RegExp(
-    `(?<![\\w./@-])(?:${OCTET}\\.){3}${OCTET}(?![\\w]|\\.\\d)`,
+    `(^|[^\\w./@-])(?:${OCTET}\\.){3}${OCTET}(?![\\w]|\\.\\d)`,
     'g',
 )
 const IPV6 =
-    /(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,5})?|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})(?![\w:])/gi
+    /(^|[^\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,5})?|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})(?![\w:])/gi
 
 /** Redact credentials, e-mail addresses, IPs and element labels inside free text: a URL, a
  * query string, an error message, a breadcrumb line. Text without any of them
  * is returned unchanged. */
 export function redactSensitiveText(text: string): string {
     return text
-        .replace(ELEMENT_LABEL, '[$1]')
+        .replace(ELEMENT_LABEL, (match, name: string, end?: string) =>
+            end === undefined ? match : `[${name}]`,
+        )
         .replace(URL_USERINFO, `$1${FILTERED}@`)
+        .replace(RESET_PATH_SEGMENT, `$1${FILTERED}`)
         .replace(
             PARAM_PAIR,
             (match, lead: string, name: string, value: string) => {
@@ -275,10 +287,14 @@ export function redactSensitiveText(text: string): string {
                     : match,
         )
         .replace(BEARER_TOKEN, `$1 ${FILTERED}`)
-        .replace(BARE_JWT, FILTERED_JWT)
-        .replace(EMAIL, FILTERED_EMAIL)
-        .replace(IPV4, FILTERED_IP)
-        .replace(IPV6, FILTERED_IP)
+        .replace(BARE_JWT, (match, rest?: string) =>
+            rest === undefined ? match : FILTERED_JWT,
+        )
+        .replace(EMAIL, (match, domain?: string) =>
+            domain === undefined ? match : FILTERED_EMAIL,
+        )
+        .replace(IPV4, `$1${FILTERED_IP}`)
+        .replace(IPV6, `$1${FILTERED_IP}`)
 }
 
 /** Only plain data is walked and rewritten; class instances (Scope, Client,

@@ -40,3 +40,23 @@ describe('PostHog loads its lazy scripts (session recorder, etc.) from the legac
         },
     )
 })
+
+describe('PostHog asks for no feature flags, and still gets its recording settings', () => {
+    it('switches off the feature flag request only', () => {
+        const client = fakePosthogClient()
+        initPosthogInstance(
+            client as unknown as PostHog,
+            {
+                token: 'phc_test',
+                host: 'https://ph.example',
+                environment: 'production',
+            } satisfies PosthogTarget,
+            { isE2E: false, deferRecording: false },
+        )
+        const options = client.init.mock.calls[0]?.[1]
+        expect(options.advanced_disable_feature_flags).toBe(true)
+        expect(options).not.toHaveProperty('advanced_disable_flags')
+        expect(options).not.toHaveProperty('advanced_disable_decide')
+        expect(options.disable_session_recording).toBe(false)
+    })
+})

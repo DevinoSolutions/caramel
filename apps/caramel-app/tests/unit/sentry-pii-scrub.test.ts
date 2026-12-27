@@ -534,3 +534,57 @@ describe('scrubSentryEvent: SDK-owned objects and failures', () => {
         expect(scrubSentryBreadcrumb(crumb)).toBeNull()
     })
 })
+
+describe('the segment after /reset-password/', () => {
+    const value = 'Zz9InventedValue0001'
+    const link = `https://grabcaramel.com/api/auth/reset-password/${value}?callbackURL=%2F`
+    const nested = `https://grabcaramel.com/login?next=%2Fapi%2Fauth%2Freset-password%2F${value}`
+
+    it.each([link, nested])('is not sent, the route is: %s', url => {
+        const scrubbed = scrubSentryEvent({
+            type: undefined,
+            message: `failed ${url}`,
+            transaction: `GET ${new URL(link).pathname}`,
+            request: { url, headers: { Referer: url } },
+            exception: { values: [{ type: 'Error', value: `GET ${url} 500` }] },
+            breadcrumbs: [{ category: 'fetch', data: { url } }],
+            contexts: { trace: { data: { 'http.url': url } } },
+        } as unknown as ErrorEvent)
+        expect(JSON.stringify(scrubbed)).not.toContain(value)
+        expect(scrubbed?.transaction).toBe(
+            `GET /api/auth/reset-password/${FILTERED}`,
+        )
+    })
+
+    it.each([
+        '/reset-password',
+        '/coupons/nike.com',
+        '/api/auth/reset-password/[token]',
+        '/api/auth/reset-password/:token',
+    ])('leaves %s readable', path => {
+        expect(redactSensitiveText(path)).toBe(path)
+    })
+})
+
+describe('a long repetitive text', () => {
+    it.each([
+        'a.',
+        'a-',
+        'a+',
+        'eyJ-',
+        'dd_',
+        '1.1.',
+        '/reset-password/',
+        '%2F',
+        '[title="',
+    ])('is cleaned in linear time: %s', part => {
+        const started = performance.now()
+        redactSensitiveText(part.repeat(Math.ceil(60_000 / part.length)))
+        expect(performance.now() - started).toBeLessThan(1500)
+    })
+})
+
+it('removes every address of a list, also a percent-encoded one', () => {
+    const list = 'to=ann@example.com%2Cbob@example.org,cat@example.net'
+    expect(redactSensitiveText(list)).not.toMatch(/ann|bob|cat/)
+})

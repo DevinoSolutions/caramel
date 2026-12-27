@@ -1,11 +1,8 @@
 import * as Sentry from '@sentry/nextjs'
 import { SENTRY_RELEASE } from './src/lib/buildInfo'
 import { scrubRejectedRedirectEvent } from './src/lib/rejectedRedirectEventScrub'
-import {
-    SENTRY_DATA_COLLECTION,
-    scrubSentryBreadcrumb,
-    scrubSentryEvent,
-} from './src/lib/sentryPiiScrub'
+import { scrubSentryBreadcrumb, scrubSentryEvent } from './src/lib/reportHooks'
+import { SENTRY_DATA_COLLECTION } from './src/lib/sentryPiiScrub'
 
 const isProd = process.env.NODE_ENV === 'production'
 
