@@ -8,6 +8,10 @@
  * The other 220 show codes whose store has not yet been asked about a made-up
  * code, so theirs may go as well.
  *
+ * Fifteen more joined that evening (avira.com, tangem.com, penhaligons.com and
+ * others): all their marks rested on an element the checker saw on the store's
+ * page, which now needs a store that refuses a made-up code too.
+ *
  * A page on this list stays open while it shows at least one code. Codes the
  * store refuses leave the page, so it can also fall below MIN_INDEXABLE_COUPONS:
  * fleshlight.com, kindredbravely.com and leatherology.com did that night. A page
@@ -19,6 +23,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     '100percentpure.com',
     '123inkjets.com',
     '1800contacts.com',
+    '360training.com',
     '4allpromos.com',
     '4wheelonline.com',
     '800bear.com',
@@ -33,6 +38,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'appsumo.com',
     'autopartstoys.com',
     'aveneusa.com',
+    'avira.com',
     'bananarepublic.ca',
     'barkbox.com',
     'beautybay.com',
@@ -70,6 +76,9 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'codeweavers.com',
     'colemanfurniture.com',
     'comfortmarket.com',
+    'consumercellular.com',
+    'corel.com',
+    'coreldraw.com',
     'cowshed.com',
     'cozywinters.com',
     'creationwatches.com',
@@ -83,6 +92,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'cyclingfrog.com',
     'dansko.com',
     'daytimer.com',
+    'dentalplans.com',
     'dermacaredirect.co.uk',
     'designerchecks.com',
     'detroitaxle.com',
@@ -100,6 +110,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'esteelauder.com',
     'evilcontrollers.com',
     'eyebuydirect.com',
+    'factor75.com',
     'fanatics.com',
     'farmandfleet.com',
     'fashionfabricsclub.com',
@@ -135,6 +146,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'gobble.com',
     'gochirp.com',
     'gopro.com',
+    'gourmetgiftbaskets.com',
     'gousto.co.uk',
     'greatcall.com',
     'greenpan.us',
@@ -156,6 +168,8 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'hottopic.com',
     'houseofbruar.com',
     'inkcartridges.com',
+    'itead.cc',
+    'jdwilliams.co.uk',
     'jensonusa.com',
     'jeulia.com',
     'jjill.com',
@@ -200,9 +214,11 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'orientaltrading.com',
     'overnightprints.com',
     'pacsun.com',
+    'paintshoppro.com',
     'pandora.net',
     'papamurphys.com',
     'peets.com',
+    'penhaligons.com',
     'perfume.com',
     'petsmart.com',
     'philips.com',
@@ -228,6 +244,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'sakara.com',
     'sallybeauty.com',
     'samsonite.com',
+    'scentbox.com',
     'scrapbook.com',
     'sealskincovers.com',
     'seedsman.com',
@@ -246,6 +263,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'stateandliberty.com',
     'stonewallkitchen.com',
     'tailorbrands.com',
+    'tangem.com',
     'tartecosmetics.com',
     'tecovas.com',
     'tennis-warehouse.com',
@@ -269,6 +287,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'turtlebeach.com',
     'ultimateears.com',
     'versedskin.com',
+    'videostudiopro.com',
     'vince.com',
     'virginballoonflights.co.uk',
     'virginexperiencedays.co.uk',
