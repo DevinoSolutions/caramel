@@ -1,6 +1,7 @@
 /**
- * Version 4, 27 December 2026. New: an address inside another one (`redirect=`, `next=`, `callbackUrl=` …) is cleaned
- * like any address, also encoded; and so are the page views PostHog writes into a recording.
+ * Version 4 final, 27 December 2026, 13:33. New: an address inside another one (`redirect=`, `next=`, `callbackUrl=` …) is
+ * cleaned like any address, also encoded, and ids in its path go; so are the page views PostHog writes into a recording.
+ * `createAddressCleaner` does it for one address, for every other place that sends one (Google Analytics).
  *
  * Version 3, 27 December 2026.
  * New: an error report or transaction built in an unexpected way still goes out, as error type and place only and with
@@ -86,6 +87,8 @@ const CARRIES_ADDRESS =
 /** `/x`, `https://…`, `https:/x`, also encoded. */
 const IS_ADDRESS =
     /^(?:[a-z][a-z\d+.-]{0,30}(?::|%(?:25)*3A))?(?:\/|%(?:25)*2F)/i
+const HOST =
+    /^(?:[a-z][a-z\d+.-]{0,30}(?::|%(?:25)*3A))?(?:(?:\/|%(?:25)*2F){2}[^/%?#]*)?/i
 /** An address inside an address inside … : what lies deeper is dropped. */
 const DEEPEST = 3
 
@@ -326,6 +329,38 @@ export function isCode(part: string): boolean {
     return pieces.join('').length / pieces.length < 3
 }
 
+/** An address to go on to names one person's chat or link: `/inbox/cm4x…`. There every id goes, not only a long code. */
+const isId = (part: string): boolean =>
+    /^[\w.~-]+$/.test(part) &&
+    (/^\d+$/.test(part) ||
+        part.length >= 20 ||
+        (part.length >= 6 &&
+            (/\d/.test(part) || (/[a-z]/.test(part) && /[A-Z]/.test(part)))))
+
+function withoutIds(address: string): string {
+    const host = HOST.exec(address)![0]
+    const path = address.slice(host.length)
+    return (
+        host +
+        path.replace(
+            /(\/|%(?:25)*2F)([^/%?&#\s"'<>]+)/gi,
+            (all: string, slash: string, part: string) =>
+                isId(part) ? slash + GONE : all,
+        )
+    )
+}
+
+/** `next=%2Finbox%2F…`, wherever it stands. The name is taken whole, so a long one costs its length. */
+const withoutInnerIds = (text: string): string =>
+    text.replace(
+        /([\w-]+)(?:(=|%(?:25)*3D)((?:[a-z][a-z\d+.-]{0,30}(?::|%(?:25)*3A))?(?:\/|%(?:25)*2F)[^\s"'<>&#?]*))?/gi,
+        (all: string, name: string, equals?: string, address?: string) =>
+            address !== undefined &&
+            CARRIES_ADDRESS.test(name.replace(/^(?:25)*(?:3F|26|23)/i, ''))
+                ? name + equals! + withoutIds(address)
+                : all,
+    )
+
 export interface FilterOptions {
     /** This app's own secret paths, on top of the common ones: `['s', 'lectures/shared']`. */
     secretPaths?: readonly string[]
@@ -339,6 +374,27 @@ export interface FilterOptions {
 export function createTextCleaner(
     options: FilterOptions = {},
 ): (text: string) => string {
+    return cleaners(options).text
+}
+
+/**
+ * Address in, clean address out: for every place that sends an address on its own (Google Analytics, a tag, a page view).
+ * Campaign and plan parameters stay. PostHog's filter and the error filter use the same rules (the error filter keeps no parameter).
+ */
+export function createAddressCleaner(
+    options: FilterOptions = {},
+): (address: string) => string {
+    return cleaners({
+        maxLength: 65_536,
+        ...options,
+        keepParams: options.keepParams ?? [...CAMPAIGN_PARAMS, ...PLAN_PARAMS],
+    }).address
+}
+
+function cleaners(options: FilterOptions): {
+    text: (text: string) => string
+    address: (address: string) => string
+} {
     const longest = options.maxLength ?? 16_384
     const keep = new Set(
         (options.keepParams ?? []).map(name => name.toLowerCase()),
@@ -368,9 +424,9 @@ export function createTextCleaner(
     )
 
     /** An address ends before its first `?` or `#`, plain or encoded. Only an address: `what?` and `#general` are words. */
-    function cutAddress(part: string): string {
+    function cutAddress(part: string, isAddress = false): string {
         const marks = /(\/|%(?:25)*2F)|[?#]|%(?:25)*(?:3F|23)/gi
-        let inPath = false
+        let inPath = isAddress
         for (
             let mark = marks.exec(part);
             mark !== null;
@@ -436,9 +492,10 @@ export function createTextCleaner(
                     open.pop()
 
             if (pair === null) continue
-            const [, name = '', equals = '', value = ''] = pair
+            const [, name = '', equals = '', found = ''] = pair
             const kept = keep.has(name.toLowerCase())
-            const carries = IS_ADDRESS.test(value)
+            const carries = IS_ADDRESS.test(found)
+            const value = carries ? withoutIds(found) : found
             if (!kept && !(carries && CARRIES_ADDRESS.test(name))) continue
 
             const address = open[open.length - 1]!
@@ -472,11 +529,14 @@ export function createTextCleaner(
         return out
     }
 
-    return text => {
+    const clean = (text: string, isAddress: boolean): string => {
         let out = shorten(text, longest)
+        // One address as a whole: a `'` in it does not end it.
+        if (isAddress || (IS_ADDRESS.test(out) && !/\s/.test(out)))
+            out = cutAddress(out, isAddress)
         // Piece by piece and not with one expression, so a long text costs no more than its length.
         if (/[?#]|3F|23/i.test(out))
-            out = out.replace(/[^\s"'<>`\\]+/g, cutAddress)
+            out = out.replace(/[^\s"'<>`\\]+/g, part => cutAddress(part))
         if (/\/|2F/i.test(out)) {
             out = out.replace(
                 afterWord,
@@ -489,8 +549,14 @@ export function createTextCleaner(
                     isCode(part) ? slash + GONE : all,
             )
         }
+        if (/=|3D/i.test(out)) out = withoutInnerIds(out)
         for (const step of SENTENCE_STEPS) out = step(out)
         return out
+    }
+    return {
+        text: text => clean(text, false),
+        address: address =>
+            typeof address === 'string' ? clean(address, true) : '',
     }
 }
 
@@ -857,11 +923,12 @@ function cleanRecording(
 export function createPosthogFilter(
     options: FilterOptions = {},
 ): <T>(event: T) => T | null {
-    const text = createTextCleaner({
+    const all = {
         maxLength: 65_536,
         ...options,
         keepParams: options.keepParams ?? [...CAMPAIGN_PARAMS, ...PLAN_PARAMS],
-    })
+    }
+    const { text } = cleaners(all)
     return <T>(input: T): T | null => {
         if (!isFields(input)) return input
         try {

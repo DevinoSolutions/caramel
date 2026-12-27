@@ -2,7 +2,11 @@
 //
 // The page addresses an analytics event carries, cleaned with the same helper as
 // Sentry's (@/lib/sentryPiiScrub), and the matching question for the recorders.
-import { CAMPAIGN_PARAMS, createPosthogFilter } from '@/lib/reportFilter'
+import {
+    CAMPAIGN_PARAMS,
+    createAddressCleaner,
+    createPosthogFilter,
+} from '@/lib/reportFilter'
 import { redactSensitiveText } from '@/lib/sentryPiiScrub'
 import type { BeforeSendFn } from 'posthog-js'
 
@@ -56,6 +60,14 @@ const VISIT_PARAMS = [
 export const keepVisitDetailsOnly: BeforeSendFn = createPosthogFilter({
     keepParams: [...CAMPAIGN_PARAMS, ...VISIT_PARAMS],
 })
+
+const sharedCleanAddress = createAddressCleaner({
+    keepParams: [...CAMPAIGN_PARAMS, ...VISIT_PARAMS],
+})
+
+/** The same two rules for one address, for whatever is not PostHog (lib/gtag.ts). */
+export const cleanVisitAddress = (address: string): string =>
+    sharedCleanAddress(cleanAddress(address))
 
 export function addressIsPrivate(address: string): boolean {
     return cleanAddress(address) !== address
