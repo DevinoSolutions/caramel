@@ -6,16 +6,16 @@ import {
 } from '@/lib/analytics/recordingAttributeMask'
 import { browserSignalsTrackingOptOut } from '@/lib/analytics/trackingOptOut'
 import { SENTRY_RELEASE } from '@/lib/buildInfo'
-import { tagExtensionVersion } from '@/lib/sentryExtensionVersion'
-import { IGNORED_BROWSER_ERRORS } from '@/lib/sentryIgnoredBrowserErrors'
-import { INJECTED_SCRIPT_DENY_URLS } from '@/lib/sentryInjectedScriptNoise'
 import {
-    SENTRY_DATA_COLLECTION,
     scrubReplayRecordingEvent,
     scrubSentryBreadcrumb,
     scrubSentryEvent,
     scrubSentrySpan,
-} from '@/lib/sentryPiiScrub'
+} from '@/lib/reportHooks'
+import { tagExtensionVersion } from '@/lib/sentryExtensionVersion'
+import { IGNORED_BROWSER_ERRORS } from '@/lib/sentryIgnoredBrowserErrors'
+import { INJECTED_SCRIPT_DENY_URLS } from '@/lib/sentryInjectedScriptNoise'
+import { SENTRY_DATA_COLLECTION } from '@/lib/sentryPiiScrub'
 import * as Sentry from '@sentry/nextjs'
 
 // Next.js only loads client instrumentation from `instrumentation-client.ts`.

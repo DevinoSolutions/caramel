@@ -9,8 +9,10 @@ import { redactSensitiveText } from '@/lib/sentryPiiScrub'
 import type { BeforeSendFn } from 'posthog-js'
 
 const SIGNED_IN_PATH = /^\/(?:profile|oauth\/consent)(?:\/|$)/
-/** `text="…"` inside `$elements_chain`, where a quote is written `\"`. */
-const CHAIN_TEXT = /(?<![\w-])text="(?:[^"\\]|\\.)*"/g
+/** `text="…"` inside `$elements_chain`, where a quote is written `\"`.
+ * Any other word is read whole and kept, so `nth-text="…"` is not taken for it (no
+ * lookbehind: Safari before 16.4 cannot parse one and drops the whole script). */
+const CHAIN_TEXT = /(text)="(?:[^"\\]|\\.)*"|[\w-]+/g
 
 /** posthog-js `before_send`. Only events about an element carry its text: in
  * `$el_text`, and again in `$elements` or, once the server's config is loaded,
@@ -28,7 +30,9 @@ export const hideClickedText: BeforeSendFn = event => {
     const chain: unknown = properties.$elements_chain
     if (typeof chain === 'string') {
         properties.$elements_chain = signedIn
-            ? chain.replace(CHAIN_TEXT, 'text=""')
+            ? chain.replace(CHAIN_TEXT, (part, text?: string) =>
+                  text ? 'text=""' : part,
+              )
             : redactSensitiveText(chain)
     }
     return event

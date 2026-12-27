@@ -235,13 +235,14 @@ const OCTET = '(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)'
  * text is read to its end once and left alone. */
 const ELEMENT_LABEL = /\[(aria-label|title|alt)="(?:[^"]|"(?!\]))*("\])?/g
 /** Dotted quad, not part of a longer number, path or version (`Chrome/120.0.0.0`,
- * `v1.2.3.4`, `1.2.3.4.5`). */
+ * `v1.2.3.4`, `1.2.3.4.5`). The character before it is matched, not looked behind
+ * at: Safari before 16.4 cannot parse a lookbehind and drops the whole script. */
 const IPV4 = new RegExp(
-    `(?<![\\w./@-])(?:${OCTET}\\.){3}${OCTET}(?![\\w]|\\.\\d)`,
+    `(^|[^\\w./@-])(?:${OCTET}\\.){3}${OCTET}(?![\\w]|\\.\\d)`,
     'g',
 )
 const IPV6 =
-    /(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,5})?|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})(?![\w:])/gi
+    /(^|[^\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,5})?|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})(?![\w:])/gi
 
 /** Redact credentials, e-mail addresses, IPs and element labels inside free text: a URL, a
  * query string, an error message, a breadcrumb line. Text without any of them
@@ -292,8 +293,8 @@ export function redactSensitiveText(text: string): string {
         .replace(EMAIL, (match, domain?: string) =>
             domain === undefined ? match : FILTERED_EMAIL,
         )
-        .replace(IPV4, FILTERED_IP)
-        .replace(IPV6, FILTERED_IP)
+        .replace(IPV4, `$1${FILTERED_IP}`)
+        .replace(IPV6, `$1${FILTERED_IP}`)
 }
 
 /** Only plain data is walked and rewritten; class instances (Scope, Client,
