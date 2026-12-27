@@ -295,6 +295,10 @@ export function initPosthogInstance(
         // on every page.
         // TODO: remove when the first survey is created, or it will never show.
         disable_surveys: true,
+        // Caramel uses no PostHog feature flags; the request for them would
+        // only repeat the first page's address outside `before_send`. Not
+        // `advanced_disable_flags`: that also stops session recordings.
+        advanced_disable_feature_flags: true,
         // PostHog drops headless/synthetic UAs by default. Accept them ONLY in
         // the shared e2e project so Playwright runs actually land.
         opt_out_useragent_filter: isE2E,
