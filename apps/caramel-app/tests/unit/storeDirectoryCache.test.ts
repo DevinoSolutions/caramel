@@ -20,18 +20,21 @@ const ROWS = [
     {
         site: 'athleta.gap.com',
         coupon_count: 7,
+        indexability_count: 7,
         proven_count: 7,
         last_updated: d('2026-09-01'),
     },
     {
         site: 'gap.com',
         coupon_count: 30,
+        indexability_count: 30,
         proven_count: 30,
         last_updated: d('2026-08-15'),
     },
     {
         site: 'co.uk',
         coupon_count: 50,
+        indexability_count: 50,
         proven_count: 50,
         last_updated: d('2026-09-01'),
     },
@@ -65,6 +68,7 @@ describe('getStoreDirectoryEntries', () => {
             {
                 site: 'nike.com',
                 coupon_count: 3,
+                indexability_count: 3,
                 proven_count: 3,
                 last_updated: d('2026-09-02'),
             },

@@ -56,6 +56,7 @@ const facts: StoreCouponFacts = {
     bestPercentOff: 20,
     fixedAmountCodes: 0,
     provenCodes: 2,
+    indexabilityCodes: 5,
     lastUpdated: new Date('2026-10-20T00:00:00Z'),
 }
 
@@ -297,7 +298,7 @@ describe('Markdown document responses', () => {
         vi.mocked(listStoreCoupons).mockResolvedValue({
             coupons: [],
             total: 0,
-            facts,
+            facts: { ...facts, provenCodes: 0, indexabilityCodes: 0 },
             hasSupplierRow: false,
             lastRealTries: new Map(),
         })
@@ -309,7 +310,7 @@ describe('Markdown document responses', () => {
         vi.mocked(listStoreCoupons).mockResolvedValue({
             coupons: [coupon('visible', 'PUBLIC20')],
             total: 3,
-            facts: { ...facts, provenCodes: 0 },
+            facts: { ...facts, provenCodes: 0, indexabilityCodes: 3 },
             hasSupplierRow: true,
             lastRealTries: new Map(),
         })

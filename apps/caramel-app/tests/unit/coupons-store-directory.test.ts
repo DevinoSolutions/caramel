@@ -45,6 +45,7 @@ const isDirectoryRead = (sql: string) =>
 const aggregateRow = (site: string, coupon_count = 3) => ({
     site,
     coupon_count,
+    indexability_count: coupon_count,
     proven_count: coupon_count,
     last_updated: '2026-09-01T00:00:00.000Z',
 })

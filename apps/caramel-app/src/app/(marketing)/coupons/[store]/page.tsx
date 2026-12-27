@@ -91,6 +91,7 @@ const NO_FACTS: StoreCouponFacts = {
     bestPercentOff: null,
     fixedAmountCodes: 0,
     provenCodes: 0,
+    indexabilityCodes: 0,
     lastUpdated: null,
 }
 
@@ -152,7 +153,7 @@ export async function generateMetadata({
     const { total, facts } = await fetchStoreCoupons(storeParam)
     const verdict = evaluateStorePageIndexability({
         base,
-        visibleCouponCount: total,
+        visibleCouponCount: facts.indexabilityCodes,
         provenCouponCount: facts.provenCodes,
     })
     // `follow` stays on in every noindex case: the links off the page (popular

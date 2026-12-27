@@ -50,7 +50,7 @@ async function buildStore(
     if (
         !evaluateStorePageIndexability({
             base,
-            visibleCouponCount: total,
+            visibleCouponCount: facts.indexabilityCodes,
             provenCouponCount: facts.provenCodes,
         }).indexable
     ) {

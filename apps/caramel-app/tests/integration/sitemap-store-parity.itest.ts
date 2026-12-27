@@ -31,10 +31,10 @@ describe('sitemap / store page indexability parity (real pg :28005)', () => {
 
         const disagreements: string[] = []
         for (const base of bases) {
-            const { total, facts } = await listStoreCoupons(base, 1)
+            const { facts } = await listStoreCoupons(base, 1)
             const indexable = evaluateStorePageIndexability({
                 base,
-                visibleCouponCount: total,
+                visibleCouponCount: facts.indexabilityCodes,
                 provenCouponCount: facts.provenCodes,
             }).indexable
             if (indexable !== inSitemap.has(base)) {
