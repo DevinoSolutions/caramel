@@ -43,6 +43,7 @@ const SHIPPED_TO_STRANGERS = [
     'coupon-fetch.js',
     'coupon-runner.js',
     'coupon-cart-discount.js',
+    'coupon-own-discount.js',
     'website-handshake.js',
     'UI-helpers.js',
     'ui-shell.js',

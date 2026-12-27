@@ -1255,6 +1255,35 @@ export async function caramelEndRun() {
 /* Claims the next hop of an in-flight run, or returns null if there isn't one
  * to claim. Writing the increment here (rather than at the call site) is what
  * makes the cap hold even if a caller returns early afterwards. */
+/* The discount a cart arrived with, held across the reloads of one run: its code
+ * (when the page named one) and the prices before our first try. `stage` is
+ * 'trying' while our codes go in, 'back' once theirs is being put back.
+ * Answers whether the background kept it. */
+// Consumed by coupon-runner.js and coupon-own-discount.js.
+export async function caramelHoldArrived({ code, prices, stage = 'trying' }) {
+    _caramelHint('arrived', true)
+    const r = await caramelTabHandoff('set', 'arrived', { code, prices, stage })
+    return r !== null
+}
+// Consumed by coupon-runner.js and store-detect.js.
+export async function caramelHeldArrived() {
+    if (!caramelHandoffMayExist('arrived')) return null
+    let r = await caramelTabHandoff('get', 'arrived')
+    if (r === null) r = await caramelTabHandoff('get', 'arrived')
+    const v = r?.value
+    if (!v || typeof v !== 'object' || !Array.isArray(v.prices)) return null
+    return {
+        code: typeof v.code === 'string' && v.code ? v.code : null,
+        prices: v.prices.filter(p => Number.isFinite(p)),
+        stage: v.stage === 'back' ? 'back' : 'trying',
+    }
+}
+// Consumed by coupon-runner.js and store-detect.js.
+export async function caramelForgetArrived() {
+    if (!caramelHandoffMayExist('arrived')) return
+    await caramelTabHandoff('clear', 'arrived')
+    _caramelHint('arrived', false)
+}
 // Consumed by store-detect.js (cross-file content-script call).
 export async function caramelClaimRunHop() {
     if (!caramelHandoffMayExist('run')) return null

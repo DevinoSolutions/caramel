@@ -325,7 +325,11 @@ module.exports = [
         // 2026-12-26, raised 120.3 -> 121.3 kB: our boxes go into a cart drawer
         // that is an open modal <dialog>, or the shopper could not see or press
         // them (top-layer.js). Measured 121.09 kB (+0.79 kB).
-        limit: '121.3 KB',
+        // 2026-12-27, raised 121.3 -> 127.2 kB: a cart that arrives with the
+        // shopper's own code never ends up dearer, also in a store that reloads
+        // after each code (coupon-own-discount.js). Measured 126.98 kB
+        // (+5.93 kB).
+        limit: '127.2 KB',
         brotli: false,
     },
     {
