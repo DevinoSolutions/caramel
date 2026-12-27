@@ -1,5 +1,11 @@
 /**
- * Version 2 final, 27 December 2026, 09:55. Version 1 must not go live: a long hostile address could hold up a server.
+ * Version 4 final, 27 December 2026, 13:33. New: an address inside another one (`redirect=`, `next=`, `callbackUrl=` …) is
+ * cleaned like any address, also encoded, and ids in its path go; so are the page views PostHog writes into a recording.
+ * `createAddressCleaner` does it for one address, for every other place that sends one (Google Analytics).
+ *
+ * Version 3, 27 December 2026.
+ * New: an error report or transaction built in an unexpected way still goes out, as error type and place only and with
+ * the tag `report_filter`. Version 2 lost some of them, and kept the local variables of others.
  *
  * One cleaner for everything that leaves an app for Sentry or PostHog.
  *
@@ -64,6 +70,27 @@ export const CAMPAIGN_PARAMS: readonly string[] = [
     'twclid',
     'li_fat_id',
 ]
+
+/** The choice on a price page. PostHog counts these. */
+export const PLAN_PARAMS: readonly string[] = [
+    'plan',
+    'tier',
+    'period',
+    'cycle',
+    'interval',
+    'billing',
+]
+
+/** Parameters that carry another address: where somebody goes on to after signing in. */
+const CARRIES_ADDRESS =
+    /^(?:redirect|next|callback|return|continue|goto|destination)(?:[_-]?(?:to|url|uri|path))?$/i
+/** `/x`, `https://…`, `https:/x`, also encoded. */
+const IS_ADDRESS =
+    /^(?:[a-z][a-z\d+.-]{0,30}(?::|%(?:25)*3A))?(?:\/|%(?:25)*2F)/i
+const HOST =
+    /^(?:[a-z][a-z\d+.-]{0,30}(?::|%(?:25)*3A))?(?:(?:\/|%(?:25)*2F){2}[^/%?#]*)?/i
+/** An address inside an address inside … : what lies deeper is dropped. */
+const DEEPEST = 3
 
 /** Headers that help to understand a report and sign nobody in. Every other header is dropped. */
 const KEPT_HEADERS: ReadonlySet<string> = new Set([
@@ -302,6 +329,38 @@ export function isCode(part: string): boolean {
     return pieces.join('').length / pieces.length < 3
 }
 
+/** An address to go on to names one person's chat or link: `/inbox/cm4x…`. There every id goes, not only a long code. */
+const isId = (part: string): boolean =>
+    /^[\w.~-]+$/.test(part) &&
+    (/^\d+$/.test(part) ||
+        part.length >= 20 ||
+        (part.length >= 6 &&
+            (/\d/.test(part) || (/[a-z]/.test(part) && /[A-Z]/.test(part)))))
+
+function withoutIds(address: string): string {
+    const host = HOST.exec(address)![0]
+    const path = address.slice(host.length)
+    return (
+        host +
+        path.replace(
+            /(\/|%(?:25)*2F)([^/%?&#\s"'<>]+)/gi,
+            (all: string, slash: string, part: string) =>
+                isId(part) ? slash + GONE : all,
+        )
+    )
+}
+
+/** `next=%2Finbox%2F…`, wherever it stands. The name is taken whole, so a long one costs its length. */
+const withoutInnerIds = (text: string): string =>
+    text.replace(
+        /([\w-]+)(?:(=|%(?:25)*3D)((?:[a-z][a-z\d+.-]{0,30}(?::|%(?:25)*3A))?(?:\/|%(?:25)*2F)[^\s"'<>&#?]*))?/gi,
+        (all: string, name: string, equals?: string, address?: string) =>
+            address !== undefined &&
+            CARRIES_ADDRESS.test(name.replace(/^(?:25)*(?:3F|26|23)/i, ''))
+                ? name + equals! + withoutIds(address)
+                : all,
+    )
+
 export interface FilterOptions {
     /** This app's own secret paths, on top of the common ones: `['s', 'lectures/shared']`. */
     secretPaths?: readonly string[]
@@ -315,6 +374,27 @@ export interface FilterOptions {
 export function createTextCleaner(
     options: FilterOptions = {},
 ): (text: string) => string {
+    return cleaners(options).text
+}
+
+/**
+ * Address in, clean address out: for every place that sends an address on its own (Google Analytics, a tag, a page view).
+ * Campaign and plan parameters stay. PostHog's filter and the error filter use the same rules (the error filter keeps no parameter).
+ */
+export function createAddressCleaner(
+    options: FilterOptions = {},
+): (address: string) => string {
+    return cleaners({
+        maxLength: 65_536,
+        ...options,
+        keepParams: options.keepParams ?? [...CAMPAIGN_PARAMS, ...PLAN_PARAMS],
+    }).address
+}
+
+function cleaners(options: FilterOptions): {
+    text: (text: string) => string
+    address: (address: string) => string
+} {
     const longest = options.maxLength ?? 16_384
     const keep = new Set(
         (options.keepParams ?? []).map(name => name.toLowerCase()),
@@ -329,40 +409,134 @@ export function createTextCleaner(
         )
         // The longer path first: `preferences/confirm` before `preferences`.
         .sort((a, b) => b.length - a.length)
+    // A parameter that may stay ends the secret: `/invite/…&plan=pro`.
+    const names = [...keep]
+        .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join('|')
+    const nextPart =
+        keep.size === 0
+            ? '[^]{0}(?!)'
+            : `(?:&|%(?:25)*(?:26|3F))(?:${names})(?:=|%(?:25)*3D)`
     // `[token]`, `:token` and `{token}` are the name of a route, not a token.
     const afterWord = new RegExp(
-        `(${SLASH}(?:${words.join('|')})${SLASH})(?![[:{(])([^\\s"'<>?#\\\\]+)`,
+        `(${SLASH}(?:${words.join('|')})${SLASH})(?![[:{(])((?:(?!${nextPart})[^\\s"'<>?#\\\\])+)`,
         'gi',
     )
 
-    function cutAddress(part: string): string {
-        const end = part.search(/[?#]/)
-        // Only an address: `what?` and `#general` are words.
-        if (
-            end < 0 ||
-            end === part.length - 1 ||
-            !part.slice(0, end).includes('/')
-        )
-            return part
-        const kept =
-            keep.size === 0 || part[end] !== '?'
-                ? []
-                : part
-                      .slice(end + 1)
-                      .split('#')[0]!
-                      .split('&')
-                      .filter(pair =>
-                          keep.has(pair.split('=')[0]!.toLowerCase()),
-                      )
-        return (
-            part.slice(0, end) + (kept.length > 0 ? `?${kept.join('&')}` : '')
-        )
+    /** An address ends before its first `?` or `#`, plain or encoded. Only an address: `what?` and `#general` are words. */
+    function cutAddress(part: string, isAddress = false): string {
+        const marks = /(\/|%(?:25)*2F)|[?#]|%(?:25)*(?:3F|23)/gi
+        let inPath = isAddress
+        for (
+            let mark = marks.exec(part);
+            mark !== null;
+            mark = marks.exec(part)
+        ) {
+            if (mark[1] !== undefined) inPath = true
+            else if (
+                inPath &&
+                (mark[0].length > 1 || mark.index < part.length - 1)
+            ) {
+                return (
+                    part.slice(0, mark.index) +
+                    (keep.size === 0 ? '' : keptParams(part.slice(mark.index)))
+                )
+            }
+        }
+        return part
     }
 
-    return text => {
+    /**
+     * The parameters that may stay, also those of an address inside this one: `?redirect=%2Fbuy%3Fplan%3Dpro%26token%3D…`
+     * becomes `?redirect=%2Fbuy%3Fplan%3Dpro`. An address that carries none of them goes as a whole. One pass, and nothing
+     * is decoded, so a text that was cut off or encoded wrongly cannot fail here.
+     */
+    function keptParams(query: string): string {
+        /** One entry per address that is open: how often it is encoded, and what is still to be written for it. */
+        const open: { level: number; pending: string; any: boolean }[] = [
+            { level: 0, pending: '', any: false },
+        ]
+        // `redirect=%2Fbuy%3Fplan%3Dpro&…` on its own: the address stands inside a list of parameters.
+        if (query.startsWith('%')) {
+            open[0]!.any = true
+            open.push({ level: 1, pending: '', any: false })
+        }
+        let out = ''
+        let skipFrom = -1
+        /** The level of the ordinary value written last: its own `%26` belongs to it (`utm_campaign=R%26D`). */
+        let lastValue = -1
+        for (const [piece, mark = ''] of query.matchAll(
+            /([?&#]|%(?:25)*(?:3F|26|23))(?:(?![?&#]|%(?:25)*(?:3F|26|23))[^])*/gi,
+        )) {
+            const level = mark.length === 1 ? 0 : (mark.length - 1) / 2
+            const kind =
+                mark.length === 1
+                    ? mark
+                    : { '3F': '?', '26': '&', '23': '#' }[
+                          mark.slice(-2).toUpperCase()
+                      ]!
+            const pair = /^([\w.-]{1,80})((?:=|%(?:25)*3D))([^]*)$/i.exec(
+                piece.slice(mark.length),
+            )
+            if (pair === null && lastValue >= 0 && level > lastValue) {
+                out += piece
+                continue
+            }
+            lastValue = -1
+            // Behind a `#` everything goes, up to the next part of an address further out.
+            if (skipFrom >= 0 && (level >= skipFrom || kind !== '&')) continue
+            skipFrom = kind === '#' ? level : -1
+            if (kind === '#') continue
+            if (kind === '&')
+                while (open.length > 1 && open[open.length - 1]!.level > level)
+                    open.pop()
+
+            if (pair === null) continue
+            const [, name = '', equals = '', found = ''] = pair
+            const kept = keep.has(name.toLowerCase())
+            const carries = IS_ADDRESS.test(found)
+            const value = carries ? withoutIds(found) : found
+            if (!kept && !(carries && CARRIES_ADDRESS.test(name))) continue
+
+            const address = open[open.length - 1]!
+            const encoded = '%' + '25'.repeat(Math.max(level - 1, 0))
+            const start =
+                level === 0
+                    ? address.any
+                        ? '&'
+                        : '?'
+                    : encoded + (address.any ? '26' : '3F')
+            const text = start + name + equals + value
+            if (kept) {
+                for (const outer of open) {
+                    out += outer.pending
+                    outer.pending = ''
+                    outer.any = true
+                }
+                out += text
+                if (!carries) lastValue = level
+            }
+            if (carries) {
+                if (open.length > DEEPEST) skipFrom = level + 1
+                else
+                    open.push({
+                        level: level + 1,
+                        pending: kept ? '' : text,
+                        any: false,
+                    })
+            }
+        }
+        return out
+    }
+
+    const clean = (text: string, isAddress: boolean): string => {
         let out = shorten(text, longest)
+        // One address as a whole: a `'` in it does not end it.
+        if (isAddress || (IS_ADDRESS.test(out) && !/\s/.test(out)))
+            out = cutAddress(out, isAddress)
         // Piece by piece and not with one expression, so a long text costs no more than its length.
-        if (/[?#]/.test(out)) out = out.replace(/[^\s"'<>`\\]+/g, cutAddress)
+        if (/[?#]|3F|23/i.test(out))
+            out = out.replace(/[^\s"'<>`\\]+/g, part => cutAddress(part))
         if (/\/|2F/i.test(out)) {
             out = out.replace(
                 afterWord,
@@ -375,8 +549,14 @@ export function createTextCleaner(
                     isCode(part) ? slash + GONE : all,
             )
         }
+        if (/=|3D/i.test(out)) out = withoutInnerIds(out)
         for (const step of SENTENCE_STEPS) out = step(out)
         return out
+    }
+    return {
+        text: text => clean(text, false),
+        address: address =>
+            typeof address === 'string' ? clean(address, true) : '',
     }
 }
 
@@ -460,6 +640,134 @@ function sayOnce(): void {
     console.error('[reports] a report could not be cleaned and was not sent')
 }
 
+/** Reading must not fail here: an odd report can hold a getter that throws. */
+function read(holder: unknown, key: string): unknown {
+    try {
+        return isFields(holder) ? holder[key] : undefined
+    } catch {
+        return undefined
+    }
+}
+
+/** `{ values: [{ … }] }`, and where an entry has frames, they are a list of objects. */
+function isWellBuilt(holder: unknown): boolean {
+    if (holder === undefined || holder === null) return true
+    if (!isFields(holder)) return false
+    const values = holder['values']
+    if (values === undefined) return Object.keys(holder).length === 0
+    return (
+        Array.isArray(values) &&
+        values.every(entry => {
+            if (!isFields(entry)) return false
+            const stacktrace = entry['stacktrace']
+            if (stacktrace === undefined || stacktrace === null) return true
+            if (!isFields(stacktrace)) return false
+            const frames = stacktrace['frames']
+            return (
+                frames === undefined ||
+                (Array.isArray(frames) && frames.every(isFields))
+            )
+        })
+    )
+}
+
+const ERROR_NAME = /^[\w.$<>]{1,120}$/
+const FUNCTION_NAME = /^[\w.$<>#()[\] ]{1,120}$/
+const HEX_ID = /^[0-9a-f-]{16,36}$/i
+
+/** What is left of a report that cannot be cleaned as a whole: which error, and where in the code. Never a message. */
+function typeAndPlace(
+    source: unknown,
+    text: (value: string) => string,
+): Fields {
+    const isId = (value: unknown): value is string =>
+        typeof value === 'string' && HEX_ID.test(value)
+    const file = (value: unknown): string | undefined => {
+        const clean = typeof value === 'string' ? text(value) : ''
+        return SOURCE_FILE.test(clean) ? clean : undefined
+    }
+    const place = (frame: unknown): Fields => {
+        const out: Fields = {}
+        for (const key of ['filename', 'abs_path']) {
+            const clean = file(read(frame, key))
+            if (clean !== undefined) out[key] = clean
+        }
+        const name = read(frame, 'function')
+        if (typeof name === 'string' && FUNCTION_NAME.test(name))
+            out['function'] = text(name)
+        for (const key of ['lineno', 'colno', 'in_app']) {
+            const value = read(frame, key)
+            if (typeof value === 'number' || typeof value === 'boolean')
+                out[key] = value
+        }
+        return out
+    }
+
+    const out: Fields = { tags: { report_filter: 'type_and_place_only' } }
+    for (const key of ['level', 'platform', 'environment', 'release', 'type']) {
+        const value = read(source, key)
+        if (typeof value === 'string') out[key] = text(value)
+    }
+    if (isId(read(source, 'event_id')))
+        out['event_id'] = read(source, 'event_id')
+    for (const key of ['timestamp', 'start_timestamp'])
+        if (typeof read(source, key) === 'number') out[key] = read(source, key)
+
+    if (out['type'] === 'transaction') {
+        const trace = read(read(source, 'contexts'), 'trace')
+        const ids = ['trace_id', 'span_id'].filter(key =>
+            isId(read(trace, key)),
+        )
+        out['contexts'] = {
+            trace: Object.fromEntries(ids.map(key => [key, read(trace, key)])),
+        }
+        out['spans'] = []
+        return out
+    }
+
+    // Without these the place stays a line in a minified file.
+    const images = read(read(source, 'debug_meta'), 'images')
+    const known = (Array.isArray(images) ? images : []).flatMap(
+        (image: unknown) => {
+            const code_file = file(read(image, 'code_file'))
+            const debug_id = read(image, 'debug_id')
+            return code_file !== undefined && isId(debug_id)
+                ? [{ type: 'sourcemap', code_file, debug_id }]
+                : []
+        },
+    )
+    if (known.length > 0) out['debug_meta'] = { images: known }
+
+    const exception = read(source, 'exception')
+    const values = read(exception, 'values') ?? exception
+    const errors = (Array.isArray(values) ? values : [values])
+        .filter(isFields)
+        .map(entry => {
+            const name = read(entry, 'type')
+            const frames = read(read(entry, 'stacktrace'), 'frames')
+            const places = (Array.isArray(frames) ? frames : [])
+                .map(place)
+                .filter(found => Object.keys(found).length > 0)
+            return {
+                type:
+                    typeof name === 'string' && ERROR_NAME.test(name)
+                        ? text(name)
+                        : 'UnknownError',
+                value: GONE,
+                ...(places.length > 0
+                    ? { stacktrace: { frames: places } }
+                    : {}),
+            }
+        })
+    out['exception'] = {
+        values:
+            errors.length > 0
+                ? errors
+                : [{ type: 'UnknownError', value: GONE }],
+    }
+    return out
+}
+
 export interface ReportFilter {
     /** For a text an app builds itself, such as a tag. */
     text: (value: string) => string
@@ -485,22 +793,45 @@ export function createSentryFilter(
         try {
             // The SDK's own notes for sending, live objects among them. It removes them before the event leaves.
             const { sdkProcessingMetadata, request, ...rest } = input as Fields
+            if (
+                !isWellBuilt(rest['exception']) ||
+                !isWellBuilt(rest['threads'])
+            )
+                return reduced(input)
             const out = cleanCopy(rest, text, true) as Fields
             if (isFields(request))
                 out['request'] = cleanCopy(cleanRequest(request), text, true)
-            const exception = out['exception'] as
-                | { values?: { stacktrace?: { frames?: Fields[] } }[] }
+            for (const holder of [out['exception'], out['threads']] as (
+                | { values?: { stacktrace?: { frames?: Fields[] } | null }[] }
+                | null
                 | undefined
-            for (const value of exception?.values ?? [])
-                for (const frame of value.stacktrace?.frames ?? [])
-                    delete frame['vars']
+            )[]) {
+                for (const value of holder?.values ?? [])
+                    for (const frame of value.stacktrace?.frames ?? [])
+                        delete frame['vars']
+            }
             if (sdkProcessingMetadata !== undefined)
                 out['sdkProcessingMetadata'] = sdkProcessingMetadata
             return out as T
         } catch {
-            sayOnce()
-            return null
+            return reduced(input)
         }
+    }
+
+    /** A recording has neither an error type nor a place, so there is nothing of it to send. */
+    function reduced<T>(input: T): T | null {
+        try {
+            if (read(input, 'type') !== 'replay_event') {
+                const out = typeAndPlace(input, text)
+                const notes = read(input, 'sdkProcessingMetadata')
+                if (notes !== undefined) out['sdkProcessingMetadata'] = notes
+                return out as T
+            }
+        } catch {
+            // Falls through to the line below.
+        }
+        sayOnce()
+        return null
     }
 
     function part<T>(input: T): T | null {
@@ -563,7 +894,7 @@ function cleanAddressKeys(
     return out
 }
 
-/** The addresses in a session recording: the page (type 4) and the requests. Its pictures and texts are not touched. */
+/** The addresses in a session recording: the page (type 4), PostHog's own notes such as page views (5), the requests (6). Its pictures and texts are not touched. */
 function cleanRecording(
     data: unknown,
     text: (value: string) => string,
@@ -574,6 +905,8 @@ function cleanRecording(
         const inner = item['data']
         if (typeof inner['href'] === 'string')
             return { ...item, data: { ...inner, href: text(inner['href']) } }
+        if (item['type'] === 5)
+            return { ...item, data: cleanCopy(inner, text, false) }
         if (
             item['type'] === 6 &&
             String(inner['plugin']).startsWith('rrweb/network')
@@ -585,17 +918,17 @@ function cleanRecording(
 
 /**
  * PostHog's `before_send`, in the browser and in posthog-node. Addresses only: names of fields are not judged, because
- * PostHog's own `token` is the project's public key and without it nothing arrives. Campaign parameters stay.
- *
- * @public part of the shared file, not used here yet */
+ * PostHog's own `token` is the project's public key and without it nothing arrives. Campaign and plan parameters stay.
+ */
 export function createPosthogFilter(
     options: FilterOptions = {},
 ): <T>(event: T) => T | null {
-    const text = createTextCleaner({
+    const all = {
         maxLength: 65_536,
         ...options,
-        keepParams: options.keepParams ?? CAMPAIGN_PARAMS,
-    })
+        keepParams: options.keepParams ?? [...CAMPAIGN_PARAMS, ...PLAN_PARAMS],
+    }
+    const { text } = cleaners(all)
     return <T>(input: T): T | null => {
         if (!isFields(input)) return input
         try {

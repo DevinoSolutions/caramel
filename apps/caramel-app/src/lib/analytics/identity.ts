@@ -23,7 +23,11 @@ import {
 import * as Sentry from '@sentry/nextjs'
 import type { PostHog } from 'posthog-js'
 import { hideClickedText } from './clickEventPrivacy'
-import { cleanEventAddresses, pageAddressIsPrivate } from './eventAddresses'
+import {
+    cleanEventAddresses,
+    keepVisitDetailsOnly,
+    pageAddressIsPrivate,
+} from './eventAddresses'
 import { captureFirstTouch } from './firstTouch'
 import {
     buildIdentityPayload,
@@ -256,7 +260,11 @@ export function initPosthogInstance(
         autocapture: {
             element_attribute_ignorelist: [...RECORDING_MASKED_ATTRIBUTES],
         },
-        before_send: [hideClickedText, cleanEventAddresses],
+        before_send: [
+            hideClickedText,
+            cleanEventAddresses,
+            keepVisitDetailsOnly,
+        ],
         // Console messages are application text no recording mask reaches.
         enable_recording_console_log: false,
         // Session recording ON, masked to match the Sentry Replay privacy

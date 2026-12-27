@@ -1,3 +1,4 @@
+import { cleanVisitAddress } from '@/lib/analytics/eventAddresses'
 import { clientEnv } from '@/lib/env.client'
 
 export const GA_TRACKING_ID = clientEnv.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID
@@ -21,6 +22,25 @@ const canSendToGa = () =>
     isGaHost(window.location.hostname) &&
     typeof window.gtag === 'function'
 
+let page: { address: string; from: string } | undefined
+
+/** The page's address and the one before it, as Google Analytics gets them. Named
+ * with `set` before `config` and on every page change: later events keep the last
+ * named address, and without one gtag.js reads the address bar itself. */
+export const gaPage = () => {
+    const address = window.location.href
+    if (page?.address !== address)
+        page = { address, from: page?.address ?? document.referrer }
+    return {
+        page_location: cleanVisitAddress(page.address),
+        page_referrer: cleanVisitAddress(page.from),
+    }
+}
+
+/** `gaPage()` as text for an inline script. */
+export const gaPageLiteral = () =>
+    JSON.stringify(gaPage()).replace(/</g, '\\u003c')
+
 // Both helpers are no-ops without a measurement id or off the production host:
 // providers.tsx then renders no GA scripts, so window.gtag does not exist.
 export const pageView = (url: string) => {
@@ -29,9 +49,11 @@ export const pageView = (url: string) => {
         process.env.NODE_ENV === 'production' &&
         canSendToGa()
     ) {
-        window.gtag('config', GA_TRACKING_ID, {
-            page_path: url,
-        })
+        // The first page is counted by `config` (providers.tsx), every change
+        // without a load here: the stream's own "page changes based on browser
+        // history events" stays off, it reads the address bar itself.
+        window.gtag('set', gaPage())
+        window.gtag('event', 'page_view', { page_path: url, ...gaPage() })
     }
 }
 
