@@ -274,15 +274,15 @@ describe('StoreNeighbours — "More stores" on a store page', () => {
         )
         mockRows(
             sql => sql.includes('site > ?'),
-            [aggregateRow('gapfactory.com', 1), aggregateRow('garmin.com', 5)],
+            [aggregateRow('gapminder.com', 1), aggregateRow('garmin.com', 5)],
         )
 
         const html = tree(await StoreNeighbours({ base: 'gap.com' }))
         expect(html).toContain('More stores')
         expect(html).toContain('"href":"/coupons/gamestop.com"')
         expect(html).toContain('"href":"/coupons/gaomon.com"')
-        // gapfactory.com lists ONE code: below the thin-page bar, so the page never links it
-        expect(html).not.toContain('gapfactory.com')
+        // gapminder.com lists ONE code: below the thin-page bar, so the page never links it
+        expect(html).not.toContain('gapminder.com')
         expect(html).toContain('"href":"/coupons/garmin.com"')
         expect(html).not.toContain('"href":"/coupons/gap.com"')
         expect(html).not.toContain('athleta.gap.com')
