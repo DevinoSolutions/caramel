@@ -328,12 +328,12 @@ module.exports = [
         // 2026-12-27, raised 121.3 -> 127.2 kB: a cart that arrives with the
         // shopper's own code never ends up dearer, also in a store that reloads
         // after each code (coupon-own-discount.js). Measured 126.98 kB
-        // (+5.93 kB). Same date, 127.2 -> 133.5 kB: two reviews of it found
-        // eighteen carts it judged wrongly (amounts that say what came off,
-        // codes that look like amounts, banners, codes the applied selector
-        // misses, runs cut off between two codes). Measured 132.97 kB
-        // (+5.99 kB).
-        limit: '133.5 KB',
+        // (+5.93 kB). Same date, 127.2 -> 135 kB: three reviews of it found
+        // carts it judged wrongly (amounts that say what came off, codes
+        // that look like amounts, banners, codes the applied selector
+        // misses, runs cut off between two codes, totals known only by
+        // their label). Measured 134.63 kB (+7.65 kB).
+        limit: '135 KB',
         brotli: false,
     },
     {

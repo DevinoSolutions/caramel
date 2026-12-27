@@ -80,8 +80,12 @@ const VALUE = {
 
 // The made-up store: $100.00 of goods, codes that replace each other or add up.
 const shop = {}
-const total = () => 100 - shop.on.reduce((sum, c) => sum + VALUE[c], 0)
+// `offer`: $20.00 the store gives by itself while no code is on the cart.
+const offerOn = () => shop.offer && !shop.on.length && !shop.offerGone
+const total = () =>
+    100 - (offerOn() ? 20 : shop.on.reduce((sum, c) => sum + VALUE[c], 0))
 function draw() {
+    if (shop.on.length && shop.offer === 'once') shop.offerGone = true
     document.getElementById('total').textContent =
         shop.box?.(total()) ??
         `${shop.fullPriceToo ? '$100.00 ' : ''}$${total().toFixed(2)}`
@@ -94,6 +98,9 @@ function draw() {
                     : `<form><button type="button" class="remove-coupon" data-code="${c}">Remove</button></form></div>`),
         )
         .join('')
+    if (offerOn())
+        document.getElementById('rows').innerHTML =
+            '<div class="applied-coupon"><span>Discount -$20.00</span></div>'
 }
 function openShop(options) {
     Object.assign(
@@ -108,6 +115,8 @@ function openShop(options) {
             bare: false,
             unnamed: false,
             box: null,
+            offer: false,
+            offerGone: false,
             exact: false,
             tried: [],
         },
@@ -588,6 +597,155 @@ describe('codes, amounts and banners that look like each other', () => {
     })
 })
 
+describe('what the page calls the total', () => {
+    const sum = n => `$${n.toFixed(2)}`
+    const offOf = t => sum(100 - t)
+
+    // Each box holds the total and an amount that is not it.
+    const BOXES = {
+        'coupon savings behind it': t =>
+            `Subtotal $100.00 Total ${sum(t)} Total coupon savings ${offOf(t)}`,
+        'promo savings behind it': t =>
+            `Subtotal $100.00 Total ${sum(t)} Total promo savings ${offOf(t)}`,
+        'you saved behind it': t =>
+            `Subtotal $100.00 Total ${sum(t)} Total you saved ${offOf(t)}`,
+        'French savings': t => `Total ${sum(t)} Total remises ${offOf(t)}`,
+        'Spanish savings': t => `Total ${sum(t)} Total descuentos ${offOf(t)}`,
+        'German savings': t =>
+            `Gesamtsumme ${sum(t)} Gesamtersparnis ${offOf(t)}`,
+        'Dutch savings': t => `Totaal ${sum(t)} Totaal korting ${offOf(t)}`,
+        'the amount due': t =>
+            `Order total $100.00 Discount -${offOf(t)} Amount due ${sum(t)}`,
+        'the retail value': t => `Total ${sum(t)} Total retail value $100.00`,
+        'a monthly price': t =>
+            `Total ${sum(t)} Recurring total $100.00 / month`,
+        'a saved line behind it': t =>
+            `Subtotal $100.00 Total ${sum(t)} Saved ${offOf(t)}`,
+        'a German saved line': t =>
+            `Zwischensumme $100.00 Gesamtsumme ${sum(t)} Rabatt ${offOf(t)}`,
+        'the tax before it': t =>
+            `Total Including ${sum(t / 6)} in taxes ${sum(t)}`,
+        'the taxes behind it': t => `Total ${sum(t)} Total taxes ${sum(t / 5)}`,
+        'the number of items': t =>
+            `Subtotal $100.00 Total (2 items) ${sum(t)}`,
+        'the tax included': t => `Subtotal $100.00 Total incl. VAT ${sum(t)}`,
+    }
+    const all = Object.keys(BOXES)
+
+    it.each(all)('keeps theirs when ours is weaker: %s', async name => {
+        openShop({ box: BOXES[name] })
+        ours('WEAK10')
+        await press()
+
+        expect(total()).toBe(80)
+        expect(card().saved).toBe(0)
+        expect(stubs.outcomes).not.toContain('worked')
+    })
+
+    it.each(all)('takes ours when it is cheaper: %s', async name => {
+        openShop({ box: BOXES[name] })
+        ours('WEAK10', 'BEST30')
+        await press()
+
+        expect(total()).toBe(70)
+        expect(card().text ?? '').not.toContain('still your best deal')
+    })
+
+    it.each(all)('keeps the offer of the store: %s', async name => {
+        openShop({ on: [], offer: true, box: BOXES[name] })
+        ours('WEAK10')
+        await press()
+
+        expect(total()).toBe(80)
+        expect(card().saved).toBe(0)
+    })
+
+    it.each(all)('beats the offer of the store: %s', async name => {
+        openShop({ on: [], offer: true, box: BOXES[name] })
+        ours('BEST30')
+        await press()
+
+        expect(total()).toBe(70)
+        expect(card().text ?? '').not.toContain('beat it')
+    })
+
+    it.each(all)('names no sum that is not the total: %s', async name => {
+        openShop({ onlyOnce: true, box: BOXES[name] })
+        ours('WEAK10')
+        await press()
+
+        const said = (card().text ?? '').match(/\$\d+\.\d\d/g) ?? []
+        for (const s of said) expect(['$80.00', '$90.00']).toContain(s)
+    })
+
+    it.each([null, t => `Subtotal $100.00 Total ${sum(t)}`])(
+        'leaves the lesser harm when the offer does not come back',
+        async box => {
+            openShop({ on: [], offer: 'once', box })
+            ours('WEAK10')
+            await press()
+
+            expect(total()).toBe(90)
+            expect(card().text).toContain('Your total went up')
+        },
+    )
+
+    it.each([
+        ['with code', c => `<span>Discount with code ${c} -$20.00</span>`],
+        ['a percentage', c => `<span>Coupon ${c} -20%</span>`],
+        ['off', c => `<span>Coupon ${c} $20.00 off</span>`],
+    ])('puts back a code listed without a button: %s', async (_name, html) => {
+        for (const bare of [true, c => c === 'MYOWN20']) {
+            openShop({
+                html: c => (c === 'MYOWN20' ? html(c) : `<span>${c}</span>`),
+                bare,
+                box: t => `Subtotal $100.00 Total ${sum(t)}`,
+            })
+            ours('WEAK10')
+            await press()
+
+            expect(shop.on).toEqual(['MYOWN20'])
+        }
+    })
+
+    it('counts the code we tried in plain words', async () => {
+        openShop({ on: [], offer: true })
+        ours('WEAK10')
+        await press()
+
+        expect(card().text ?? '').not.toContain('none of the 1 code')
+    })
+
+    it.each([
+        '<span>Blue shirt</span><span>Product code: 48213</span>',
+        '<span>Blue shirt $105.00</span><span>Sale discount -$5.00</span>',
+    ])('tries ours beside a product line: %s', async line => {
+        openShop({ on: [] })
+        document
+            .getElementById('summary')
+            .insertAdjacentHTML(
+                'beforeend',
+                `<div class="line">${line}<button type="button" aria-label="Remove item">x</button></div>`,
+            )
+        ours('BEST30')
+        await press({ couponRemove: '[aria-label*="Remove"]' })
+
+        expect(shop.on).toEqual(['BEST30'])
+    })
+
+    it('counts a wrapper and the button inside it once', async () => {
+        openShop({
+            html: c =>
+                `<span>Coupon ${c} -$20.00</span><span class="remove-coupon"><button type="button" class="remove-coupon" data-code="${c}">x</button></span>`,
+            bare: true,
+        })
+        ours('BEST30')
+        await press()
+
+        expect(shop.on).toEqual(['BEST30'])
+    })
+})
+
 describe('the page a store loads after a code', () => {
     // What the page before left behind: their code and sum, ours just sent.
     async function afterReload({ on, sent, paidBefore, stage }) {
@@ -619,6 +777,30 @@ describe('the page a store loads after a code', () => {
             expect(await caramelHeldArrived()).toBeNull()
         },
     )
+
+    it('puts theirs back on the same page with another slash at its end', async () => {
+        ours('WEAK10')
+        openShop({ on: [] })
+        const was = location.pathname
+        history.pushState({}, '', '/cart')
+        await caramelHoldArrived({ code: 'MYOWN20', prices: [80] })
+        history.pushState({}, '', '/cart/')
+        await finish(startCheckoutDetection())
+
+        expect(shop.on).toEqual(['MYOWN20'])
+        history.pushState({}, '', was)
+    })
+
+    it('forgets their code once the order is placed', async () => {
+        openShop({ on: [] })
+        const was = location.pathname
+        await caramelHoldArrived({ code: 'MYOWN20', prices: [80] })
+        history.pushState({}, '', '/checkout/thank-you')
+        await finish(startCheckoutDetection())
+
+        expect(await caramelHeldArrived()).toBeNull()
+        history.pushState({}, '', was)
+    })
 
     it('leaves a cart alone that still has theirs, even at a higher total', async () => {
         ours('WEAK10')

@@ -984,7 +984,9 @@ export function caramelCodeOnOrder(rec, codes) {
                 ]
                     .join(' ')
                     .toUpperCase()
-                    .split(/[^\p{L}\p{N}_-]+/u),
+                    .split(/[^\p{L}\p{N}_-]+/u)
+                    // "MYOWN20-$20.00": the minus belongs to the amount.
+                    .flatMap(w => [w, w.replace(/-+$/, '')]),
             ),
     )
     for (let i = codes.length - 1; i >= 0; i--)

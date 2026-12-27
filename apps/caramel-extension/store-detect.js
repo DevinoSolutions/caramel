@@ -1124,9 +1124,16 @@ async function _caramelGiveBackLeftOver(arrived) {
     return true
 }
 
+const ORDER_PLACED_RE =
+    /thank[-_]?you|order[-_]?(?:received|confirm\w*|complete\w*|success)|\/(?:confirmation|receipt)\b/i
 async function _resumePendingSubmit() {
     const pending = await caramelTakePendingSubmit()
-    const arrived = await caramelHeldArrived()
+    let arrived = await caramelHeldArrived()
+    // The order is placed: what comes next is another cart.
+    if (arrived && ORDER_PLACED_RE.test(location.pathname)) {
+        await caramelForgetArrived()
+        arrived = null
+    }
     // The store reloaded while the shopper's own code was going back on.
     if (arrived?.stage === 'back') return await _caramelTellGivenBack(arrived)
     if (!pending)

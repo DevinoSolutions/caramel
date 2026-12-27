@@ -1243,7 +1243,7 @@ export async function startApplyingCoupons(rec, options) {
         original = Math.max(...held.prices)
         originalPrices = held.prices
     } else if (preExistingDiscount && !resumed) {
-        const { entered, code } = seen
+        const { entered, code, maybe } = seen
         // From here on the order is judged by what is paid, without the amounts
         // that say what came off ("Discount -$20.00", "You saved $120.00").
         if (hasPriceCfg && Number.isFinite(original)) {
@@ -1251,7 +1251,7 @@ export async function startApplyingCoupons(rec, options) {
             originalPrices = _caramelLastOwed.slice()
             original = Math.max(...originalPrices)
         }
-        arrived = { code, prices: originalPrices }
+        arrived = { code, maybe, prices: originalPrices }
         const kept = await caramelHoldArrived(arrived)
         /* A code we could not put back is a code we must not push out: no name,
          * no total to judge by, or a box the finder picked (a page the store
@@ -1285,11 +1285,17 @@ export async function startApplyingCoupons(rec, options) {
     // Is this no better than what the shopper came with? A total we cannot judge
     // counts as no better when it is their own code that ours may have pushed out.
     let unsure = !!held?.unsure
+    // The best of ours that was taken off again, and what the order cost with it.
+    let withdrawn = null
     const noBetter = () => {
         if (!arrived) return false
-        const move = caramelPriceMove(arrived.prices, pricesNow())
-        if (move === null && arrived.code) unsure = true
-        return move === 1 || (move === null && !!arrived.code)
+        const now = pricesNow()
+        const move = caramelPriceMove(arrived.prices, now)
+        const unclear =
+            move === null &&
+            (!!arrived.code || (now.length > 0 && arrived.prices.length > 0))
+        if (unclear) unsure = true
+        return move === 1 || unclear
     }
     // Typing a live code in again is what knocks it off, and it can beat nothing.
     if (arrived?.code)
@@ -1829,6 +1835,13 @@ export async function startApplyingCoupons(rec, options) {
         // A code the store refused by listing it "NOT APPLIED" stays on the
         // cart, and blocks the next one (caramelAwaitCouponVerdict).
         if (res.committed || res.answeredByRow) {
+            const prices = arrived && res.committed ? pricesNow() : []
+            if (
+                prices.length &&
+                (!withdrawn ||
+                    caramelPriceMove(withdrawn.prices, prices) === -1)
+            )
+                withdrawn = { code, prices }
             await removeAppliedCoupon(rec, {
                 code,
                 hadPreExisting: preExistingDiscount,
@@ -1986,6 +1999,7 @@ export async function startApplyingCoupons(rec, options) {
                 tried: allCoupons.map(c => String(c.code)),
                 prices: pricesNow,
                 unsure,
+                withdrawn,
             })
         await caramelForgetArrived()
     }
@@ -2199,7 +2213,7 @@ export async function startApplyingCoupons(rec, options) {
             // discount. The store's own words still lead when we have them.
             noWinMessage =
                 `${storeSaid ? `${storeSaid} — but ` : ''}your cart already has a discount on it,` +
-                ` and none of the ${triedCodes.length} code${triedCodes.length === 1 ? '' : 's'} we tried beat it.` +
+                ` and ${triedCodes.length === 1 ? "the code we tried didn't beat it" : `none of the ${triedCodes.length} codes we tried beat it`}.` +
                 ` Pasting another may replace what you've got, so only swap if you want to.`
         } else if (storeSaid) {
             noWinMessage = `${storeSaid} — copy a code below to try it manually.`

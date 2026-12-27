@@ -664,45 +664,59 @@ export function caramelFindMoney(text) {
     }))
 }
 
-// The amounts of a price box that say what is paid. When the page names the total,
-// that is the one, with the numbers right behind it ("Total $100.00 $80.00", the old
-// price struck through). Else all of them except what came off: "-$20.00",
-// "$20.00 off", "You saved $120.00".
+// The amounts of a price box that say what is paid. What the page calls the total,
+// each time it does ("Order total $100.00 ... Amount due $80.00"), with the numbers
+// right behind it ("Total $100.00 $80.00", the old price struck through). Only
+// known words may stand between "Total" and its amount: "Total coupon savings
+// $20.00" is none. No total named: all amounts except what came off ("-$20.00",
+// "$20.00 off", "You saved $120.00").
 const _TOTAL_WORD_RE =
-    /(^|[^\p{L}])(?:totale?|totalt|totaal|gesamt\p{L}*|(?:end)?summe|razem|celkem)(?![\p{L}])/giu
+    /(^|[^\p{L}])(?:totale?|totalt|totaal|gesamt(?:summe|betrag|preis)?|(?:end|rechnungs)?(?:summe|betrag)|razem|celkem|(?:amount|balance) (?:due|payable)|[àa] payer|a pagar|zu zahlen|te betalen)(?![\p{L}])/giu
 const _NOT_THE_TOTAL_BEFORE_RE =
-    /(?:sub|items?|products?|merchandise|discounts?|savings?)[^\p{L}]*$/iu
-const _NOT_THE_TOTAL_AFTER_RE =
-    /^[^\p{L}]*(?:tax|vat|shipping|delivery|items?|quantity|weight|before|sav\p{L}*|discounts?)(?![\p{L}])/iu
+    /(?:sub|items?|products?|merchandise|discounts?|coupons?|promos?|sav(?:ed|ings?)|tax(?:es)?|shipping|delivery|retail|recurring|monthly|yearly|regular|original|old|previous|points?|rewards?)[^\p{L}\n]*$/iu
+const _TAX = '(?:vat|gst|hst|tax(?:es)?|mwst|btw|moms|iva|tva)'
+const _TOTAL_AMOUNT_NEXT_RE = new RegExp(
+    `^(?:[^\\p{L}\\d]|(?:\\d+\\s+(?:items?|products?|articles?|artikel|art[ií]culos?)` +
+        `|${_TAX}\\s+(?:in|ex)cl\\p{L}*` +
+        `|(?:[ie](?:n|x)[ck]l\\p{L}*|with|plus|avec|con|com|mit|zzgl|hors|sans|ohne)[\\s.]+(?:(?:of|all|any)\\s+)?${_TAX}` +
+        '|amount|price|cost|due|now|today|to|pay|paid|be|payable|order|for|your|this|cart|purchase|est|estimated|us|usd|cad|aud|nzd|eur|gbp|chf|ttc|ht' +
+        '|[àa]|payer|r[ée]gler|pagar|pagare|zu|zahlen|te|betalen|att|betala|da|de|del|di|la|commande|pedido|ordine|compra|g[ée]n[ée]ral|geral)(?!\\p{L}))*$',
+    'iu',
+)
 const _OFF_LABEL_RE =
-    /(?:^|[^\p{L}])(?:saved?|savings?|discounts?|rabatte?|gespart|remise|r[ée]duction|sconto|descuento|desconto|korting|coupons?|vouchers?|promos?|promotions?)(?:\s+(?:total|amount|betrag))?[\s:]*(?:\([^)]*\))?[\s:]*$/iu
-const _OFF_AFTER_RE = /^\s*(?:off|saved|rabatt|gespart|de descuento)\b/i
+    /(?:^|[^\p{L}])(?:saved?|savings?|discounts?|rabatte?|gespart|\p{L}*ersparnis|remises?|r[ée]duction|sconto|descuentos?|desconto|korting|coupons?|vouchers?|promos?|promotions?)(?:\s+(?:total|amount|betrag))?[\s:]*(?:\([^)]*\))?[\s:]*$/iu
+// "$20.00 saved", but "$80.00 Saved $20.00" labels the next amount.
+const _OFF_AFTER_RE =
+    /^\s*(?:off(?!\p{L})|(?:saved|rabatt|gespart|de descuento)(?!\p{L})(?![^\p{L}\d]*\d))/iu
 
 function _namesTheTotal(label) {
     let last = null
     for (const m of label.matchAll(_TOTAL_WORD_RE)) last = m
-    if (!last) return false
     return (
+        !!last &&
         !_NOT_THE_TOTAL_BEFORE_RE.test(
             label.slice(0, last.index + last[1].length),
         ) &&
-        !_NOT_THE_TOTAL_AFTER_RE.test(label.slice(last.index + last[0].length))
+        _TOTAL_AMOUNT_NEXT_RE.test(
+            label
+                .slice(last.index + last[0].length)
+                .replace(/\([^()]*\)/g, ' '),
+        )
     )
 }
 
 function _caramelOwedAmounts(text) {
-    const tokens = _caramelMoneyTokens(text)
-    let total = -1
-    tokens.forEach(({ before, after }, i) => {
-        const minus = /[-−–]$/.test(before)
-        if (!minus && !_OFF_AFTER_RE.test(after) && _namesTheTotal(before))
-            total = i
+    // Labels side by side in the page read as one word: "$20.00 offTotal".
+    const tokens = _caramelMoneyTokens(
+        text.replace(/(\p{Ll})(?=\p{Lu}\p{Ll})/gu, '$1 '),
+    )
+    let named = false
+    const totals = tokens.filter(({ before, after }) => {
+        const off = /[-−–]$/.test(before) || /^\s*off(?!\p{L})/iu.test(after)
+        if (before.trim() || !named) named = !off && _namesTheTotal(before)
+        return named && !off
     })
-    if (total >= 0) {
-        let end = total + 1
-        while (tokens[end] && !tokens[end].before.trim()) end++
-        return tokens.slice(total, end).map(t => t.value)
-    }
+    if (totals.length) return totals.map(t => t.value)
     return tokens
         .filter(
             ({ before, after }) =>
@@ -1339,6 +1353,7 @@ export async function caramelEndRun() {
 // Consumed by coupon-runner.js and coupon-own-discount.js.
 export async function caramelHoldArrived({
     code,
+    maybe,
     prices,
     stage = 'trying',
     unsure = false,
@@ -1346,6 +1361,7 @@ export async function caramelHoldArrived({
     _caramelHint('arrived', true)
     const r = await caramelTabHandoff('set', 'arrived', {
         code,
+        maybe,
         prices,
         stage,
         unsure,
@@ -1362,6 +1378,7 @@ export async function caramelHeldArrived() {
     if (!v || typeof v !== 'object' || !Array.isArray(v.prices)) return null
     return {
         code: typeof v.code === 'string' && v.code ? v.code : null,
+        maybe: typeof v.maybe === 'string' && v.maybe ? v.maybe : null,
         prices: v.prices.filter(p => Number.isFinite(p)),
         stage: v.stage === 'back' ? 'back' : 'trying',
         unsure: v.unsure === true,
