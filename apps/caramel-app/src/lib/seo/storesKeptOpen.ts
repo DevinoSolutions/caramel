@@ -8,9 +8,10 @@
  * The other 220 show codes whose store has not yet been asked about a made-up
  * code, so theirs may go as well.
  *
- * A name here changes nothing while the page has a proven code, and the page
- * still needs MIN_INDEXABLE_COUPONS codes. The page itself says that none of its
- * codes is proven yet (nothing-proven-note.tsx).
+ * A page on this list stays open while it shows at least one code. Codes the
+ * store refuses leave the page, so it can also fall below MIN_INDEXABLE_COUPONS:
+ * fleshlight.com, kindredbravely.com and leatherology.com did that night. A page
+ * without a proven code says so itself (nothing-proven-note.tsx).
  *
  * TODO(T-28514): for now. Take a store out once it has proven codes again.
  */
@@ -107,6 +108,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'finishline.com',
     'firestartoys.com',
     'fitflop.com',
+    'fleshlight.com',
     'florsheim.com',
     'ford.com',
     'fossil.com',
@@ -160,8 +162,10 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'keds.com',
     'keurig.com',
     'kikocosmetics.com',
+    'kindredbravely.com',
     'knixwear.com',
     'lacoste.com',
+    'leatherology.com',
     'lenstore.co.uk',
     'lights4fun.co.uk',
     'lillianvernon.com',
