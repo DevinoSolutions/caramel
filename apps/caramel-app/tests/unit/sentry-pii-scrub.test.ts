@@ -565,3 +565,26 @@ describe('the segment after /reset-password/', () => {
         expect(redactSensitiveText(path)).toBe(path)
     })
 })
+
+describe('a long repetitive text', () => {
+    it.each([
+        'a.',
+        'a-',
+        'a+',
+        'eyJ-',
+        'dd_',
+        '1.1.',
+        '/reset-password/',
+        '%2F',
+        '[title="',
+    ])('is cleaned in linear time: %s', part => {
+        const started = performance.now()
+        redactSensitiveText(part.repeat(Math.ceil(60_000 / part.length)))
+        expect(performance.now() - started).toBeLessThan(1500)
+    })
+})
+
+it('removes every address of a list, also a percent-encoded one', () => {
+    const list = 'to=ann@example.com%2Cbob@example.org,cat@example.net'
+    expect(redactSensitiveText(list)).not.toMatch(/ann|bob|cat/)
+})
