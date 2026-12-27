@@ -58,6 +58,16 @@ import {
     getCoupons,
 } from './coupon-fetch.js'
 import {
+    CARAMEL_CHECK_ORDER_MESSAGE,
+    caramelArrivedCodeList,
+    caramelCameOff,
+    caramelGiveBackArrived,
+    caramelGiveBackHeld,
+    caramelPriceMove,
+    caramelReadArrived,
+} from './coupon-own-discount.js'
+import {
+    _caramelLastOwed,
     _caramelLastPrices,
     _isVisible,
     caramelBaselineFor,
@@ -67,7 +77,10 @@ import {
     caramelCurrencyCode,
     caramelDisclosureFor,
     caramelEndRun,
+    caramelForgetArrived,
+    caramelHeldArrived,
     caramelHoldAppliedWin,
+    caramelHoldArrived,
     caramelHoldLinkRun,
     caramelIsForbiddenControl,
     caramelMarkPendingSubmit,
@@ -357,6 +370,33 @@ export async function caramelCreditSettles({
     return { held: true, total: last }
 }
 
+/* A run the store's reload carried over that cannot go on here (no code list, no
+ * promo box): the shopper's own code still goes back on. True when a card says
+ * how that went. */
+async function _giveBackEarly(rec) {
+    if (!rec?.priceContainer) return false
+    const given = await caramelGiveBackHeld({
+        rec,
+        tried: Object.keys(_getTriedCodes()),
+        prices: () =>
+            Number.isFinite(
+                getPrice(rec.priceContainer, { returnLargest: true }),
+            )
+                ? _caramelLastOwed.slice()
+                : [],
+    })
+    if (!given) return false
+    await caramelEndRun()
+    showFinalModal(
+        0,
+        null,
+        given.message,
+        false,
+        caramelArrivedCodeList(given, []),
+    )
+    return true
+}
+
 export async function startApplyingCoupons(rec, options) {
     log('=== Starting coupon flow ===')
     // The page this run looks at; a no-box card is about this page only.
@@ -414,6 +454,7 @@ export async function startApplyingCoupons(rec, options) {
             error: String(e),
             t: performance.now(),
         })
+        if (resumed && (await _giveBackEarly(rec))) return
         showFinalModal(
             0,
             null,
@@ -423,6 +464,7 @@ export async function startApplyingCoupons(rec, options) {
     }
     if (!Array.isArray(coupons) || !coupons.length) {
         log('AUTO_INSERT_STOP', { result: 'no-coupons', t: performance.now() })
+        if (resumed && (await _giveBackEarly(rec))) return
         showFinalModal(
             0,
             null,
@@ -1111,6 +1153,8 @@ export async function startApplyingCoupons(rec, options) {
             _box = pickBestMatch(rec.couponInput)
         }
     }
+    if (resumed && !(_box && _isVisible(_box)) && (await _giveBackEarly(rec)))
+        return
     if (!_box || !_isVisible(_box)) {
         log('AUTO_INSERT_STOP', {
             result: 'no-coupon-box',
@@ -1141,12 +1185,12 @@ export async function startApplyingCoupons(rec, options) {
     const allCoupons = coupons
 
     const hasPriceCfg = !!rec.priceContainer
-    const original = hasPriceCfg
+    let original = hasPriceCfg
         ? getPrice(rec.priceContainer, { returnLargest: true })
         : NaN
     // Snapshot EVERY price the container held, not just the largest — the
     // saving is measured against the tightest of these (caramelBaselineFor).
-    const originalPrices = hasPriceCfg ? _caramelLastPrices.slice() : []
+    let originalPrices = hasPriceCfg ? _caramelLastPrices.slice() : []
 
     // Best plausible saving first, inside each proof tier the app served
     // (caramelRankByValue, the order the discount-link path already uses), and
@@ -1186,9 +1230,80 @@ export async function startApplyingCoupons(rec, options) {
      * discount-link path already learned this lesson against real carts
      * (goodr -$8.00, 1thrive -$20.00); this is the same honesty for the path
      * that drives the form. */
-    const preExistingDiscount = qAll(findAppliedSelector(rec)).some(el =>
-        _isVisible(el),
-    )
+    // On a resumed run the applied row may be one of ours, so what the cart
+    // arrived with comes from the page the shopper clicked on, prices included.
+    const held = resumed ? await caramelHeldArrived() : null
+    const seen = resumed ? null : caramelReadArrived(rec)
+    const preExistingDiscount =
+        !!held ||
+        !!seen?.entered ||
+        qAll(findAppliedSelector(rec)).some(el => _isVisible(el))
+    if (!resumed) await caramelForgetArrived()
+    let arrived = held
+    if (held?.prices.length) {
+        original = Math.max(...held.prices)
+        originalPrices = held.prices
+    } else if (preExistingDiscount && !resumed) {
+        const { entered, code, maybe } = seen
+        // From here on the order is judged by what is paid, without the amounts
+        // that say what came off ("Discount -$20.00", "You saved $120.00").
+        if (hasPriceCfg && Number.isFinite(original)) {
+            getPrice(rec.priceContainer, { returnLargest: true })
+            originalPrices = _caramelLastOwed.slice()
+            original = Math.max(...originalPrices)
+        }
+        arrived = { code, maybe, prices: originalPrices }
+        const kept = await caramelHoldArrived(arrived)
+        /* A code we could not put back is a code we must not push out: no name,
+         * no total to judge by, or a box the finder picked (a page the store
+         * reloads would have to find it again). */
+        if (
+            entered &&
+            !(code && originalPrices.length && !rec.caramelFound && kept)
+        ) {
+            log('AUTO_INSERT_ARRIVED_CODE_LEFT_ALONE', {
+                named: !!code,
+                total: originalPrices.length > 0,
+                finder: !!rec.caramelFound,
+            })
+            await caramelForgetArrived()
+            await caramelEndRun()
+            showFinalModal(
+                0,
+                null,
+                "Your cart already has a code on it. We couldn't be sure of putting it back, so we didn't try ours. Pasting another may replace what you've got, so only swap if you want to.",
+                false,
+                caramelSinkTriedCodes(allCoupons),
+            )
+            return
+        }
+    }
+    const pricesNow = () => {
+        if (!hasPriceCfg) return []
+        const total = getPrice(rec.priceContainer, { returnLargest: true })
+        return Number.isFinite(total) ? _caramelLastOwed.slice() : []
+    }
+    // Is this no better than what the shopper came with? A total we cannot judge
+    // counts as no better when it is their own code that ours may have pushed out.
+    let unsure = !!held?.unsure
+    // The best of ours that was taken off again, and what the order cost with it.
+    let withdrawn = null
+    const noBetter = () => {
+        if (!arrived) return false
+        const now = pricesNow()
+        const move = caramelPriceMove(arrived.prices, now)
+        const unclear =
+            move === null &&
+            (!!arrived.code || (now.length > 0 && arrived.prices.length > 0))
+        if (unclear) unsure = true
+        // A code that only equals what they came with ends no search.
+        return move === 1 || unclear || (move === 0 && now.length > 0)
+    }
+    // Typing a live code in again is what knocks it off, and it can beat nothing.
+    if (arrived?.code)
+        coupons = coupons.filter(
+            c => String(c.code).toUpperCase() !== arrived.code.toUpperCase(),
+        )
     if (preExistingDiscount) {
         log('AUTO_INSERT_PRE_EXISTING_DISCOUNT', {
             reason: 'the cart already showed an applied discount before this run',
@@ -1284,7 +1399,7 @@ export async function startApplyingCoupons(rec, options) {
     // fee in the price box can't hide a drop.
     const movedTotalNow = () => {
         const largest = getPrice(rec.priceContainer, { returnLargest: true })
-        const moved = _caramelLastPrices.filter(
+        const moved = (arrived ? _caramelLastOwed : _caramelLastPrices).filter(
             p => !isNaN(p) && p < original && !originalPrices.includes(p),
         )
         return moved.length ? Math.max(...moved) : largest
@@ -1542,6 +1657,24 @@ export async function startApplyingCoupons(rec, options) {
             }
         }
 
+        // Took something off, but the shopper still pays more than when they
+        // pressed the button: the store swapped their better code for this one.
+        if (res.success && noBetter()) {
+            log('AUTO_INSERT_WORSE_THAN_ARRIVED', { code })
+            res.success = false
+            res.committed = true
+            landed = null
+        }
+
+        // The number that says what came off is not the total.
+        if (
+            res.success &&
+            arrived &&
+            !rec.caramelFound &&
+            caramelPriceMove(arrived.prices, pricesNow()) === -1
+        )
+            res.newTotal = movedTotalNow()
+
         // The credit must still stand once the store settles (T-11366, see
         // caramelCreditSettles): nothing below, the box save, the "worked"
         // report or the card, runs for a code the store took back.
@@ -1704,6 +1837,13 @@ export async function startApplyingCoupons(rec, options) {
         // A code the store refused by listing it "NOT APPLIED" stays on the
         // cart, and blocks the next one (caramelAwaitCouponVerdict).
         if (res.committed || res.answeredByRow) {
+            const prices = arrived && res.committed ? pricesNow() : []
+            if (
+                prices.length &&
+                (!withdrawn ||
+                    caramelPriceMove(withdrawn.prices, prices) === -1)
+            )
+                withdrawn = { code, prices }
             await removeAppliedCoupon(rec, {
                 code,
                 hadPreExisting: preExistingDiscount,
@@ -1843,8 +1983,60 @@ export async function startApplyingCoupons(rec, options) {
         }
     }
 
+    /* Nothing measurably beat what the cart came with, or the shopper stopped the
+     * run: then they must not end up paying more than before it (a store that
+     * takes one code at a time swapped theirs for ours). */
+    let givenBack = null
+    if (arrived) {
+        if (bestCode && noBetter()) {
+            bestCode = null
+            bestId = null
+            bestSave = 0
+            bestSaveUnmeasurable = false
+        } else if (bestSave > 0) {
+            // A total without and with tax: what came off is the larger step.
+            bestSave = Math.max(
+                bestSave,
+                caramelCameOff(arrived.prices, pricesNow()),
+            )
+        }
+        if (!(bestSave > 0))
+            givenBack = await caramelGiveBackArrived({
+                rec,
+                arrived,
+                tried: allCoupons.map(c => String(c.code)),
+                prices: pricesNow,
+                unsure,
+                withdrawn,
+            })
+        await caramelForgetArrived()
+    }
+
     if (globalThis._caramelCancelled) {
         log('AUTO_INSERT_STOP', { result: 'cancelled', t: performance.now() })
+        return
+    }
+
+    if (givenBack) {
+        log('AUTO_INSERT_STOP', {
+            result: 'none',
+            kept: givenBack.restored,
+            tried: triedCodes,
+            t: performance.now(),
+        })
+        showFinalModal(
+            0,
+            null,
+            givenBack.message,
+            false,
+            caramelArrivedCodeList(
+                givenBack,
+                // What the store just refused keeps saying so in the list.
+                allCoupons.map(c =>
+                    rejectedCodes.has(c.code) ? { ...c, rejected: true } : c,
+                ),
+            ),
+        )
         return
     }
 
@@ -2006,14 +2198,30 @@ export async function startApplyingCoupons(rec, options) {
             ? `The store said: “${String(lastStoreReason).slice(0, 140)}”`
             : null
         let noWinMessage = null
-        if (cartHasDiscount) {
+        const notTheirs = allCoupons.filter(
+            c =>
+                !arrived?.code ||
+                String(c.code).toUpperCase() !== arrived.code.toUpperCase(),
+        )
+        const cantTell =
+            !!arrived &&
+            hasPriceCfg &&
+            (triedCodes.length > 0 || resumed) &&
+            (unsure || caramelPriceMove(arrived.prices, pricesNow()) === null)
+        if (cartHasDiscount && cantTell) {
+            noWinMessage = `${storeSaid ? `${storeSaid}. ` : ''}${CARAMEL_CHECK_ORDER_MESSAGE}`
+        } else if (cartHasDiscount && !triedCodes.length && !resumed) {
+            noWinMessage = arrived?.code
+                ? `Your cart already has ${arrived.code} on it, and we had no other code to try.`
+                : "Your cart already has a discount on it, and we had no code to try. Pasting another may replace what you've got, so only swap if you want to."
+        } else if (cartHasDiscount) {
             // The warning outranks the usual "copy a code and paste it" advice
             // even when the store gave a reason — that advice is the thing that
             // costs the money here, so it must never appear over a live
             // discount. The store's own words still lead when we have them.
             noWinMessage =
                 `${storeSaid ? `${storeSaid} — but ` : ''}your cart already has a discount on it,` +
-                ` and none of the ${triedCodes.length} code${triedCodes.length === 1 ? '' : 's'} we tried beat it.` +
+                ` and ${triedCodes.length === 1 ? "the code we tried didn't beat it" : `none of the ${triedCodes.length} codes we tried beat it`}.` +
                 ` Pasting another may replace what you've got, so only swap if you want to.`
         } else if (storeSaid) {
             noWinMessage = `${storeSaid} — copy a code below to try it manually.`
@@ -2024,7 +2232,7 @@ export async function startApplyingCoupons(rec, options) {
             noWinMessage,
             false,
             caramelSinkTriedCodes(
-                allCoupons.map(c =>
+                notTheirs.map(c =>
                     rejectedCodes.has(c.code) ? { ...c, rejected: true } : c,
                 ),
             ),

@@ -154,13 +154,16 @@ export function setInputValue(input, code) {
 /* The text a remove button sits in — its own row, not the whole cart. Used
  * only to tell OUR coupon's remove button apart from someone else's. */
 function _caramelRemoveRowText(btn) {
+    const shown = el => (el?.innerText || el?.textContent || '').trim()
+    const label = shown(btn)
     let node = btn
     for (let up = 0; up < 3 && node; up++) {
         node = node.parentElement
-        const text = (node?.innerText || node?.textContent || '').trim()
-        if (text) return text.toUpperCase().slice(0, 400)
+        const text = shown(node)
+        // A form of its own around the button says only what the button says.
+        if (text && text !== label) return text.toUpperCase().slice(0, 400)
     }
-    return ''
+    return label.toUpperCase().slice(0, 400)
 }
 
 /* A product line in the cart, by the markup the common platforms give it:
@@ -293,6 +296,24 @@ function _caramelIsAnimating(el) {
  * discount on the cart before we arrived, remove nothing and say so. Leaving our
  * own failed code sitting there is a far cheaper mistake than stripping theirs.
  */
+/* The buttons that take a coupon off this order: all visible ones the store's
+ * selector finds, and those of them outside the product lines. */
+// Also read by coupon-own-discount.js.
+export function caramelCouponRemoveButtons(rec) {
+    const usable = b =>
+        _isVisible(b) && !b.disabled && !caramelIsForbiddenControl(b)
+    // qAll (not raw querySelectorAll) so an XPath couponRemove selector is
+    // evaluated correctly instead of throwing a SyntaxError that aborts removal.
+    const visible = qAll(findRemoveSelector(rec)).filter(usable)
+    // A broad couponRemove ([aria-label*="Remove"] is on 865 served Shopify
+    // configs) also matches every product line's own button. Clicking one
+    // takes the product out of the shopper's cart, so those never count.
+    const couponInput = qOne(rec.couponInput)
+    const candidates = visible.filter(
+        b => !_caramelInCartLine(b, visible, couponInput),
+    )
+    return { visible, candidates }
+}
 // Called from other split content-script files (cross-file content-script
 // call — oxlint's per-file analysis can't see it).
 export async function removeAppliedCoupon(rec, options) {
@@ -302,18 +323,7 @@ export async function removeAppliedCoupon(rec, options) {
     const hadPreExisting = !!options?.hadPreExisting
     // Prefer per-config remove; fall back to the coupon-SCOPED generics.
     const sel = findRemoveSelector(rec)
-    const usable = b =>
-        _isVisible(b) && !b.disabled && !caramelIsForbiddenControl(b)
-    // qAll (not raw querySelectorAll) so an XPath couponRemove selector is
-    // evaluated correctly instead of throwing a SyntaxError that aborts removal.
-    const visible = qAll(sel).filter(usable)
-    // A broad couponRemove ([aria-label*="Remove"] is on 865 served Shopify
-    // configs) also matches every product line's own button. Clicking one
-    // takes the product out of the shopper's cart, so those never count.
-    const couponInput = qOne(rec.couponInput)
-    const candidates = visible.filter(
-        b => !_caramelInCartLine(b, visible, couponInput),
-    )
+    const { visible, candidates } = caramelCouponRemoveButtons(rec)
     if (visible.length && !candidates.length) {
         log('REMOVE_REFUSED_CART_LINE', {
             code: ourCode,
@@ -974,7 +984,9 @@ export function caramelCodeOnOrder(rec, codes) {
                 ]
                     .join(' ')
                     .toUpperCase()
-                    .split(/[^\p{L}\p{N}_-]+/u),
+                    .split(/[^\p{L}\p{N}_-]+/u)
+                    // "MYOWN20-$20.00": the minus belongs to the amount.
+                    .flatMap(w => [w, w.replace(/-+$/, '')]),
             ),
     )
     for (let i = codes.length - 1; i >= 0; i--)

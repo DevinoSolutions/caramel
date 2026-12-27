@@ -629,7 +629,7 @@ export function caramelParseMoneyNumber(raw) {
 /* Every money amount in a block of text, newest-first order preserved, as
  * { value, marker }. The marker is whatever currency mark sat with it. */
 // Consumed by getPrice; pinned directly by tests.
-export function caramelFindMoney(text) {
+function _caramelMoneyTokens(text) {
     if (typeof text !== 'string' || !text) return []
     // A label and a code-marked amount in adjacent inline elements read as one
     // word ("TotalCHF 89.90"): no \b before the code, so no money at all.
@@ -639,15 +639,117 @@ export function caramelFindMoney(text) {
         '$1 ',
     )
     const out = []
+    let end = 0
     _caramelMoneyRe.lastIndex = 0
     let m
     while ((m = _caramelMoneyRe.exec(text)) !== null) {
         const marker = m[1] || m[4] || ''
         const number = m[2] || m[3] || ''
         const value = caramelParseMoneyNumber(number)
-        if (!isNaN(value)) out.push({ value, marker })
+        if (!isNaN(value))
+            out.push({
+                value,
+                marker,
+                before: text.slice(end, m.index),
+                after: text.slice(m.index + m[0].length),
+            })
+        end = m.index + m[0].length
     }
     return out
+}
+export function caramelFindMoney(text) {
+    return _caramelMoneyTokens(text).map(({ value, marker }) => ({
+        value,
+        marker,
+    }))
+}
+
+// The amounts of a price box that say what is paid. What the page calls the total,
+// each time it does ("Order total $100.00 ... Amount due $80.00"), with the numbers
+// right behind it ("Total $100.00 $80.00", the old price struck through). Only
+// known words may stand between "Total" and its amount: "Total coupon savings
+// $20.00" is none. No total named: all amounts except what came off ("-$20.00",
+// "$20.00 off", "You saved $120.00").
+const _TOTAL_WORD_RE =
+    /(^|[^\p{L}])(?:totale?|totalt|totaal|gesamt(?:summe|betrag|preis)?|(?:end|rechnungs)?(?:summe|betrag)|razem|celkem|(?:amount|balance) (?:due|payable)|[àa] payer|a pagar|zu zahlen|te betalen|att betala|summa|(?:you|to|please) pay|pay now|final (?:price|amount))(?![\p{L}])/giu
+const _NOT_THE_TOTAL_BEFORE_RE =
+    /(?:sub|items?|products?|merchandise|discounts?|coupons?|promos?|sav(?:ed|ings?)|tax(?:es)?|shipping|delivery|retail|recurring|monthly|yearly|regular|original|old|previous|points?|rewards?)[^\p{L}\n]*$/iu
+const _TAX = '(?:vat|gst|hst|tax(?:es)?|mwst|btw|moms|iva|tva)'
+const _TOTAL_AMOUNT_NEXT_RE = new RegExp(
+    `^(?:[^\\p{L}\\d]|\\d+(?:[.,]\\d+)?\\s?%|(?:\\d+\\s+(?:items?|products?|articles?|artikel|art[ií]culos?)` +
+        `|${_TAX}\\s+(?:in|ex)cl\\p{L}*` +
+        `|(?:[ie](?:n|x)[ck]l\\p{L}*|with|plus|avec|con|com|mit|zzgl|hors|sans|ohne)[\\s.]+(?:(?:of|all|any)\\s+)?${_TAX}` +
+        // "Total after discount", "Total con descuento"
+        '|(?:after|with|incl\\p{L}*|apr[èe]s|avec|con|com|mit|nach|met|na)[\\s.]+(?:(?:your|the|all|la|le|el|o)\\s+)?(?:discounts?|coupons?|promos?|savings|remise|r[ée]duction|descuentos?|desconto|sconto|rabatt|korting)' +
+        '|amount|price|cost|due|now|today|to|pay|paid|be|payable|order|for|your|this|cart|purchase|est|estimated|us|usd|cad|aud|nzd|eur|gbp|chf|ttc|ht' +
+        '|[àa]|payer|r[ée]gler|pagar|pagare|zu|zahlen|te|betalen|att|betala|da|de|del|di|la|commande|pedido|ordine|compra|g[ée]n[ée]ral|geral)(?!\\p{L}))*$',
+    'iu',
+)
+const _OFF_LABEL_RE =
+    /(?:^|[^\p{L}])(?:saved?|savings?|discounts?|rabatte?|gespart|\p{L}*ersparnis|remises?|r[ée]duction|sconto|descuentos?|desconto|korting|coupons?|vouchers?|promos?|promotions?)(?:\s+(?:total|amount|betrag))?[\s:]*(?:\([^)]*\))?[\s:(]*$/iu
+// "$20.00 saved", but "$80.00 Saved $20.00" labels the next amount.
+const _OFF_AFTER_RE =
+    /^\s*(?:off(?!\p{L})|(?:saved|rabatt|gespart|de descuento)(?!\p{L})(?![^\p{L}\d]*\d))/iu
+
+// "$20.00 saved Total $80.00": "saved" belongs to the amount before it.
+const _OFF_WORD_FIRST_RE =
+    /^\s*(?:off|saved|rabatt|gespart)(?!\p{L})(?=[^\p{L}\d]*\p{L})/iu
+
+function _namesTheTotal(label) {
+    let last = null
+    for (const m of label.matchAll(_TOTAL_WORD_RE)) last = m
+    return (
+        !!last &&
+        !_NOT_THE_TOTAL_BEFORE_RE.test(
+            label.slice(0, last.index + last[1].length),
+        ) &&
+        _TOTAL_AMOUNT_NEXT_RE.test(
+            label
+                .slice(last.index + last[0].length)
+                .replace(/\([^()]*\)/g, ' '),
+        )
+    )
+}
+
+function _caramelOwedAmounts(text) {
+    // Labels side by side in the page read as one word: "$20.00 offTotal".
+    const tokens = _caramelMoneyTokens(
+        text.replace(/(\p{Ll})(?=\p{Lu}\p{Ll})/gu, '$1 '),
+    )
+    let named = false
+    let last = -1
+    const kept = tokens.filter(({ before, after }, i) => {
+        const off = /[-−–]$/.test(before) || _OFF_AFTER_RE.test(after)
+        if (before.trim() || !named)
+            named =
+                !off && _namesTheTotal(before.replace(_OFF_WORD_FIRST_RE, ''))
+        if (named && !off) last = i
+        return named && !off
+    })
+    const cameOff = ({ before, after }) =>
+        _OFF_AFTER_RE.test(after) ||
+        /[-−–]\s*$/.test(before) ||
+        _OFF_LABEL_RE.test(
+            // "Discount MYOWN20 $20.00"
+            before.replace(/\b[\w-]*\d[\w-]*\s*$/, ''),
+        )
+    if (last < 0) return tokens.filter(t => !cameOff(t)).map(t => t.value)
+    // "Total $100.00 Discount -$20.00 Net $80.00": the one that is paid may stand
+    // behind the total under a name we do not know. It has to add up: less than
+    // that total, by no more than what came off in between. Without such a line it
+    // is more than half of it, which a tax or one of several payments is not.
+    const total = tokens[last].value
+    let off = 0
+    const paid = tokens.slice(last + 1).filter(t => {
+        if (cameOff(t)) {
+            off += t.value
+            return false
+        }
+        return (
+            t.value < total && t.value > (off ? total - off - 0.01 : total / 2)
+        )
+    })
+    return [...kept, ...paid].map(t => t.value)
 }
 
 // Called from other split content-script files (cross-file content-script
@@ -669,7 +771,11 @@ export function getPrice(selector, { returnLargest } = {}) {
         log('getPrice: no price found')
         return NaN
     }
-    if (returnLargest) _caramelLastPrices = prices.slice()
+    if (returnLargest) {
+        _caramelLastPrices = prices.slice()
+        const owed = _caramelOwedAmounts(el.innerText)
+        _caramelLastOwed = owed.length ? owed : prices.slice()
+    }
     const idx = returnLargest ? prices.indexOf(Math.max(...prices)) : 0
     // Remember the marker that came with the price we actually returned, so
     // the savings we report back are denominated in the SAME currency the
@@ -699,12 +805,19 @@ if (typeof _caramelLastPrices === 'undefined') {
 // getPrice last parsed. (global-map.json misses this one: its regex looks for
 // column-0 declarations and this `var` sits inside the re-injection guard.)
 export { _caramelLastPrices }
+// The same read without the amounts that say what came off. Read by
+// coupon-runner.js and store-detect.js on a cart that arrived with a discount.
+if (typeof _caramelLastOwed === 'undefined') {
+    var _caramelLastOwed = []
+}
+export { _caramelLastOwed }
 // The one other writer: a finder read that is not a single container's price
 // (a subtotal net of the summary's coupon lines) records the number it read,
 // so the before and after sets stay like for like.
 // Consumed by coupon-box-discovery.js (cross-file content-script call).
 export function caramelSetLastPrices(prices) {
     _caramelLastPrices = prices.slice()
+    _caramelLastOwed = prices.slice()
 }
 
 /* The tightest cart baseline consistent with an observed post-discount total:
@@ -1255,6 +1368,51 @@ export async function caramelEndRun() {
 /* Claims the next hop of an in-flight run, or returns null if there isn't one
  * to claim. Writing the increment here (rather than at the call site) is what
  * makes the cap hold even if a caller returns early afterwards. */
+/* The discount a cart arrived with, held across the reloads of one run: its code
+ * (when the page named one) and the prices before our first try. `stage` is
+ * 'trying' while our codes go in, 'back' once theirs is being put back.
+ * Answers whether the background kept it. */
+// Consumed by coupon-runner.js and coupon-own-discount.js.
+export async function caramelHoldArrived({
+    code,
+    maybe,
+    prices,
+    stage = 'trying',
+    unsure = false,
+}) {
+    _caramelHint('arrived', true)
+    const r = await caramelTabHandoff('set', 'arrived', {
+        code,
+        maybe,
+        prices,
+        stage,
+        unsure,
+        path: location.pathname,
+    })
+    return r !== null
+}
+// Consumed by coupon-runner.js and store-detect.js.
+export async function caramelHeldArrived() {
+    if (!caramelHandoffMayExist('arrived')) return null
+    let r = await caramelTabHandoff('get', 'arrived')
+    if (r === null) r = await caramelTabHandoff('get', 'arrived')
+    const v = r?.value
+    if (!v || typeof v !== 'object' || !Array.isArray(v.prices)) return null
+    return {
+        code: typeof v.code === 'string' && v.code ? v.code : null,
+        maybe: typeof v.maybe === 'string' && v.maybe ? v.maybe : null,
+        prices: v.prices.filter(p => Number.isFinite(p)),
+        stage: v.stage === 'back' ? 'back' : 'trying',
+        unsure: v.unsure === true,
+        path: typeof v.path === 'string' ? v.path : '',
+    }
+}
+// Consumed by coupon-runner.js and store-detect.js.
+export async function caramelForgetArrived() {
+    if (!caramelHandoffMayExist('arrived')) return
+    await caramelTabHandoff('clear', 'arrived')
+    _caramelHint('arrived', false)
+}
 // Consumed by store-detect.js (cross-file content-script call).
 export async function caramelClaimRunHop() {
     if (!caramelHandoffMayExist('run')) return null

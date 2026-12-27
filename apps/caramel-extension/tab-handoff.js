@@ -28,6 +28,9 @@ export const TAB_HANDOFFS = {
     pending_submit: 2 * 60 * 1000,
     applied: 2 * 60 * 1000,
     run: 3 * 60 * 1000,
+    // The discount a cart arrived with, for the pages of one run and the one
+    // that puts it back (coupon-own-discount.js).
+    arrived: 5 * 60 * 1000,
     // A discount-link run in progress, for the page the store's own reload
     // puts up mid-run (T-13322, dom-utils.js caramelHoldLinkRun).
     link_run: 2 * 60 * 1000,
