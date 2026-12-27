@@ -1,5 +1,6 @@
+import { cachedTopSites } from '@/lib/anonymousReadCaches'
 import { attachSignals } from '@/lib/couponSignals'
-import { listCoupons, listTopSites } from '@/lib/couponsRepo'
+import { listCoupons } from '@/lib/couponsRepo'
 import {
     CODE_REFUSED_BODY,
     CODE_REFUSED_CHECKED_ON,
@@ -233,7 +234,7 @@ async function buildCouponHub(): Promise<MarkdownPageContent> {
     // directory. Each underlying list is read once, as on /coupons.
     const [{ coupons, total }, topSites, entries] = await Promise.all([
         listCoupons({ limit: COUPONS_BODY.pageSize, skip: 0 }),
-        listTopSites(),
+        cachedTopSites(),
         getStoreDirectoryEntries(),
     ])
     const withSignals = await attachSignals(coupons)

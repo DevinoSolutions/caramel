@@ -11,7 +11,9 @@ const catalog = vi.hoisted(() => ({
 
 vi.mock('@/lib/couponsRepo', () => ({
     listCoupons: catalog.listCoupons,
-    listTopSites: catalog.listTopSites,
+}))
+vi.mock('@/lib/anonymousReadCaches', () => ({
+    cachedTopSites: catalog.listTopSites,
 }))
 vi.mock('@/lib/couponSignals', () => ({
     attachSignals: catalog.attachSignals,

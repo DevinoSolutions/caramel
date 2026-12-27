@@ -24,6 +24,10 @@ function createPrismaClient(): PrismaClient {
         max: 10,
         connectionTimeoutMillis: 5_000, // Prisma 6 connect_timeout
         idleTimeoutMillis: 300_000, // Prisma 6 max_idle_connection_lifetime
+        // Parallel workers share the database container's 64 MB /dev/shm. A few
+        // whole-catalog reads at once filled it and store pages answered 500
+        // (2026-12-27, T-29415). One process per query keeps every read out of it.
+        options: '-c max_parallel_workers_per_gather=0',
     })
     return new PrismaClient({ adapter })
 }

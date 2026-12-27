@@ -1,6 +1,7 @@
 import StoreLetterStrip from '@/components/coupons/store-letter-strip'
 import SearchSection from '@/components/supported-site/search-section'
-import { listRecentlyAddedStores, listTopSites } from '@/lib/couponsRepo'
+import { cachedTopSites } from '@/lib/anonymousReadCaches'
+import { listRecentlyAddedStores } from '@/lib/couponsRepo'
 import { ogCardMeta } from '@/lib/og/ogCards'
 import {
     RECENTLY_ADDED_STORE_COUNT,
@@ -64,7 +65,7 @@ export default async function SupportedSitesPage() {
     // listTopSites, and adding a silent degradation path for one of two reads
     // against the same database would hide exactly that.
     const [topSiteRows, recentStoreRows] = await Promise.all([
-        listTopSites(),
+        cachedTopSites(),
         listRecentlyAddedStores(RECENTLY_ADDED_STORE_COUNT),
     ])
     const initialTopSites = topSiteRows

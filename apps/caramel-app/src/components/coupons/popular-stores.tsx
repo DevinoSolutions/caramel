@@ -1,4 +1,4 @@
-import { listTopSites } from '@/lib/couponsRepo'
+import { cachedTopSites } from '@/lib/anonymousReadCaches'
 import { COUPONS_BODY } from '@/lib/seo/guidePageCopy'
 import Link from 'next/link'
 
@@ -13,7 +13,7 @@ export default async function PopularStores({
 }: {
     currentSite?: string
 }) {
-    const rows = await listTopSites()
+    const rows = await cachedTopSites()
     const sites = rows.filter(
         (row): row is { site: string; coupon_count: number } =>
             Boolean(row.site) && row.site !== currentSite,
