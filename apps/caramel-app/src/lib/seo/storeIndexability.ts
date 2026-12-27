@@ -1,3 +1,5 @@
+import { STORES_KEPT_OPEN } from '@/lib/seo/storesKeptOpen'
+
 // src/lib/seo/storeIndexability.ts
 //
 // THE ONE indexability policy for `/coupons/[store]` pages. Both consumers —
@@ -68,7 +70,8 @@ export type StoreIndexability = {
  * A store page is indexable exactly when it names a real store AND lists at
  * least MIN_INDEXABLE_COUPONS visible coupons, MIN_INDEXABLE_PROVEN_COUPONS of
  * them verified. Everything else is `noindex, follow` on the page and absent
- * from the sitemap.
+ * from the sitemap. The one exception is the named list in storesKeptOpen.ts:
+ * those stores need the codes, not the proof.
  *
  * HISTORY: until 2026-12-03 ONE visible coupon was enough ("a page with a
  * single live code is still a real answer"), to avoid churning URLs in and out
@@ -88,10 +91,12 @@ export function evaluateStorePageIndexability(
     ) {
         return { indexable: false, reason: 'no-coupons' }
     }
+    const provenEnough =
+        Number.isFinite(input.provenCouponCount) &&
+        input.provenCouponCount >= MIN_INDEXABLE_PROVEN_COUPONS
     if (
         input.visibleCouponCount < MIN_INDEXABLE_COUPONS ||
-        !Number.isFinite(input.provenCouponCount) ||
-        input.provenCouponCount < MIN_INDEXABLE_PROVEN_COUPONS
+        (!provenEnough && !STORES_KEPT_OPEN.has(base.toLowerCase()))
     ) {
         return { indexable: false, reason: 'thin' }
     }

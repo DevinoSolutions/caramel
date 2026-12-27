@@ -1,5 +1,6 @@
 import AddCodeForm from '@/components/coupons/AddCodeForm'
 import CouponsSection from '@/components/coupons/coupons-section'
+import NothingProvenNote from '@/components/coupons/nothing-proven-note'
 import PopularStores from '@/components/coupons/popular-stores'
 import StoreFavoriteStar from '@/components/coupons/store-favorite-star'
 import StoreIntentPilotNote from '@/components/coupons/store-intent-pilot-note'
@@ -373,6 +374,11 @@ export default async function StoreCouponsPage({
         })),
     }
 
+    // `indexabilityCodes` is 0 when the counts could not be read (NO_FACTS): then
+    // nothing is known, and nothing is said.
+    const nothingProven =
+        total > 0 && facts.indexabilityCodes > 0 && facts.provenCodes === 0
+
     // Amazon: the extension shows the codes and never tries them.
     const codesOnly = isCodesOnlyStore(base)
 
@@ -432,16 +438,21 @@ export default async function StoreCouponsPage({
                         : `Save at ${base} with Caramel—the privacy-first coupon finder that applies the top deals automatically at checkout.`
                 }
                 heroNote={
-                    pilot ? (
-                        <StoreIntentPilotNote
-                            line={buildStoreFreshnessLine({
-                                total,
-                                lastUpdated: facts.lastUpdated,
-                                workedInWindow,
-                                now: new Date(),
-                            })}
-                            confusedWith={pilot.confusedWith}
-                        />
+                    pilot || nothingProven ? (
+                        <>
+                            {pilot ? (
+                                <StoreIntentPilotNote
+                                    line={buildStoreFreshnessLine({
+                                        total,
+                                        lastUpdated: facts.lastUpdated,
+                                        workedInWindow,
+                                        now: new Date(),
+                                    })}
+                                    confusedWith={pilot.confusedWith}
+                                />
+                            ) : null}
+                            {nothingProven ? <NothingProvenNote /> : null}
+                        </>
                     ) : undefined
                 }
             />
