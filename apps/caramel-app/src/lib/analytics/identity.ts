@@ -23,6 +23,7 @@ import {
 import * as Sentry from '@sentry/nextjs'
 import type { PostHog } from 'posthog-js'
 import { hideClickedText } from './clickEventPrivacy'
+import { cleanEventAddresses, pageAddressIsPrivate } from './eventAddresses'
 import { captureFirstTouch } from './firstTouch'
 import {
     buildIdentityPayload,
@@ -229,9 +230,10 @@ export function initPosthogInstance(
     { isE2E, deferRecording }: { isE2E: boolean; deferRecording: boolean },
 ): void {
     const hosts = resolveBrowserPosthogHosts(target)
-    // Global Privacy Control / Do Not Track: no recording at all. Event
-    // capture is unchanged.
-    const recordingOptedOut = browserSignalsTrackingOptOut()
+    // Global Privacy Control / Do Not Track, or a page whose address is private:
+    // no recording at all. Event capture is unchanged.
+    const recordingOptedOut =
+        browserSignalsTrackingOptOut() || pageAddressIsPrivate()
     posthog.init(target.token, {
         // Production: our own origin (/_t/k3v, proxied by next.config.mjs) so a
         // content blocker keyed on the PostHog hostname cannot hide the visit;
@@ -254,7 +256,7 @@ export function initPosthogInstance(
         autocapture: {
             element_attribute_ignorelist: [...RECORDING_MASKED_ATTRIBUTES],
         },
-        before_send: hideClickedText,
+        before_send: [hideClickedText, cleanEventAddresses],
         // Console messages are application text no recording mask reaches.
         enable_recording_console_log: false,
         // Session recording ON, masked to match the Sentry Replay privacy

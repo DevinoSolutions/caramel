@@ -1,4 +1,5 @@
 import { defersAnalytics, onFirstActivity } from '@/lib/afterPageLoad'
+import { pageAddressIsPrivate } from '@/lib/analytics/eventAddresses'
 import {
     RECORDING_MASKED_ATTRIBUTES,
     UNMASKED_INPUT_SELECTOR,
@@ -126,7 +127,7 @@ if (process.env.NODE_ENV === 'production' && dsn) {
         beforeBreadcrumb: scrubSentryBreadcrumb,
         debug: false,
     })
-    if (!browserSignalsTrackingOptOut()) {
+    if (!browserSignalsTrackingOptOut() && !pageAddressIsPrivate()) {
         if (defersAnalytics(window.location.pathname)) {
             onFirstActivity(addReplay)
         } else {
