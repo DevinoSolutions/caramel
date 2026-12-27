@@ -103,6 +103,47 @@ describe('page addresses in analytics', () => {
         expect(sent).not.toContain(VALUE)
     })
 
+    it.each([
+        ['plain', (inner: string) => inner],
+        ['encoded', (inner: string) => encodeURIComponent(inner)],
+        [
+            'encoded twice',
+            (inner: string) => encodeURIComponent(encodeURIComponent(inner)),
+        ],
+    ])('an address inside an address is cleaned too: %s', (_name, wrap) => {
+        const inner = wrap(`/reset-password?token=${VALUE}`)
+        for (const name of ['redirect', 'next', 'callbackUrl']) {
+            const sent = JSON.stringify(
+                keepVisitDetailsOnly(
+                    eventAt(`/login?${name}=${inner}&src=ext`),
+                ),
+            )
+            expect(sent).toContain('src=ext')
+            expect(sent).not.toContain(VALUE)
+        }
+    })
+
+    it('the page views inside a recording are cleaned too', () => {
+        const href = `${SITE}/login?redirect=${encodeURIComponent(`/x?token=${VALUE}`)}&src=ext`
+        const sent = JSON.stringify(
+            keepVisitDetailsOnly({
+                event: '$snapshot',
+                uuid: '0193f6a2-7c1e-7b44-9d53-2f6e8a1c4b89',
+                properties: {
+                    $snapshot_data: [
+                        {
+                            type: 4,
+                            data: { href, width: 1280, height: 720 },
+                            timestamp: 1,
+                        },
+                    ],
+                },
+            } as unknown as CaptureResult),
+        )
+        expect(sent).toContain('/login')
+        expect(sent).not.toContain(VALUE)
+    })
+
     it('an event keeps its own fields and the words of our shop pages', () => {
         const event = {
             ...eventAt('/coupons/nike.com'),
