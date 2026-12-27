@@ -2,6 +2,7 @@
 import {
     addressIsPrivate,
     cleanEventAddresses,
+    keepVisitDetailsOnly,
 } from '@/lib/analytics/eventAddresses'
 import { initPosthogInstance } from '@/lib/analytics/identity'
 import type { PosthogTarget } from '@/lib/analytics/posthogDataset'
@@ -79,7 +80,55 @@ describe('page addresses in analytics', () => {
     })
 
     it('our init runs it on every event', () => {
-        expect(options().before_send).toContain(cleanEventAddresses)
+        const steps = options().before_send as unknown[]
+        expect(steps).toContain(cleanEventAddresses)
+        expect(steps[steps.length - 1]).toBe(keepVisitDetailsOnly)
+    })
+
+    it.each([
+        [
+            '/welcome?src=ext&store=firefox&v=1.4.49&iid=INVENTED',
+            '?src=ext&store=firefox&v=1.4.49',
+        ],
+        ['/login?next=INVENTED&provider=google', '?provider=google'],
+        ['/coupons?search=INVENTED&utm_source=x', '?utm_source=x'],
+        ['/welcome?signup=1&verified=1&state=INVENTED', '?signup=1&verified=1'],
+        ['/login?error=access_denied&code=INVENTED', '?error=access_denied'],
+        ['/coupons?gclid=abc123&internal=1&other=INVENTED', '&internal=1'],
+    ])('only the details our numbers read stay: %s', (path, kept) => {
+        const sent = JSON.stringify(
+            keepVisitDetailsOnly(eventAt(path.replace('INVENTED', VALUE))),
+        )
+        expect(sent).toContain(kept)
+        expect(sent).not.toContain(VALUE)
+    })
+
+    it('an event keeps its own fields and the words of our shop pages', () => {
+        const event = {
+            ...eventAt('/coupons/nike.com'),
+            event: 'extension_installed',
+        } as CaptureResult
+        Object.assign(event.properties, {
+            store: 'nike.com',
+            code: 'SAVE20',
+            count: 3,
+            // The shapes PostHog itself sends, all invented.
+            token: 'phc_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9f',
+            distinct_id: '0193f6a2-7c1e-7b44-9d53-2f6e8a1c4b90',
+            $device_id: '0193f6a2-7c1e-7b44-9d53-2f6e8a1c4b91',
+            $session_id: '0193f6a2-7c1f-7a10-8e21-5b7d9c3e6f12',
+            $window_id: '0193f6a2-7c1f-7a10-8e21-5b7d9c3e6f13',
+            $insert_id: 'k3j9x2m8q1w7e5r4',
+            $time: 1798372451.123,
+            $lib_version: '1.438.21',
+            $referring_domain: '$direct',
+            $raw_user_agent:
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+            $elements_chain:
+                'a.btn:nth-child="1"nth-of-type="1"href="/coupons/nike.com"attr__href="/coupons/nike.com";main:nth-child="2"nth-of-type="1"',
+            app_version: '1.4.49+e43d842c',
+        })
+        expect(keepVisitDetailsOnly(event)).toEqual(event)
     })
 
     it('a page with a one-time link is not recorded, the next one is', () => {
