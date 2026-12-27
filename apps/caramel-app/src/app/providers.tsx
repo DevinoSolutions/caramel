@@ -159,7 +159,8 @@ export default function Providers({ children }: { children: ReactNode }) {
           window.dataLayer = window.dataLayer || [];
           function gtag(){dataLayer.push(arguments);}
           gtag('js', new Date());
-          gtag('config', '${gtag.GA_TRACKING_ID}', ${gtag.gaPageLiteral()});
+          gtag('set', ${gtag.gaPageLiteral()});
+          gtag('config', '${gtag.GA_TRACKING_ID}');
         `}
                             </Script>
                             {/* GA4 sign_up, once per new account (gaSignUp.ts). */}

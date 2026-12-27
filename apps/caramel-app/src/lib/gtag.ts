@@ -25,8 +25,8 @@ const canSendToGa = () =>
 let page: { address: string; from: string } | undefined
 
 /** The page's address and the one before it, as Google Analytics gets them. Named
- * on every `config`: later events keep the last named address, and without one
- * gtag.js reads the address bar itself. */
+ * with `set` before `config` and on every page change: later events keep the last
+ * named address, and without one gtag.js reads the address bar itself. */
 export const gaPage = () => {
     const address = window.location.href
     if (page?.address !== address)
@@ -49,10 +49,11 @@ export const pageView = (url: string) => {
         process.env.NODE_ENV === 'production' &&
         canSendToGa()
     ) {
-        window.gtag('config', GA_TRACKING_ID, {
-            page_path: url,
-            ...gaPage(),
-        })
+        // The first page is counted by `config` (providers.tsx), every change
+        // without a load here: the stream's own "page changes based on browser
+        // history events" stays off, it reads the address bar itself.
+        window.gtag('set', gaPage())
+        window.gtag('event', 'page_view', { page_path: url, ...gaPage() })
     }
 }
 
