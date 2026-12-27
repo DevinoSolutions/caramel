@@ -629,6 +629,36 @@ describe('what the page calls the total', () => {
         'the number of items': t =>
             `Subtotal $100.00 Total (2 items) ${sum(t)}`,
         'the tax included': t => `Subtotal $100.00 Total incl. VAT ${sum(t)}`,
+        'a total after the discount': t =>
+            `Total $100.00 Discount -${offOf(t)} Total after discount ${sum(t)}`,
+        'a Spanish one after it': t =>
+            `Total $100.00 Descuento -${offOf(t)} Total con descuento ${sum(t)}`,
+        'a German total with its tax rate': t =>
+            `Summe $100.00 Rabatt -${offOf(t)} Gesamtsumme inkl. 19% MwSt. ${sum(t)}`,
+        'you pay': t => `Total $100.00 Discount -${offOf(t)} You pay ${sum(t)}`,
+        'to pay': t =>
+            `Order total $100.00 Discount -${offOf(t)} To pay ${sum(t)}`,
+        'a final price': t =>
+            `Total price $100.00 Coupon -${offOf(t)} Final price ${sum(t)}`,
+        'a name nobody knows': t =>
+            `Total $100.00 Discount -${offOf(t)} Zu Lasten ${sum(t)}`,
+        'a Swedish total': t =>
+            `Delsumma ${sum(t)} Frakt $0.00 Att betala ${sum(t)}`,
+        'the discount in brackets and the tax behind it': t =>
+            `Total before discount $100.00 Total TTC $100.00 ${sum(t)}` +
+            (t < 100 ? ` Coupon discount (${offOf(t)})` : '') +
+            ` VAT included ${sum(t / 6)} Compare at $140.00`,
+        'pay now, the discount elsewhere': t =>
+            `Total $100.00 Pay now ${sum(t)}`,
+        'an unknown name, the discount elsewhere': t =>
+            `Total $100.00 Netto ${sum(t)} incl. ${sum(t / 6)} tax`,
+        'saved right behind a total': t =>
+            `Total $100.00 ${offOf(t)} saved Total incl. tax ${sum(t)}`,
+        'saved in front of the total after the discount': t =>
+            `Total before discount $100.00 ${offOf(t)} saved Total after discount ${sum(t)} VAT included ${sum(t / 6)}`,
+        'the steps to free shipping': t =>
+            `Total ${sum(t)} Free shipping over $150.00`,
+        'four payments': t => `Total ${sum(t)} or 4 payments of ${sum(t / 4)}`,
     }
     const all = Object.keys(BOXES)
 
@@ -676,6 +706,53 @@ describe('what the page calls the total', () => {
 
         const said = (card().text ?? '').match(/\$\d+\.\d\d/g) ?? []
         for (const s of said) expect(['$80.00', '$90.00']).toContain(s)
+    })
+
+    it('says the whole saving when the total stands there without and with tax', async () => {
+        openShop({
+            box: t =>
+                `Total excl. GST ${sum(t)} GST ${sum(t / 10)} Total incl. GST ${sum(t * 1.1)}`,
+        })
+        ours('BEST30')
+        await press()
+
+        expect(total()).toBe(70)
+        expect(card().saved).toBeCloseTo(11)
+    })
+
+    it('says the saving of the total, not of the tax in it', async () => {
+        openShop({
+            box: BOXES['saved in front of the total after the discount'],
+        })
+        ours('BEST30')
+        await press()
+
+        expect(card().saved).toBeCloseTo(10)
+    })
+
+    it('goes on after a code that only equals theirs', async () => {
+        openShop({})
+        ours('WEAK10', 'SAME20', 'BEST30')
+        await press()
+
+        expect(total()).toBe(70)
+        expect(card().code).toBe('BEST30')
+    })
+
+    it('does not say ours lost when the total could not be read', async () => {
+        openShop({
+            on: [],
+            offer: true,
+            box: t =>
+                t === 70
+                    ? 'Now $95.00 Fees $75.00 Pay $70.00'
+                    : `Now ${sum(t)}`,
+        })
+        ours('BEST30')
+        await press()
+
+        expect(total()).toBe(80)
+        expect(card().text).not.toContain('beat it')
     })
 
     it.each([null, t => `Subtotal $100.00 Total ${sum(t)}`])(

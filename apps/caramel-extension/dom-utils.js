@@ -671,23 +671,29 @@ export function caramelFindMoney(text) {
 // $20.00" is none. No total named: all amounts except what came off ("-$20.00",
 // "$20.00 off", "You saved $120.00").
 const _TOTAL_WORD_RE =
-    /(^|[^\p{L}])(?:totale?|totalt|totaal|gesamt(?:summe|betrag|preis)?|(?:end|rechnungs)?(?:summe|betrag)|razem|celkem|(?:amount|balance) (?:due|payable)|[àa] payer|a pagar|zu zahlen|te betalen)(?![\p{L}])/giu
+    /(^|[^\p{L}])(?:totale?|totalt|totaal|gesamt(?:summe|betrag|preis)?|(?:end|rechnungs)?(?:summe|betrag)|razem|celkem|(?:amount|balance) (?:due|payable)|[àa] payer|a pagar|zu zahlen|te betalen|att betala|summa|(?:you|to|please) pay|pay now|final (?:price|amount))(?![\p{L}])/giu
 const _NOT_THE_TOTAL_BEFORE_RE =
     /(?:sub|items?|products?|merchandise|discounts?|coupons?|promos?|sav(?:ed|ings?)|tax(?:es)?|shipping|delivery|retail|recurring|monthly|yearly|regular|original|old|previous|points?|rewards?)[^\p{L}\n]*$/iu
 const _TAX = '(?:vat|gst|hst|tax(?:es)?|mwst|btw|moms|iva|tva)'
 const _TOTAL_AMOUNT_NEXT_RE = new RegExp(
-    `^(?:[^\\p{L}\\d]|(?:\\d+\\s+(?:items?|products?|articles?|artikel|art[ií]culos?)` +
+    `^(?:[^\\p{L}\\d]|\\d+(?:[.,]\\d+)?\\s?%|(?:\\d+\\s+(?:items?|products?|articles?|artikel|art[ií]culos?)` +
         `|${_TAX}\\s+(?:in|ex)cl\\p{L}*` +
         `|(?:[ie](?:n|x)[ck]l\\p{L}*|with|plus|avec|con|com|mit|zzgl|hors|sans|ohne)[\\s.]+(?:(?:of|all|any)\\s+)?${_TAX}` +
+        // "Total after discount", "Total con descuento"
+        '|(?:after|with|incl\\p{L}*|apr[èe]s|avec|con|com|mit|nach|met|na)[\\s.]+(?:(?:your|the|all|la|le|el|o)\\s+)?(?:discounts?|coupons?|promos?|savings|remise|r[ée]duction|descuentos?|desconto|sconto|rabatt|korting)' +
         '|amount|price|cost|due|now|today|to|pay|paid|be|payable|order|for|your|this|cart|purchase|est|estimated|us|usd|cad|aud|nzd|eur|gbp|chf|ttc|ht' +
         '|[àa]|payer|r[ée]gler|pagar|pagare|zu|zahlen|te|betalen|att|betala|da|de|del|di|la|commande|pedido|ordine|compra|g[ée]n[ée]ral|geral)(?!\\p{L}))*$',
     'iu',
 )
 const _OFF_LABEL_RE =
-    /(?:^|[^\p{L}])(?:saved?|savings?|discounts?|rabatte?|gespart|\p{L}*ersparnis|remises?|r[ée]duction|sconto|descuentos?|desconto|korting|coupons?|vouchers?|promos?|promotions?)(?:\s+(?:total|amount|betrag))?[\s:]*(?:\([^)]*\))?[\s:]*$/iu
+    /(?:^|[^\p{L}])(?:saved?|savings?|discounts?|rabatte?|gespart|\p{L}*ersparnis|remises?|r[ée]duction|sconto|descuentos?|desconto|korting|coupons?|vouchers?|promos?|promotions?)(?:\s+(?:total|amount|betrag))?[\s:]*(?:\([^)]*\))?[\s:(]*$/iu
 // "$20.00 saved", but "$80.00 Saved $20.00" labels the next amount.
 const _OFF_AFTER_RE =
     /^\s*(?:off(?!\p{L})|(?:saved|rabatt|gespart|de descuento)(?!\p{L})(?![^\p{L}\d]*\d))/iu
+
+// "$20.00 saved Total $80.00": "saved" belongs to the amount before it.
+const _OFF_WORD_FIRST_RE =
+    /^\s*(?:off|saved|rabatt|gespart)(?!\p{L})(?=[^\p{L}\d]*\p{L})/iu
 
 function _namesTheTotal(label) {
     let last = null
@@ -711,23 +717,39 @@ function _caramelOwedAmounts(text) {
         text.replace(/(\p{Ll})(?=\p{Lu}\p{Ll})/gu, '$1 '),
     )
     let named = false
-    const totals = tokens.filter(({ before, after }) => {
-        const off = /[-−–]$/.test(before) || /^\s*off(?!\p{L})/iu.test(after)
-        if (before.trim() || !named) named = !off && _namesTheTotal(before)
+    let last = -1
+    const kept = tokens.filter(({ before, after }, i) => {
+        const off = /[-−–]$/.test(before) || _OFF_AFTER_RE.test(after)
+        if (before.trim() || !named)
+            named =
+                !off && _namesTheTotal(before.replace(_OFF_WORD_FIRST_RE, ''))
+        if (named && !off) last = i
         return named && !off
     })
-    if (totals.length) return totals.map(t => t.value)
-    return tokens
-        .filter(
-            ({ before, after }) =>
-                !_OFF_AFTER_RE.test(after) &&
-                !/[-−–]\s*$/.test(before) &&
-                !_OFF_LABEL_RE.test(
-                    // "Discount MYOWN20 $20.00"
-                    before.replace(/\b[\w-]*\d[\w-]*\s*$/, ''),
-                ),
+    const cameOff = ({ before, after }) =>
+        _OFF_AFTER_RE.test(after) ||
+        /[-−–]\s*$/.test(before) ||
+        _OFF_LABEL_RE.test(
+            // "Discount MYOWN20 $20.00"
+            before.replace(/\b[\w-]*\d[\w-]*\s*$/, ''),
         )
-        .map(t => t.value)
+    if (last < 0) return tokens.filter(t => !cameOff(t)).map(t => t.value)
+    // "Total $100.00 Discount -$20.00 Net $80.00": the one that is paid may stand
+    // behind the total under a name we do not know. It has to add up: less than
+    // that total, by no more than what came off in between. Without such a line it
+    // is more than half of it, which a tax or one of several payments is not.
+    const total = tokens[last].value
+    let off = 0
+    const paid = tokens.slice(last + 1).filter(t => {
+        if (cameOff(t)) {
+            off += t.value
+            return false
+        }
+        return (
+            t.value < total && t.value > (off ? total - off - 0.01 : total / 2)
+        )
+    })
+    return [...kept, ...paid].map(t => t.value)
 }
 
 // Called from other split content-script files (cross-file content-script

@@ -1125,7 +1125,7 @@ async function _caramelGiveBackLeftOver(arrived) {
 }
 
 const ORDER_PLACED_RE =
-    /thank[-_]?you|order[-_]?(?:received|confirm\w*|complete\w*|success)|\/(?:confirmation|receipt)\b/i
+    /^(?!.*\/products?\/).*(?:thank[-_]?you|order[-_]?(?:received|confirm\w*|complete\w*|success)|\/(?:order|checkout|onepage)\/(?:success|finish)\b|\/(?:confirmation|receipt)\b)/i
 async function _resumePendingSubmit() {
     const pending = await caramelTakePendingSubmit()
     let arrived = await caramelHeldArrived()

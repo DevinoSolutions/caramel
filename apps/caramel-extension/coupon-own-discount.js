@@ -128,6 +128,16 @@ export function caramelReadArrived(rec) {
         if (rows.some(r => r.own.includes(b))) continue
         const el = rowOf(b, box)
         if (!el) continue
+        const label = b.getAttribute('aria-label') ?? ''
+        // "Remove Blue shirt": a name of several words is a product, whatever its
+        // line says ("Promo: 3 for 2"). A code has no spaces.
+        if (
+            /^\s*\p{L}+\s+\S+\s+\S/u.test(label) &&
+            !COUPON_WORD_RE.test(label) &&
+            !DISCOUNT_WORD_RE.test(label) &&
+            !MONEY_OFF_RE.test(textsOf(el).join(' '))
+        )
+            continue
         const says = [
             b.getAttribute('aria-label'),
             b.textContent,
@@ -220,6 +230,15 @@ export function caramelPriceMove(before, now) {
         ),
         sign(is.at(-1) - was.at(-1)),
     ])
+}
+
+/* The largest step down between the same amounts before and now, 0 when the box
+ * gained or lost one. */
+export function caramelCameOff(before, now) {
+    const was = cents(before)
+    const is = cents(now)
+    if (was.length !== is.length) return 0
+    return Math.max(0, ...was.map((p, i) => p - is[i])) / 100
 }
 
 /* Does the shopper pay more than when they pressed the button? null: cannot tell. */

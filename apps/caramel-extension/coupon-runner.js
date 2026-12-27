@@ -60,6 +60,7 @@ import {
 import {
     CARAMEL_CHECK_ORDER_MESSAGE,
     caramelArrivedCodeList,
+    caramelCameOff,
     caramelGiveBackArrived,
     caramelGiveBackHeld,
     caramelPriceMove,
@@ -1295,7 +1296,8 @@ export async function startApplyingCoupons(rec, options) {
             move === null &&
             (!!arrived.code || (now.length > 0 && arrived.prices.length > 0))
         if (unclear) unsure = true
-        return move === 1 || unclear
+        // A code that only equals what they came with ends no search.
+        return move === 1 || unclear || (move === 0 && now.length > 0)
     }
     // Typing a live code in again is what knocks it off, and it can beat nothing.
     if (arrived?.code)
@@ -1991,6 +1993,12 @@ export async function startApplyingCoupons(rec, options) {
             bestId = null
             bestSave = 0
             bestSaveUnmeasurable = false
+        } else if (bestSave > 0) {
+            // A total without and with tax: what came off is the larger step.
+            bestSave = Math.max(
+                bestSave,
+                caramelCameOff(arrived.prices, pricesNow()),
+            )
         }
         if (!(bestSave > 0))
             givenBack = await caramelGiveBackArrived({
@@ -2199,7 +2207,7 @@ export async function startApplyingCoupons(rec, options) {
             !!arrived &&
             hasPriceCfg &&
             (triedCodes.length > 0 || resumed) &&
-            caramelPriceMove(arrived.prices, pricesNow()) === null
+            (unsure || caramelPriceMove(arrived.prices, pricesNow()) === null)
         if (cartHasDiscount && cantTell) {
             noWinMessage = `${storeSaid ? `${storeSaid}. ` : ''}${CARAMEL_CHECK_ORDER_MESSAGE}`
         } else if (cartHasDiscount && !triedCodes.length && !resumed) {
