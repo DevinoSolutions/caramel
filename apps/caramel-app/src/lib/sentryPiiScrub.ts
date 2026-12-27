@@ -213,6 +213,10 @@ function isSensitiveObjectKey(key: string): boolean {
 const PARAM_PAIR = /(^|[?&#])([\w.%[\]-]+)=([^&#\s"'<>]*)/g
 const BEARER_TOKEN = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi
 const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@?#]+@/gi
+/** The segment after `/reset-password/`, with plain or percent-encoded slashes.
+ * A route pattern (`/reset-password/[token]`, `:token`) names no value and stays. */
+const RESET_PATH_SEGMENT =
+    /((?:\/|%(?:25)*2F)reset-password(?:\/|%(?:25)*2F))(?![[:{(])[^/?#&%\s"'<>]+/gi
 /** Three base64url parts starting with the `{"` header: a JWT anywhere. */
 const BARE_JWT = /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g
 /** `"id_token":"..."` / `'code': '...'` inside a string (a JSON body in a message). */
@@ -242,6 +246,7 @@ export function redactSensitiveText(text: string): string {
     return text
         .replace(ELEMENT_LABEL, '[$1]')
         .replace(URL_USERINFO, `$1${FILTERED}@`)
+        .replace(RESET_PATH_SEGMENT, `$1${FILTERED}`)
         .replace(
             PARAM_PAIR,
             (match, lead: string, name: string, value: string) => {
