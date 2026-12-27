@@ -438,21 +438,19 @@ export default async function StoreCouponsPage({
                         : `Save at ${base} with Caramel—the privacy-first coupon finder that applies the top deals automatically at checkout.`
                 }
                 heroNote={
-                    pilot || nothingProven ? (
-                        <>
-                            {pilot ? (
-                                <StoreIntentPilotNote
-                                    line={buildStoreFreshnessLine({
-                                        total,
-                                        lastUpdated: facts.lastUpdated,
-                                        workedInWindow,
-                                        now: new Date(),
-                                    })}
-                                    confusedWith={pilot.confusedWith}
-                                />
-                            ) : null}
-                            {nothingProven ? <NothingProvenNote /> : null}
-                        </>
+                    pilot ? (
+                        <StoreIntentPilotNote
+                            line={buildStoreFreshnessLine({
+                                total,
+                                lastUpdated: facts.lastUpdated,
+                                workedInWindow,
+                                now: new Date(),
+                            })}
+                            confusedWith={pilot.confusedWith}
+                            nothingProven={nothingProven}
+                        />
+                    ) : nothingProven ? (
+                        <NothingProvenNote />
                     ) : undefined
                 }
             />

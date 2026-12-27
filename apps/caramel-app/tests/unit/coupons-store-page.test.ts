@@ -1,6 +1,7 @@
 import StoreCouponsPage, {
     generateMetadata,
 } from '@/app/(marketing)/coupons/[store]/page'
+import NothingProvenNote from '@/components/coupons/nothing-proven-note'
 import { BASE_URL } from '@/lib/env.client'
 import prisma from '@/lib/prisma'
 import type { ReactElement } from 'react'
@@ -768,6 +769,49 @@ describe('StoreCouponsPage generateMetadata — canonical normalization + thin-p
         expect(metadata.description).toBe(
             'Find Example coupon codes, promo codes and discounts for example.com, refreshed as new codes are found.',
         )
+    })
+})
+
+// A page whose codes are all unproven says so (2026-12-27, T-28514).
+describe('StoreCouponsPage — no code on the page is proven', () => {
+    async function heroNote(
+        row: Partial<ReturnType<typeof storeAggregateRow>>,
+    ) {
+        mockRows(
+            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
+            [supplierRow],
+        )
+        mockRows(
+            sql => sql.includes('COUNT(*)::int AS total'),
+            [{ ...storeAggregateRow(4), ...row }],
+        )
+        const mainEl = (await StoreCouponsPage({
+            params: { store: 'example.com' },
+        })) as ReactElement<{ children: ReactElement[] }>
+        const section = mainEl.props.children.find(
+            c => (c as ReactElement)?.type !== 'script',
+        ) as ReactElement<{ heroNote?: ReactElement }>
+        return section.props.heroNote
+    }
+
+    it('says so when codes are listed and none is proven', async () => {
+        expect((await heroNote({ proven_codes: 0 }))?.type).toBe(
+            NothingProvenNote,
+        )
+    })
+
+    it('says nothing once one code is proven', async () => {
+        expect(await heroNote({ proven_codes: 1 })).toBeUndefined()
+    })
+
+    it('says nothing without codes to talk about', async () => {
+        expect(
+            await heroNote({
+                total: 0,
+                proven_codes: 0,
+                indexability_count: 0,
+            }),
+        ).toBeUndefined()
     })
 })
 
