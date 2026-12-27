@@ -512,6 +512,9 @@ body {
     font-size: var(--cm-text-xs);
     color: var(--cm-text-secondary);
 }
+.coupon-list > .coupon-list-note {
+    margin-bottom: 8px;
+}
 /* Guest teaser gate: sits inside .coupon-list after the capped rows, so it
    scrolls into view exactly where the hidden codes would have been. */
 .coupon-guest-gate {
