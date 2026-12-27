@@ -1,3 +1,4 @@
+import NothingProvenNote from '@/components/coupons/nothing-proven-note'
 import type {
     StoreFreshnessLine,
     StoreIntentPilotEntry,
@@ -14,9 +15,11 @@ import type {
 export default function StoreIntentPilotNote({
     line,
     confusedWith,
+    nothingProven,
 }: {
     line: StoreFreshnessLine
     confusedWith: StoreIntentPilotEntry['confusedWith']
+    nothingProven?: boolean
 }) {
     return (
         <div className="mt-4 space-y-2 text-sm text-gray-600 dark:text-gray-300">
@@ -43,6 +46,7 @@ export default function StoreIntentPilotNote({
                     </a>
                 </p>
             ) : null}
+            {nothingProven ? <NothingProvenNote /> : null}
         </div>
     )
 }
