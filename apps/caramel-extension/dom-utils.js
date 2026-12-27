@@ -629,7 +629,7 @@ export function caramelParseMoneyNumber(raw) {
 /* Every money amount in a block of text, newest-first order preserved, as
  * { value, marker }. The marker is whatever currency mark sat with it. */
 // Consumed by getPrice; pinned directly by tests.
-export function caramelFindMoney(text) {
+function _caramelMoneyTokens(text) {
     if (typeof text !== 'string' || !text) return []
     // A label and a code-marked amount in adjacent inline elements read as one
     // word ("TotalCHF 89.90"): no \b before the code, so no money at all.
@@ -639,15 +639,55 @@ export function caramelFindMoney(text) {
         '$1 ',
     )
     const out = []
+    let end = 0
     _caramelMoneyRe.lastIndex = 0
     let m
     while ((m = _caramelMoneyRe.exec(text)) !== null) {
         const marker = m[1] || m[4] || ''
         const number = m[2] || m[3] || ''
         const value = caramelParseMoneyNumber(number)
-        if (!isNaN(value)) out.push({ value, marker })
+        if (!isNaN(value))
+            out.push({
+                value,
+                marker,
+                before: text.slice(end, m.index),
+                after: text.slice(m.index + m[0].length),
+            })
+        end = m.index + m[0].length
     }
     return out
+}
+export function caramelFindMoney(text) {
+    return _caramelMoneyTokens(text).map(({ value, marker }) => ({
+        value,
+        marker,
+    }))
+}
+
+// "-$20.00", "Discount $20.00", "You saved $120.00", "$20.00 off": what came
+// off, not what is paid. A label that names the total keeps its amount
+// ("Total after discount $80.00").
+const _OFF_LABEL_RE =
+    /(?:\b(?:sav(?:e|ed|es|ings?)|discounts?|off|coupons?|vouchers?|promos?|promotions?)\b|rabatt|gutschein|remise|r[ée]duction|économi|descuento|ahorr|desconto|sconto|risparmi|korting|bespaar)/iu
+const _OFF_AFTER_RE = /^\s*(?:off|saved|rabatt|gespart|de descuento)\b/i
+const _PAID_LABEL_RE =
+    /\b(?:after|pay|due|summe|gesamt\p{L}*|price)\b|\btotale?\b(?!\s+(?:sav|discount))/iu
+const _OFF_TOTAL_RE = /\b(?:discounts?|savings?)\s+total\b/i
+function _caramelOwedAmounts(text) {
+    let taken = ''
+    const owed = _caramelMoneyTokens(text).filter(({ before, after }) => {
+        const label = before.startsWith(taken)
+            ? before.slice(taken.length)
+            : before
+        const offAfter = after.match(_OFF_AFTER_RE)?.[0] ?? ''
+        taken = offAfter
+        if (offAfter) return false
+        if (/(?:^|[^\d\s])\s*[-−–]$/.test(label) || /^\s*[-−–]$/.test(label))
+            return false
+        if (_OFF_TOTAL_RE.test(label)) return false
+        return !_OFF_LABEL_RE.test(label) || _PAID_LABEL_RE.test(label)
+    })
+    return owed.map(t => t.value)
 }
 
 // Called from other split content-script files (cross-file content-script
@@ -669,7 +709,11 @@ export function getPrice(selector, { returnLargest } = {}) {
         log('getPrice: no price found')
         return NaN
     }
-    if (returnLargest) _caramelLastPrices = prices.slice()
+    if (returnLargest) {
+        _caramelLastPrices = prices.slice()
+        const owed = _caramelOwedAmounts(el.innerText)
+        _caramelLastOwed = owed.length ? owed : prices.slice()
+    }
     const idx = returnLargest ? prices.indexOf(Math.max(...prices)) : 0
     // Remember the marker that came with the price we actually returned, so
     // the savings we report back are denominated in the SAME currency the
@@ -699,12 +743,19 @@ if (typeof _caramelLastPrices === 'undefined') {
 // getPrice last parsed. (global-map.json misses this one: its regex looks for
 // column-0 declarations and this `var` sits inside the re-injection guard.)
 export { _caramelLastPrices }
+// The same read without the amounts that say what came off. Read by
+// coupon-runner.js and store-detect.js on a cart that arrived with a discount.
+if (typeof _caramelLastOwed === 'undefined') {
+    var _caramelLastOwed = []
+}
+export { _caramelLastOwed }
 // The one other writer: a finder read that is not a single container's price
 // (a subtotal net of the summary's coupon lines) records the number it read,
 // so the before and after sets stay like for like.
 // Consumed by coupon-box-discovery.js (cross-file content-script call).
 export function caramelSetLastPrices(prices) {
     _caramelLastPrices = prices.slice()
+    _caramelLastOwed = prices.slice()
 }
 
 /* The tightest cart baseline consistent with an observed post-discount total:
@@ -1260,9 +1311,20 @@ export async function caramelEndRun() {
  * 'trying' while our codes go in, 'back' once theirs is being put back.
  * Answers whether the background kept it. */
 // Consumed by coupon-runner.js and coupon-own-discount.js.
-export async function caramelHoldArrived({ code, prices, stage = 'trying' }) {
+export async function caramelHoldArrived({
+    code,
+    prices,
+    stage = 'trying',
+    unsure = false,
+}) {
     _caramelHint('arrived', true)
-    const r = await caramelTabHandoff('set', 'arrived', { code, prices, stage })
+    const r = await caramelTabHandoff('set', 'arrived', {
+        code,
+        prices,
+        stage,
+        unsure,
+        path: location.pathname,
+    })
     return r !== null
 }
 // Consumed by coupon-runner.js and store-detect.js.
@@ -1276,6 +1338,8 @@ export async function caramelHeldArrived() {
         code: typeof v.code === 'string' && v.code ? v.code : null,
         prices: v.prices.filter(p => Number.isFinite(p)),
         stage: v.stage === 'back' ? 'back' : 'trying',
+        unsure: v.unsure === true,
+        path: typeof v.path === 'string' ? v.path : '',
     }
 }
 // Consumed by coupon-runner.js and store-detect.js.
