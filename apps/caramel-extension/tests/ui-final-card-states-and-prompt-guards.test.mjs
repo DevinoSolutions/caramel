@@ -422,6 +422,17 @@ describe('the prompt — when it appears', () => {
         )
     })
 
+    it('promises no trying on Amazon, where a click only lists the codes', async () => {
+        await insertCaramelPrompt({ domain: 'amazon.com' })
+
+        const root = prompt().shadowRoot
+        const said = `${prompt().getAttribute('aria-label')} ${root.querySelector('.caramel-prompt-copy').textContent}`
+        expect(said).not.toMatch(/auto-apply|try/i)
+        expect(root.querySelector('small').textContent).toBe(
+            'Copy one if it matches your item',
+        )
+    })
+
     it('is a button named for what it does', async () => {
         await insertCaramelPrompt({ domain: 'example.com' })
 
