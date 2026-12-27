@@ -21,7 +21,6 @@ import { _caramelOwnCodeRow } from './coupon-cart-discount.js'
 import {
     _isVisible,
     caramelCurrencySymbol,
-    caramelFindMoney,
     caramelForgetArrived,
     caramelHeldArrived,
     caramelHoldArrived,
@@ -33,19 +32,24 @@ import {
 // Words a row prints in capitals that are no code.
 const NOT_A_CODE_RE =
     /^(?:APPLIED|AUTOMATIC|CODES?|COUPONS?|DELETE|DISCOUNTS?|MEMBERS?|OFFERS?|ORDER|PRICE|PROMOS?|PROMOTIONS?|REMOVE|REWARDS?|SALE|SAVED?|SAVINGS?|TOTAL|VOUCHERS?|YOUR|CUPOM|CUP[OÓ]N|DESCONTO|DESCUENTO|GUTSCHEIN|RABATT|REMISE|SCONTO)$/i
-// "20USD", "20kr" and "AED50" are amounts.
-const AMOUNT_RE = /^\d+(?:[.,]\d+)?(?:USD|EUR|GBP|CAD|AUD|CHF|KG|PCS)$/i
-const isAmount = word =>
-    AMOUNT_RE.test(word) ||
-    [word, word.toLowerCase(), word.toUpperCase()].some(w => {
-        const [money, more] = caramelFindMoney(w)
-        return !!money && !more && w.replace(/[\d.,]/g, '') === money.marker
-    })
+// "20USD", "20kr", "AED50" and "Rs.500" are amounts; "SAVE20" is not.
+const CURRENCY =
+    'USD|EUR|GBP|CAD|AUD|NZD|CHF|SEK|NOK|DKK|ISK|PLN|CZK|HUF|RON|INR|JPY|CNY|HKD|SGD|KRW|TWD|THB|MYR|IDR|PHP|VND|ZAR|AED|SAR|QAR|KWD|ILS|BRL|MXN|kr|Rs\\.?'
+const AMOUNT_RE = new RegExp(
+    `^(?:(?:${CURRENCY})\\d[\\d.,]*|\\d[\\d.,]*(?:${CURRENCY}|KG|PCS))$`,
+    'i',
+)
 const CODE_WORD_RE = /\b(?:code|coupon|voucher|gutschein|rabattcode)\b/i
 // What a remove button outside the applied rows has to speak of.
 const COUPON_WORD_RE =
     /\b(?:codes?|coupons?|vouchers?|promos?|promocodes?|discounts?|gutschein(?:code)?|rabatt(?:code)?|cup[oó]n|cupom)\b/i
-const MONEY_OFF_RE = /[-−–]\s?[^\d\s-]{0,4}\s?\d/
+// "Product code: 48213" is no coupon.
+const OTHER_CODE_RE =
+    /\b(?:product|item|style|model|article|colou?r|size|bar|qr|zip|post(?:al)?|area|country|reference|order)[\s-]*codes?\b/gi
+// "-$20.00" as a row prints it; not "SPRING-30", not "SUMMER30 - $30 off".
+const MONEY_OFF_RE =
+    /(?:^|[\s:(])[-−–]\s?[^\d\s-]{0,4}\s?\d[\d.,]*(?![\d.,]|\s*%|\s*off\b)|[-−–][$€£¥]\s?\d[\d.,]*(?![\d.,]|\s*off\b)/i
+const ADVERT_RE = /\b(?:use|enter|with|try|get)\b[^.!]{0,24}\bcode\b/i
 // How long a page that started to leave is given to go (coupon-runner.js).
 const PAGE_LEAVE_GRACE_MS = 20000
 
@@ -65,7 +69,7 @@ export function caramelCodeInRow(texts) {
             w =>
                 /\p{L}/u.test(w) &&
                 !NOT_A_CODE_RE.test(w) &&
-                !isAmount(w) &&
+                !AMOUNT_RE.test(w) &&
                 (/\d/.test(w) || w === w.toUpperCase()),
         )
     const unique = new Set(codes.map(c => c.toUpperCase()))
@@ -104,18 +108,25 @@ export function caramelReadArrived(rec) {
     const applied = qAll(findAppliedSelector(rec)).filter(
         el => _isVisible(el) && !caramelRowReadsRejected(el),
     )
-    const rows = applied.map(el => ({
-        el,
-        own: buttons.filter(
-            b => el.contains(b) || b.parentElement?.contains(el),
-        ),
-    }))
     const box = qOne(rec.couponInput)
+    const rows = applied.flatMap(el => {
+        const own = buttons.filter(
+            b => el.contains(b) || b.parentElement?.contains(el),
+        )
+        // One element around several codes: each button speaks for its own row.
+        return own.length > 1
+            ? own.map(b => ({ el: rowOf(b, box) ?? el, own: [b] }))
+            : [{ el, own }]
+    })
     for (const b of buttons) {
         if (rows.some(r => r.own.includes(b))) continue
         const el = rowOf(b, box)
         const says = `${b.getAttribute('aria-label') || ''} ${el?.textContent || ''}`
-        if (el && COUPON_WORD_RE.test(says) && !/gift\s?card/i.test(says))
+        if (
+            el &&
+            COUPON_WORD_RE.test(says.replace(OTHER_CODE_RE, '')) &&
+            !/gift\s?card/i.test(says)
+        )
             rows.push({ el, own: [b] })
     }
     let entered = false
@@ -125,11 +136,16 @@ export function caramelReadArrived(rec) {
     for (const { el, own } of rows) {
         const texts = [...el.childNodes].flatMap(textsOf)
         const said = texts.join(' ')
-        const code =
-            caramelCodeInRow(texts) ??
-            caramelCodeInRow(own.map(b => b.getAttribute('aria-label')))
+        const shared = rows.some(r => r.el === el && r.own[0] !== own[0])
+        const code = shared
+            ? null
+            : (caramelCodeInRow(texts) ??
+              caramelCodeInRow(own.map(b => b.getAttribute('aria-label'))))
         const listed =
-            !!code && CODE_WORD_RE.test(said) && MONEY_OFF_RE.test(said)
+            !!code &&
+            CODE_WORD_RE.test(said) &&
+            MONEY_OFF_RE.test(said) &&
+            !ADVERT_RE.test(said)
         if (!own.length && !listed) continue
         entered = true
         for (const b of own) (code ? named : nameless).add(b)
@@ -190,13 +206,15 @@ export const CARAMEL_CHECK_ORDER_MESSAGE =
     "We couldn't tell what our codes did to your total. Check your order summary before you pay."
 
 /* What the shopper reads. Every sentence states only what was seen: a sum is
- * named only when the box held one number, so it is the total and nothing else. */
+ * named only when the box held one number, so it is the total and nothing else.
+ * `on`: their code stands on the order right now. */
 export function caramelArrivedMessage({
     restored,
     code,
     before,
     now,
     unsure = false,
+    on = false,
 }) {
     if (restored && code && unsure)
         return `We couldn't tell if one of our codes beats your ${code}, so we've put it back on your cart.`
@@ -204,6 +222,8 @@ export function caramelArrivedMessage({
         return code
             ? `Your ${code} is still your best deal: none of the codes we tried beat it, and we've put it back on your cart.`
             : 'Your cart already has a discount on it, and none of the codes we tried beat it.'
+    if (code && on)
+        return `Your ${code} is on your cart. Check your order summary before you pay.`
     const money = n => `${caramelCurrencySymbol()}${(n / 100).toFixed(2)}`
     const was = cents(before)
     const is = cents(now)
@@ -218,11 +238,15 @@ export function caramelArrivedMessage({
         : `Your total went up while we were testing codes.${sums} Check your cart before you pay.`
 }
 
+/** Is this the page the shopper pressed the button on? */
+export const caramelOnArrivedPage = arrived =>
+    !arrived.path || arrived.path === location.pathname
+
 /* A run ended without a win on a cart that arrived with a discount. Is the
  * shopper still as well off as before? If not, their discount goes back on.
  *
  * Returns null when nothing was lost (or ours came off and theirs was still
- * there); else { restored, code, message }. `restored` is only ever true when the
+ * there); else { restored, on, code, message }. `restored` is only ever true when the
  * page says so. A store that reloads takes this document away in the middle: the
  * next one reads the held record (stage 'back') and says how it went. */
 export async function caramelGiveBackArrived({
@@ -236,7 +260,10 @@ export async function caramelGiveBackArrived({
     const theirsOn = () => !!code && !!caramelCodeOnOrder(rec, [code])
     const ours = () => caramelCodeOnOrder(rec, notTheirs(tried, code))
     // Paying more, or theirs is gone and what is there instead is not cheaper.
+    // A page without the cart (a product) says nothing about theirs.
+    const elsewhere = !caramelOnArrivedPage(arrived)
     const lost = () => {
+        if (elsewhere && !ours() && !qOne(rec.couponInput)) return false
         const move = caramelPriceMove(before, prices())
         if (move === 1) return true
         if (!code || theirsOn()) return false
@@ -267,29 +294,42 @@ export async function caramelGiveBackArrived({
         // refuses theirs now, ours still beats nothing at all.
         await applyCoupon(code, rec)
         restored = await settle()
-        if (!restored && replaced && caramelPaysMore(withOurs, prices())) {
-            await applyCoupon(replaced, rec)
-            await settle()
-        }
     } else if (replaced) {
         await removeAppliedCoupon(rec, { code: replaced, hadPreExisting: true })
         restored = await settle()
+    }
+    if (
+        !restored &&
+        !theirsOn() &&
+        replaced &&
+        caramelPaysMore(withOurs, prices())
+    ) {
+        await applyCoupon(replaced, rec)
+        await settle()
     }
     leaving.stop()
     log('AUTO_INSERT_ARRIVED_DISCOUNT', { code, restored, reenter })
     if (restored && !reenter) return null
     // Theirs would not go back on, but the order costs the same without it.
     if (!restored && caramelPaysMore(before, prices()) === false) return null
+    const on = theirsOn()
     return {
         restored,
+        on,
         code: reenter ? code : null,
-        message: caramelArrivedMessage({
-            restored,
-            unsure,
-            code: reenter ? code : null,
-            before,
-            now: prices(),
-        }),
+        // The next checkout step may add shipping and name no code: there a
+        // higher sum does not say that theirs came off.
+        message:
+            elsewhere && !restored && !on && !replaced
+                ? CARAMEL_CHECK_ORDER_MESSAGE
+                : caramelArrivedMessage({
+                      restored,
+                      on,
+                      unsure,
+                      code: reenter ? code : null,
+                      before,
+                      now: prices(),
+                  }),
     }
 }
 
@@ -300,14 +340,13 @@ export async function caramelGiveBackArrived({
 export async function caramelGiveBackHeld({ rec, tried, prices }) {
     const arrived = await caramelHeldArrived()
     if (!arrived) return null
+    const { code } = arrived
+    const here = caramelOnArrivedPage(arrived)
+    const oursOn = !!caramelCodeOnOrder(rec, notTheirs(tried, code))
+    // Another page without the order: the record waits for the cart.
+    if (!here && !oursOn) return null
     await caramelForgetArrived()
-    const { code, path } = arrived
-    const swapped =
-        !!caramelCodeOnOrder(rec, notTheirs(tried, code)) ||
-        (!!code &&
-            path === location.pathname &&
-            !caramelCodeOnOrder(rec, [code]))
-    if (!swapped) return null
+    if (!oursOn && (!code || caramelCodeOnOrder(rec, [code]))) return null
     const given = await caramelGiveBackArrived({
         rec,
         arrived,
@@ -321,9 +360,11 @@ export async function caramelGiveBackHeld({ rec, tried, prices }) {
 
 /* The copy list under that card: their own code never among ours, and first when
  * it could not be put back, so it is one tap away. */
-export function caramelArrivedCodeList({ restored, code }, codes) {
+export function caramelArrivedCodeList({ restored, on, code }, codes) {
     const others = caramelSinkTriedCodes(
         codes.filter(c => !sameCode(c?.code, code)),
     )
-    return code && !restored ? [_caramelOwnCodeRow(code), ...others] : others
+    return code && !restored && !on
+        ? [_caramelOwnCodeRow(code), ...others]
+        : others
 }

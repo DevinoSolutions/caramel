@@ -2182,7 +2182,9 @@ export async function startApplyingCoupons(rec, options) {
                 String(c.code).toUpperCase() !== arrived.code.toUpperCase(),
         )
         const cantTell =
-            !!arrived?.prices.length &&
+            !!arrived &&
+            hasPriceCfg &&
+            (triedCodes.length > 0 || resumed) &&
             caramelPriceMove(arrived.prices, pricesNow()) === null
         if (cartHasDiscount && cantTell) {
             noWinMessage = `${storeSaid ? `${storeSaid}. ` : ''}${CARAMEL_CHECK_ORDER_MESSAGE}`

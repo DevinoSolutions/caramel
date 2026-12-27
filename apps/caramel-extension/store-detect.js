@@ -52,6 +52,7 @@ import {
     caramelArrivedMessage,
     caramelGiveBackArrived,
     caramelGiveBackHeld,
+    caramelOnArrivedPage,
     caramelPaysMore,
 } from './coupon-own-discount.js'
 import {
@@ -78,6 +79,7 @@ import {
     caramelTakePendingSubmit,
     getPrice,
     pickBestMatch,
+    qOne,
     waitForElement,
 } from './dom-utils.js'
 import {
@@ -1043,22 +1045,30 @@ async function _caramelTotalOnceDrawn(read, waitMs = 6000) {
     return total
 }
 
+// The page the shopper pressed the button on, or one with a promo box. Any other
+// one (a product page) is not worth the wait for a total.
+const _caramelMayHoldOrder = (rec, arrived) =>
+    caramelOnArrivedPage(arrived) || !!qOne(rec.couponInput)
+
 /* How putting the shopper's own code back went, on the page the store loaded for
  * it (coupon-own-discount.js caramelGiveBackArrived, stage 'back'). */
 async function _caramelTellGivenBack(arrived) {
-    await caramelForgetArrived()
     const rec = await getDomainRecord(caramelStoreHost())
-    if (!rec?.priceContainer) return false
+    if (!rec?.priceContainer || !_caramelMayHoldOrder(rec, arrived))
+        return false
     const read = () => getPrice(rec.priceContainer, { returnLargest: true })
     if (!Number.isFinite(await _caramelTotalOnceDrawn(read))) return false
+    await caramelForgetArrived()
     read()
     const now = _caramelLastOwed.slice()
+    const { code, unsure } = arrived
+    const on = !!code && !!caramelCodeOnOrder(rec, [code])
     const given = {
         restored:
-            caramelPaysMore(arrived.prices, now) === false &&
-            (!arrived.code || !!caramelCodeOnOrder(rec, [arrived.code])),
-        code: arrived.code,
-        unsure: arrived.unsure,
+            caramelPaysMore(arrived.prices, now) === false && (!code || on),
+        on,
+        code,
+        unsure,
     }
     log('AUTO_INSERT_ARRIVED_DISCOUNT', { ...given, reloaded: true })
     let codes = []
@@ -1070,7 +1080,9 @@ async function _caramelTellGivenBack(arrived) {
     showFinalModal(
         0,
         null,
-        caramelArrivedMessage({ ...given, before: arrived.prices, now }),
+        given.restored || on || caramelOnArrivedPage(arrived)
+            ? caramelArrivedMessage({ ...given, before: arrived.prices, now })
+            : CARAMEL_CHECK_ORDER_MESSAGE,
         false,
         caramelArrivedCodeList(given, codes || []),
     )
@@ -1078,9 +1090,10 @@ async function _caramelTellGivenBack(arrived) {
 }
 
 // The run on the page before this one was cut off between two tries.
-async function _caramelGiveBackLeftOver() {
+async function _caramelGiveBackLeftOver(arrived) {
     const rec = await getDomainRecord(caramelStoreHost())
-    if (!rec?.priceContainer) return false
+    if (!rec?.priceContainer || !_caramelMayHoldOrder(rec, arrived))
+        return false
     const read = () => getPrice(rec.priceContainer, { returnLargest: true })
     if (!Number.isFinite(await _caramelTotalOnceDrawn(read))) return false
     let codes = []
@@ -1116,7 +1129,8 @@ async function _resumePendingSubmit() {
     const arrived = await caramelHeldArrived()
     // The store reloaded while the shopper's own code was going back on.
     if (arrived?.stage === 'back') return await _caramelTellGivenBack(arrived)
-    if (!pending) return arrived ? await _caramelGiveBackLeftOver() : false
+    if (!pending)
+        return arrived ? await _caramelGiveBackLeftOver(arrived) : false
     const rec = await getDomainRecord(caramelStoreHost())
     // A finder attempt's baseline came from the finder's total row; reading a
     // config's priceContainer here would compare two different numbers.
@@ -1285,7 +1299,7 @@ async function _resumePendingSubmit() {
                 prices: pricesNow,
             })
             hideTestingModal()
-        } else if (!beatsArrived())
+        } else if (!beatsArrived() && caramelOnArrivedPage(arrived))
             givenBack = {
                 restored: false,
                 code: null,
@@ -1294,7 +1308,9 @@ async function _resumePendingSubmit() {
                     now: pricesNow(),
                 }),
             }
-        await caramelForgetArrived()
+        // Another page than the cart keeps the record for the cart.
+        if (givenBack || caramelOnArrivedPage(arrived))
+            await caramelForgetArrived()
         if (givenBack) {
             showFinalModal(
                 0,
@@ -1308,7 +1324,7 @@ async function _resumePendingSubmit() {
     }
 
     const more = arrived && caramelPaysMore(arrived.prices, pricesNow())
-    if (arrived?.prices.length && more === null) {
+    if (arrived && more !== false) {
         showFinalModal(
             0,
             null,
@@ -1319,7 +1335,7 @@ async function _resumePendingSubmit() {
                 others,
             ),
         )
-    } else if (arrived && beatsArrived()) {
+    } else if (arrived) {
         // Same warning as on a page that does not reload (coupon-runner.js):
         // "copy another code" is the advice that costs a live discount.
         showFinalModal(

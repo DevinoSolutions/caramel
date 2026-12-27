@@ -73,6 +73,9 @@ const VALUE = {
     HUGE85: 85,
     MyOwn20: 20,
     welcome: 15,
+    SAVE20: 20,
+    VIP10: 20,
+    FALL25: 20,
 }
 
 // The made-up store: $100.00 of goods, codes that replace each other or add up.
@@ -82,11 +85,13 @@ function draw() {
     document.getElementById('total').textContent =
         shop.box?.(total()) ??
         `${shop.fullPriceToo ? '$100.00 ' : ''}$${total().toFixed(2)}`
-    document.getElementById('rows').innerHTML = shop.on
+    document.getElementById('rows').innerHTML = (shop.unnamed ? [] : shop.on)
         .map(
             c =>
                 `<div class="applied-coupon">${shop.html?.(c) ?? `<span>${shop.row(c)} -$${VALUE[c]}.00</span>`}` +
-                `<form><button type="button" class="remove-coupon" data-code="${c}">Remove</button></form></div>`,
+                (shop.bare === true || (shop.bare && shop.bare(c))
+                    ? '</div>'
+                    : `<form><button type="button" class="remove-coupon" data-code="${c}">Remove</button></form></div>`),
         )
         .join('')
 }
@@ -100,6 +105,8 @@ function openShop(options) {
             fullPriceToo: false,
             row: c => `Coupon ${c}`,
             html: null,
+            bare: false,
+            unnamed: false,
             box: null,
             exact: false,
             tried: [],
@@ -458,6 +465,129 @@ describe('reading the shopper’s own code off the cart', () => {
     })
 })
 
+describe('codes, amounts and banners that look like each other', () => {
+    const OWN = ['SAVE20', 'VIP10', 'FALL25'].flatMap(own => [
+        [own, 'with', false],
+        [own, 'without', true],
+    ])
+    it.each(OWN)(
+        'beats %s on a row %s a remove button',
+        async (own, _w, bare) => {
+            openShop({ on: [own], bare })
+            ours('WEAK10', 'BEST30')
+            await press()
+
+            expect(shop.on).toEqual(['BEST30'])
+            expect(card()).toMatchObject({ saved: 10, code: 'BEST30' })
+        },
+    )
+    it.each(OWN)(
+        'puts %s back on a row %s a remove button',
+        async (own, _w, bare) => {
+            openShop({ on: [own], bare })
+            ours('WEAK10')
+            await press()
+
+            expect(shop.tried).toContain('WEAK10')
+            expect(shop.on).toEqual([own])
+        },
+    )
+
+    it('puts ours back when taking it off left them paying more', async () => {
+        openShop({
+            html: c =>
+                `<span>${c === 'MYOWN20' ? 'Discount' : c} -$${VALUE[c]}.00</span>`,
+            bare: c => c === 'MYOWN20',
+        })
+        ours('WEAK10')
+        await press()
+
+        expect(shop.on).toEqual(['WEAK10'])
+        expect(card().text).toContain('went up')
+    })
+
+    it.each([
+        [
+            'a discount row that only names the code',
+            t => `Subtotal $100 MYOWN20 -$${100 - t} Total $${t}`,
+            10,
+        ],
+        [
+            'shipping that appears',
+            t =>
+                t === 70
+                    ? 'Subtotal $70 Shipping $5 Total $75'
+                    : `Subtotal $${t} Total $${t}`,
+            5,
+        ],
+        [
+            '"Coupon applied" before the subtotal',
+            t => `Items $100 Coupon applied Subtotal $${t}`,
+            10,
+        ],
+        [
+            'Dutch',
+            t => `Subtotaal €100 Kortingscode toegepast Totaal €${t}`,
+            10,
+        ],
+        [
+            'Swedish',
+            t => `Delsumma 100 kr Rabattkod tillagd Totalt ${t} kr`,
+            10,
+        ],
+    ])('keeps a better code of ours: %s', async (_name, box, saved) => {
+        openShop({ box })
+        ours('BEST30')
+        await press()
+
+        expect(shop.on).toEqual(['BEST30'])
+        expect(card()).toMatchObject({ saved, code: 'BEST30' })
+    })
+
+    it.each([
+        ['Use code SUMMER30 - $30 off your order'],
+        ['Use code SPRING-30 today'],
+        ['Code SPRING-30'],
+    ])('does not take a banner for their code: %s', async text => {
+        openShop({ on: [] })
+        document
+            .getElementById('summary')
+            .insertAdjacentHTML(
+                'beforeend',
+                `<div class="applied-coupon">${text}</div>`,
+            )
+        ours('BEST30')
+        await press()
+
+        expect(shop.on).toEqual(['BEST30'])
+    })
+
+    it('does not take a product for a coupon', async () => {
+        openShop({ on: [] })
+        document
+            .getElementById('summary')
+            .insertAdjacentHTML(
+                'beforeend',
+                '<div class="line"><span>Blue shirt, Product code: 48213</span><button type="button" aria-label="Remove Blue shirt">x</button></div>',
+            )
+        ours('BEST30')
+        await press({ couponRemove: '[aria-label*="Remove"]' })
+
+        expect(shop.on).toEqual(['BEST30'])
+    })
+
+    it('tries nothing when one element holds two codes and one is unreadable', async () => {
+        openShop({ on: ['MYOWN20', 'welcome'], html: c => `<span>${c}</span>` })
+        await press({
+            successIndicator: '#rows',
+            couponRemove: '.remove-coupon',
+        })
+
+        expect(shop.tried).toEqual([])
+        expect(shop.on).toEqual(['MYOWN20', 'welcome'])
+    })
+})
+
 describe('the page a store loads after a code', () => {
     // What the page before left behind: their code and sum, ours just sent.
     async function afterReload({ on, sent, paidBefore, stage }) {
@@ -498,6 +628,83 @@ describe('the page a store loads after a code', () => {
 
         expect(shop.tried).toEqual([])
         expect(stubs.cards).toEqual([])
+    })
+
+    const NOT_SEEN = /took your|couldn't put it back/
+
+    it('waits for the cart when the shopper left for a page without one', async () => {
+        ours('WEAK10')
+        openShop({ on: ['WEAK10'] })
+        await caramelHoldArrived({ code: 'MYOWN20', prices: [80] })
+        await caramelMarkPendingSubmit('WEAK10', 'id0', [80])
+        const cart = document.body.innerHTML
+        const cartPath = location.pathname
+        history.pushState({}, '', '/products/blue-shirt')
+        document.body.innerHTML = '<h1>Blue shirt</h1>'
+        await finish(startCheckoutDetection())
+        expect(card().text ?? '').not.toMatch(NOT_SEEN)
+        expect(await caramelHeldArrived()).not.toBeNull()
+
+        history.pushState({}, '', cartPath)
+        expect(cart).toContain('WEAK10')
+        openShop({ on: ['WEAK10'] })
+        await finish(startCheckoutDetection())
+        expect(shop.on).toEqual(['MYOWN20'])
+    })
+
+    it('puts theirs back at another address that still has the promo box', async () => {
+        ours('WEAK10')
+        openShop({ on: [] })
+        await caramelHoldArrived({ code: 'MYOWN20', prices: [80] })
+        await caramelMarkPendingSubmit('WEAK10', 'id0', [80])
+        const cartPath = location.pathname
+        history.pushState({}, '', '/cart/coupon')
+        await finish(startCheckoutDetection())
+        history.pushState({}, '', cartPath)
+
+        expect(shop.on).toEqual(['MYOWN20'])
+    })
+
+    it('does not blame the store for the shipping of the next step', async () => {
+        ours('WEAK10')
+        openShop({ on: ['MYOWN20'], html: () => '', box: () => 'Total $92.00' })
+        shop.unnamed = true
+        draw()
+        await caramelHoldArrived({ code: 'MYOWN20', prices: [80] })
+        await caramelMarkPendingSubmit('WEAK10', 'id0', [80])
+        const cartPath = location.pathname
+        history.pushState({}, '', '/checkout/shipping')
+        await finish(startCheckoutDetection())
+        history.pushState({}, '', cartPath)
+
+        expect(card().text).not.toMatch(NOT_SEEN)
+    })
+
+    it.each([['trying'], ['back']])(
+        'says theirs is on when the cart grew meanwhile (%s)',
+        async stage => {
+            ours('WEAK10')
+            openShop({
+                on: [stage === 'back' ? 'MYOWN20' : 'WEAK10'],
+                box: t => `$${t + 100}.00`,
+            })
+            await caramelHoldArrived({ code: 'MYOWN20', prices: [80], stage })
+            await finish(startCheckoutDetection())
+
+            expect(shop.on).toEqual(['MYOWN20'])
+            expect(card().text).toContain('Your MYOWN20 is on your cart')
+            expect(card().text).not.toMatch(NOT_SEEN)
+        },
+    )
+
+    it('claims nothing beside an offer when the total never reads', async () => {
+        ours('WEAK10')
+        openShop({ on: [], box: () => 'Updating' })
+        await caramelHoldArrived({ code: null, prices: [] })
+        await caramelMarkPendingSubmit('WEAK10', 'id0', [])
+        await finish(startCheckoutDetection())
+
+        expect(card().text).not.toContain('beat it')
     })
 
     it('does not say theirs is back when only the price is', async () => {
