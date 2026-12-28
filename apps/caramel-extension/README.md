@@ -81,3 +81,7 @@ Anything you discover that way belongs back in `scripts/test-guards.mjs` as a sc
 **Manual load-unpacked** (no WXT dev server): `pnpm build:dev`, then `chrome://extensions` → enable Developer mode → **Load unpacked** → select `apps/caramel-extension/.output/chrome-mv3-dev`.
 
 Content-script constants shared with `caramel-app` are generated — regenerate via `pnpm --filter caramel-app generate:coupon-constants`, never hand-edit `coupon-constants.generated.js`. Safari icon generation is CI-only — see the root README's Safari Extension Icons section.
+
+## Store pictures
+
+The pictures of the Chrome, Edge, Firefox and App Store listings are made from the real extension with the scripts in [`docs/store-kit`](../../docs/store-kit/README.md). Remake them when the popup, the prompt or the result window changes.

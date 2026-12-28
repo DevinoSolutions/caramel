@@ -1,0 +1,52 @@
+name: Update – Firefox Add-ons pictures
+
+# Replaces the pictures on the Firefox Add-ons (AMO) listing with the ones in
+# docs/store-kit/firefox. The listing's pictures are not part of a release, so
+# nothing else keeps them in step with the extension.
+#
+# Runs only by hand, from main. Without the word REPLACE it is a dry run that
+# prints what is on the listing and what would go up. The script uploads the
+# new pictures first and removes the old ones only when all of them are in.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type REPLACE to change the listing; leave empty for a dry run'
+        type: string
+        required: false
+        default: ''
+
+concurrency:
+  group: update-firefox-pictures
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pictures:
+    name: '🖼️ Replace the Firefox listing pictures'
+    if: github.ref == 'refs/heads/main'
+    environment: amo-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Replace the pictures
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          case "$CONFIRM" in
+            REPLACE) apply=(--apply) ;;
+            '') apply=() ;;
+            *) echo "::error::confirm must be REPLACE or empty. Nothing was sent."; exit 1 ;;
+          esac
+          node apps/caramel-extension/scripts/amo-previews.mjs docs/store-kit/firefox "${apply[@]}"
