@@ -18,11 +18,11 @@
  * the old set stays as it was. At the end the listing is read back and must
  * show exactly the new set, in order.
  *
- * Captions are written in the listing's own default language: AMO falls back to
- * that one, and refuses a translated field that leaves it out. AMO works on a
- * picture for a while after the upload and saves it again when it is done, which
- * wipes a caption sent in between (all five were lost that way on 2026-12-28).
- * So captions go out after all uploads and are read back until they stay.
+ * Captions are written in US English and in the listing's own default language.
+ * Unlike the listing's texts, a picture's caption falls back to US English and
+ * not to the listing's default: written in en-CA only, all five were stored and
+ * shown to nobody outside Canada (2026-12-28). They go out after all uploads and
+ * are read back, as a visitor from the US gets them, until they stay.
  *
  * Credentials: AMO_JWT_ISSUER and AMO_JWT_SECRET (the same pair the release
  * uses). They are never printed.
@@ -118,21 +118,29 @@ const inOrder = previews => previews.toSorted((a, b) => a.position - b.position)
 // AMO's answers to a plain read are cached for minutes; a new address is not.
 const fresh = addon => `${addon}?t=${randomBytes(8).toString('hex')}`
 
+// The language AMO shows a picture's caption in when the visitor's has none.
+const FALLBACK_LOCALE = 'en-US'
+
 /** Writes the captions and returns once the listing shows them twice in a row. */
 async function writeCaptions({ call, addon, locale, wanted, sleep }) {
+    const locales = [...new Set([FALLBACK_LOCALE, locale])]
     let calm = 0
     for (let round = 1; round <= CAPTION_ROUNDS; round++) {
         await sleep(CAPTION_WAIT_MS)
         const { previews } = await call('GET', fresh(addon))
         const shown = new Map(previews.map(({ id, caption }) => [id, caption]))
-        const missing = wanted.filter(
-            ({ id, caption }) => shown.get(id)?.[locale] !== caption,
+        const missing = wanted.filter(({ id, caption }) =>
+            locales.some(language => shown.get(id)?.[language] !== caption),
         )
         calm = missing.length === 0 ? calm + 1 : 0
         if (calm === 2) return
         for (const { id, caption } of missing)
             await call('PATCH', `${addon}previews/${id}/`, {
-                json: { caption: { [locale]: caption } },
+                json: {
+                    caption: Object.fromEntries(
+                        locales.map(language => [language, caption]),
+                    ),
+                },
             })
     }
     throw new Error('The listing does not keep the captions')

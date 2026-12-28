@@ -60,13 +60,20 @@ async function fakeAmo({
             .digest('base64url')
         if (signature !== expected) return send(401, { detail: 'bad token' })
         if (request.method === 'GET') {
-            // Like AMO: a picture saved again after processing loses a caption
-            // that was sent in between.
+            // Captions that are gone again when they are read back.
             if (wipes > 0 && state.previews.some(item => item.caption)) {
                 wipes--
                 for (const item of state.previews) item.caption = null
             }
-            return send(200, state)
+            // Like AMO: without a caption in US English a visitor gets none,
+            // whatever other languages are stored.
+            return send(200, {
+                ...state,
+                previews: state.previews.map(item => ({
+                    ...item,
+                    caption: item.caption?.['en-US'] ? item.caption : null,
+                })),
+            })
         }
         if (!throttled) {
             throttled = true
@@ -114,7 +121,7 @@ const run = (apiBase, over = {}) =>
     })
 
 describe('replacing the pictures of the Firefox listing', () => {
-    it('writes a caption again when AMO loses it while it works on the picture', async () => {
+    it('writes a caption again when it is gone on the read-back', async () => {
         const { state, apiBase } = await fakeAmo({ wipesCaptions: 2 })
         await run(apiBase)
         expect(state.previews.map(item => item.caption?.['en-CA'])).toEqual([
@@ -122,6 +129,13 @@ describe('replacing the pictures of the Firefox listing', () => {
             'Caption b',
             'Caption c',
         ])
+    })
+
+    it('writes every caption in US English too, the one AMO shows abroad', async () => {
+        const { state, apiBase } = await fakeAmo()
+        await run(apiBase)
+        for (const { caption } of state.previews)
+            expect(caption['en-US']).toBe(caption['en-CA'])
     })
 
     it('keeps the old pictures when the captions never stay', async () => {
