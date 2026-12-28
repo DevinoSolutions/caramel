@@ -108,7 +108,8 @@ jobs:
       - name: Apply optional OPENROUTER_API_URL / OPENROUTER_MODEL repo variables
         env:
           VAR_OPENROUTER_API_URL: ${{ vars.OPENROUTER_API_URL }}
-          VAR_OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
+          # Its own model when set: the tool choice eval reads OPENROUTER_MODEL too.
+          VAR_OPENROUTER_MODEL: ${{ vars.CART_CLASSIFIER_EVAL_MODEL || vars.OPENROUTER_MODEL }}
         run: |
           if [ -n "$VAR_OPENROUTER_API_URL" ]; then
             echo "OPENROUTER_API_URL=$VAR_OPENROUTER_API_URL" >> "$GITHUB_ENV"

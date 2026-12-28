@@ -27,7 +27,7 @@ export interface ChatOptions {
     timeoutMs?: number
     /** How long a reasoning model may think before answering. Sent only when
      * set, so every existing caller's request body is unchanged. */
-    reasoningEffort?: 'low' | 'medium' | 'high'
+    reasoningEffort?: 'none' | 'low' | 'medium' | 'high'
     /** Accept the reply only when the Devino proxy says this provider wrote it
      * (`X-ORF-Provider`). Any other name, or none, is an OpenRouterError: the
      * text is never read. For a call whose provider we name to users. */

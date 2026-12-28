@@ -63,6 +63,16 @@ it('asks for Claude Haiku by its full name, whatever OPENROUTER_MODEL says, with
     expect(new Headers(init.headers).has('x-orf-fallback-key')).toBe(false)
 })
 
+it('lets only the eval model answer without thinking first, inside the same deadline', async () => {
+    reply('nvidia')
+    await classifyCart(cart(), undefined, 'nemotron-3.5-super-vl')
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(JSON.parse(String(init.body))).toMatchObject({
+        model: 'nemotron-3.5-super-vl',
+        reasoning_effort: 'none',
+    })
+})
+
 it.each(['cohere', 'nvidia', undefined])(
     'gives no category when the reply came from %s',
     async provider => {
