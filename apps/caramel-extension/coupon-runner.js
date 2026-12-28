@@ -63,6 +63,7 @@ import {
     caramelCameOff,
     caramelGiveBackArrived,
     caramelGiveBackHeld,
+    caramelPaysMore,
     caramelPriceMove,
     caramelReadArrived,
 } from './coupon-own-discount.js'
@@ -623,6 +624,22 @@ export async function startApplyingCoupons(rec, options) {
                     sawHollowDrop,
                     resumed: !!carry,
                 })
+            // Their own code is off and would not go back on: say so, theirs first.
+            const sayTheirsIsOff = (theirs, more = '') =>
+                showFinalModal(
+                    0,
+                    null,
+                    `We couldn't put your ${theirs} back on the cart — paste it in at checkout to get that discount again.${more}`,
+                    false,
+                    [
+                        _caramelOwnCodeRow(theirs),
+                        ...caramelSinkTriedCodes(
+                            coupons.filter(
+                                c => String(c.code).toUpperCase() !== theirs,
+                            ),
+                        ),
+                    ],
+                )
             for (let i = carry ? carry.next : 0; i < linkCodes.length; i++) {
                 await holdRun(i)
                 if (globalThis._caramelCancelled) {
@@ -630,13 +647,24 @@ export async function startApplyingCoupons(rec, options) {
                     // cart. If the shopper had their own, hand it back before we
                     // go — via the cart-aware put, because if their code is still
                     // live here then a bare re-send is what would remove it.
-                    if (arrivedWith)
-                        await _caramelPutCodeOnCart(arrivedWith.code)
+                    const kept = arrivedWith
+                        ? await _caramelRestoreArrivedDiscount(arrivedWith)
+                        : null
                     log('AUTO_INSERT_STOP', {
                         result: 'cancelled',
-                        restored: arrivedWith ? arrivedWith.code : null,
+                        restored: kept ? kept.code : null,
                         t: performance.now(),
                     })
+                    /* A stopped run says nothing, with one exception: theirs
+                     * would not go back on and the same cart costs more than
+                     * before. Nothing else would tell them. */
+                    const left =
+                        arrivedWith && !kept ? await probeCartJson() : null
+                    if (
+                        left?.item_count === _cart0.item_count &&
+                        left.total_price > _cart0.total_price
+                    )
+                        sayTheirsIsOff(arrivedWith.code)
                     return
                 }
                 const { code } = linkCodes[i]
@@ -982,18 +1010,9 @@ export async function startApplyingCoupons(rec, options) {
                  * of this is good news, and the old code reached for the good-news
                  * sentence anyway. Say what happened and lead with the one code we
                  * know worked on this cart. */
-                const rest = coupons.filter(
-                    c => String(c.code).toUpperCase() !== lostTheirs,
-                )
-                showFinalModal(
-                    0,
-                    null,
-                    `We couldn't put your ${lostTheirs} back on the cart — paste it in at checkout to get that discount again. None of the ${linkCodes.length} code${linkCodes.length === 1 ? '' : 's'} we checked beat it.`,
-                    false,
-                    [
-                        _caramelOwnCodeRow(lostTheirs),
-                        ...caramelSinkTriedCodes(rest),
-                    ],
+                sayTheirsIsOff(
+                    lostTheirs,
+                    ` None of the ${linkCodes.length} code${linkCodes.length === 1 ? '' : 's'} we checked beat it.`,
                 )
                 return
             }
@@ -2019,7 +2038,13 @@ export async function startApplyingCoupons(rec, options) {
         await caramelForgetArrived()
     }
 
-    if (globalThis._caramelCancelled) {
+    /* A stopped run says nothing, with one exception: theirs would not go back
+     * on and the order costs more than before. Nothing else would tell them. */
+    const stopCostThem =
+        !!givenBack &&
+        !givenBack.restored &&
+        caramelPaysMore(arrived.prices, pricesNow()) === true
+    if (globalThis._caramelCancelled && !stopCostThem) {
         log('AUTO_INSERT_STOP', { result: 'cancelled', t: performance.now() })
         return
     }
