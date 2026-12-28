@@ -5,6 +5,8 @@
  *
  *   node scripts/amo-previews.mjs <dir>           what it would do, nothing sent
  *   node scripts/amo-previews.mjs <dir> --apply   does it
+ *   node scripts/amo-previews.mjs <dir> --captions
+ *       only writes the captions of the pictures that are already on the listing
  *
  * <dir> holds the pictures, shown in file-name order, and a `captions.json`
  * with one caption per file name. A picture without a caption, or a caption
@@ -17,7 +19,10 @@
  * show exactly the new set, in order.
  *
  * Captions are written in the listing's own default language: AMO falls back to
- * that one, and refuses a translated field that leaves it out.
+ * that one, and refuses a translated field that leaves it out. AMO works on a
+ * picture for a while after the upload and saves it again when it is done, which
+ * wipes a caption sent in between (all five were lost that way on 2026-12-28).
+ * So captions go out after all uploads and are read back until they stay.
  *
  * Credentials: AMO_JWT_ISSUER and AMO_JWT_SECRET (the same pair the release
  * uses). They are never printed.
@@ -33,6 +38,8 @@ const API_BASE = 'https://addons.mozilla.org/api/v5'
 const ADDON = 'caramel@devino.ca'
 const ATTEMPTS = 3
 const MAX_WAIT_S = 90
+const CAPTION_ROUNDS = 6
+const CAPTION_WAIT_MS = 20_000
 
 const b64 = value => Buffer.from(value).toString('base64url')
 
@@ -108,21 +115,58 @@ function client({ issuer, secret, apiBase, sleep }) {
 
 const inOrder = previews => previews.toSorted((a, b) => a.position - b.position)
 
+// AMO's answers to a plain read are cached for minutes; a new address is not.
+const fresh = addon => `${addon}?t=${randomBytes(8).toString('hex')}`
+
+/** Writes the captions and returns once the listing shows them twice in a row. */
+async function writeCaptions({ call, addon, locale, wanted, sleep }) {
+    let calm = 0
+    for (let round = 1; round <= CAPTION_ROUNDS; round++) {
+        await sleep(CAPTION_WAIT_MS)
+        const { previews } = await call('GET', fresh(addon))
+        const shown = new Map(previews.map(({ id, caption }) => [id, caption]))
+        const missing = wanted.filter(
+            ({ id, caption }) => shown.get(id)?.[locale] !== caption,
+        )
+        calm = missing.length === 0 ? calm + 1 : 0
+        if (calm === 2) return
+        for (const { id, caption } of missing)
+            await call('PATCH', `${addon}previews/${id}/`, {
+                json: { caption: { [locale]: caption } },
+            })
+    }
+    throw new Error('The listing does not keep the captions')
+}
+
 export async function replacePreviews({
     pictures,
     issuer,
     secret,
     apply,
+    captionsOnly = false,
     apiBase = API_BASE,
     log = console.log,
     sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
 }) {
     const call = client({ issuer, secret, apiBase, sleep })
     const addon = `/addons/addon/${encodeURIComponent(ADDON)}/`
-    const { previews, default_locale: locale } = await call('GET', addon)
+    const { previews, default_locale: locale } = await call('GET', fresh(addon))
     const old = inOrder(previews)
     log(`On the listing now: ${old.length} picture(s).`)
     for (const { name, caption } of pictures) log(`New: ${name} "${caption}"`)
+    if (captionsOnly) {
+        if (old.length !== pictures.length)
+            throw new Error(
+                `The listing has ${old.length} pictures, ${pictures.length} captions are given. Nothing was sent.`,
+            )
+        const wanted = old.map(({ id }, index) => ({
+            id,
+            caption: pictures[index].caption,
+        }))
+        await writeCaptions({ call, addon, locale, wanted, sleep })
+        log(`The listing shows all ${wanted.length} captions.`)
+        return { applied: true, old, added: [] }
+    }
     if (!apply) {
         log('Dry run: nothing was sent.')
         return { applied: false, old, added: [] }
@@ -131,17 +175,20 @@ export async function replacePreviews({
     const added = []
     const first = Math.max(-1, ...old.map(preview => preview.position)) + 1
     try {
-        for (const [index, { name, caption, bytes }] of pictures.entries()) {
+        for (const [index, { name, bytes }] of pictures.entries()) {
             const form = new FormData()
             form.set('image', new Blob([bytes], { type: 'image/png' }), name)
             form.set('position', String(first + index))
             const { id } = await call('POST', `${addon}previews/`, { form })
             added.push(id)
-            await call('PATCH', `${addon}previews/${id}/`, {
-                json: { caption: { [locale]: caption } },
-            })
             log(`Uploaded ${name}`)
         }
+        const wanted = pictures.map(({ caption }, index) => ({
+            id: added[index],
+            caption,
+        }))
+        await writeCaptions({ call, addon, locale, wanted, sleep })
+        log('The new pictures have their captions.')
     } catch (error) {
         const left = []
         for (const id of added)
@@ -157,7 +204,7 @@ export async function replacePreviews({
     for (const { id } of old) await call('DELETE', `${addon}previews/${id}/`)
     log(`Removed ${old.length} old picture(s).`)
 
-    const after = inOrder((await call('GET', addon)).previews)
+    const after = inOrder((await call('GET', fresh(addon))).previews)
     const now = after.map(preview => preview.id)
     if (now.join() !== added.join())
         throw new Error(
@@ -174,8 +221,8 @@ if (
     const [dir, flag] = process.argv.slice(2)
     const issuer = process.env.AMO_JWT_ISSUER
     const secret = process.env.AMO_JWT_SECRET
-    if (!dir || (flag && flag !== '--apply'))
-        throw new Error('Usage: amo-previews.mjs <dir> [--apply]')
+    if (!dir || (flag && !['--apply', '--captions'].includes(flag)))
+        throw new Error('Usage: amo-previews.mjs <dir> [--apply | --captions]')
     if (!issuer || !secret)
         throw new Error('AMO_JWT_ISSUER and AMO_JWT_SECRET must be set')
     await replacePreviews({
@@ -183,5 +230,6 @@ if (
         issuer,
         secret,
         apply: flag === '--apply',
+        captionsOnly: flag === '--captions',
     })
 }

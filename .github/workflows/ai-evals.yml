@@ -40,6 +40,10 @@ on:
     # 09:00 UTC daily. Only actually arms once this workflow is on the
     # default branch — GitHub only evaluates `schedule` there (see
     # PLAN-F-012.md's "Human handoff").
+    #
+    # Paused while the repository variable AI_EVALS_DAILY says `paused`: the jobs
+    # are skipped, pull requests and manual runs still test. TODO(T-29613): take
+    # the variable away when the daily run may use the test models again.
     - cron: '0 9 * * *'
   workflow_dispatch:
 
@@ -66,8 +70,9 @@ jobs:
     # explicit and fails fast with a clear reason instead of a confusing
     # downstream "secret missing" error on every fork PR.
     if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event_name != 'schedule' || vars.AI_EVALS_DAILY != 'paused') &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -154,8 +159,9 @@ jobs:
     # 65 sequential live calls inside one vitest run (63 took ~2 min).
     timeout-minutes: 20
     if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event_name != 'schedule' || vars.AI_EVALS_DAILY != 'paused') &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -231,8 +237,9 @@ jobs:
     # 30 sequential short live calls.
     timeout-minutes: 15
     if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event_name != 'schedule' || vars.AI_EVALS_DAILY != 'paused') &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
 
     steps:
       - uses: actions/checkout@v7.0.1
