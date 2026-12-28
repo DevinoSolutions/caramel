@@ -16,6 +16,9 @@
  * the old set stays as it was. At the end the listing is read back and must
  * show exactly the new set, in order.
  *
+ * Captions are written in the listing's own default language: AMO falls back to
+ * that one, and refuses a translated field that leaves it out.
+ *
  * Credentials: AMO_JWT_ISSUER and AMO_JWT_SECRET (the same pair the release
  * uses). They are never printed.
  *
@@ -116,9 +119,8 @@ export async function replacePreviews({
 }) {
     const call = client({ issuer, secret, apiBase, sleep })
     const addon = `/addons/addon/${encodeURIComponent(ADDON)}/`
-    const read = async () => inOrder((await call('GET', addon)).previews)
-
-    const old = await read()
+    const { previews, default_locale: locale } = await call('GET', addon)
+    const old = inOrder(previews)
     log(`On the listing now: ${old.length} picture(s).`)
     for (const { name, caption } of pictures) log(`New: ${name} "${caption}"`)
     if (!apply) {
@@ -136,7 +138,7 @@ export async function replacePreviews({
             const { id } = await call('POST', `${addon}previews/`, { form })
             added.push(id)
             await call('PATCH', `${addon}previews/${id}/`, {
-                json: { caption: { 'en-US': caption } },
+                json: { caption: { [locale]: caption } },
             })
             log(`Uploaded ${name}`)
         }
@@ -155,7 +157,8 @@ export async function replacePreviews({
     for (const { id } of old) await call('DELETE', `${addon}previews/${id}/`)
     log(`Removed ${old.length} old picture(s).`)
 
-    const now = (await read()).map(preview => preview.id)
+    const after = inOrder((await call('GET', addon)).previews)
+    const now = after.map(preview => preview.id)
     if (now.join() !== added.join())
         throw new Error(
             `The listing shows ${now.join(', ') || 'nothing'}, expected ${added.join(', ')}`,

@@ -26,6 +26,7 @@ const SECRET = 'fake-secret'
 
 async function fakeAmo({ failUpload, failDelete, throttleOnce } = {}) {
     const state = {
+        default_locale: 'en-CA',
         previews: [
             { id: 1, position: 0, caption: null },
             { id: 2, position: 1, caption: null },
@@ -102,7 +103,7 @@ describe('replacing the pictures of the Firefox listing', () => {
     it('shows exactly the new pictures, in order and with captions, and is never empty on the way', async () => {
         const { state, apiBase } = await fakeAmo()
         await run(apiBase)
-        expect(state.previews.map(item => item.caption['en-US'])).toEqual([
+        expect(state.previews.map(item => item.caption['en-CA'])).toEqual([
             'Caption a',
             'Caption b',
             'Caption c',
