@@ -2,6 +2,7 @@
 
 import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from '@/lib/brandLinks'
 import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
+import { COUPON_API_PATH } from '@/lib/seo/couponApiGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import { canAdvertiseInstall } from '@/lib/surface/detectSurface'
@@ -28,6 +29,7 @@ const productLinks = [
     { name: 'Compare extensions', url: COMPARISON_PATH },
     { name: 'Honey extension, explained', url: HONEY_GUIDE_PATH },
     { name: 'Coupon code not working?', url: CODE_REFUSED_PATH },
+    { name: 'Coupon code API', url: COUPON_API_PATH },
     { name: 'For AI agents', url: '/agent-setup' },
 ]
 

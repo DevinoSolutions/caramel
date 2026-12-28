@@ -18,6 +18,15 @@ import {
     REFUSAL_SOURCES,
 } from '@/lib/seo/codeRefusedGuide'
 import {
+    COUPON_API_BODY,
+    COUPON_API_ENVELOPE,
+    COUPON_API_FAQ,
+    COUPON_API_FIELDS,
+    COUPON_API_PARAMETERS,
+    COUPON_API_PATH,
+    COUPON_API_SECTIONS,
+} from '@/lib/seo/couponApiGuide'
+import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
     COMPARISON_FAQ,
@@ -81,6 +90,23 @@ const refusalReasons = REFUSAL_REASONS.map(
 ).join('\n\n')
 
 const codeRefusedFaq = CODE_REFUSED_FAQ.map(
+    item => `### ${item.question}\n\n${item.answer}`,
+).join('\n\n')
+
+const couponApiSections = COUPON_API_SECTIONS.map(
+    section =>
+        `### ${section.heading}\n\n${section.paragraphs.join('\n\n')}${section.code ? `\n\n${section.code}` : ''}`,
+).join('\n\n')
+
+const couponApiParameters = COUPON_API_PARAMETERS.map(
+    row => `- ${row.name}: ${row.meaning}`,
+).join('\n')
+
+const couponApiFields = COUPON_API_FIELDS.map(
+    row => `- ${row.name}: ${row.meaning}`,
+).join('\n')
+
+const couponApiFaq = COUPON_API_FAQ.map(
     item => `### ${item.question}\n\n${item.answer}`,
 ).join('\n\n')
 
@@ -165,6 +191,26 @@ ${refusalReasons}
 
 ${codeRefusedFaq}
 
+## ${COUPON_API_BODY.heading}
+
+The page: ${origin}${COUPON_API_PATH}
+
+${COUPON_API_BODY.summary}
+
+${couponApiSections}
+
+### ${COUPON_API_BODY.parametersHeading}
+
+${couponApiParameters}
+
+### ${COUPON_API_BODY.fieldsHeading}
+
+${COUPON_API_ENVELOPE}
+
+${couponApiFields}
+
+${couponApiFaq}
+
 ## Key pages
 
 - [Home](${origin}/): what Caramel is and how it works.
@@ -178,6 +224,8 @@ ${codeRefusedFaq}
   differs.
 - [Coupon code not working?](${origin}${CODE_REFUSED_PATH}): what the exact
   message at a checkout means when it refuses a code, and what to change.
+- [Coupon code API](${origin}${COUPON_API_PATH}): the public coupon API for
+  developers: parameters, response fields, rate limits and errors.
 - [Coupons](${origin}/coupons): browse the full coupon catalog.
 - [Store coupon pages](${origin}/coupons/amazon.com): per-store codes, one page
   per store domain, e.g. /coupons/amazon.com or /coupons/nike.com.

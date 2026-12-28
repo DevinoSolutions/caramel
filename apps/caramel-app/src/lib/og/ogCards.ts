@@ -142,6 +142,11 @@ const PAGE_CARDS = {
         headline: 'Coupon code not working?',
         support: 'What the checkout message means',
     },
+    'coupon-api': {
+        type: 'docs',
+        headline: 'Coupon code API',
+        support: 'Public JSON, no API key',
+    },
     // The index of the agent guides names no single agent: general icon.
     'agent-setup': {
         type: 'agent-setup',

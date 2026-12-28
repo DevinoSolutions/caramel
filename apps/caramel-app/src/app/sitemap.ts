@@ -6,6 +6,7 @@ import { listActiveSources, listStoreSitemapEntries } from '@/lib/couponsRepo'
 import { BASE_URL } from '@/lib/env.client'
 import { DOCS_PATH } from '@/lib/marketing/docsContent'
 import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
+import { COUPON_API_PATH } from '@/lib/seo/couponApiGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import {
@@ -48,6 +49,7 @@ const STATIC_ROUTES: ReadonlyArray<StaticRoute> = [
     { path: HONEY_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: SYRUP_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.5 },
     { path: CODE_REFUSED_PATH, changeFrequency: 'monthly', priority: 0.7 },
+    { path: COUPON_API_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: AGENT_SETUP_PATH, changeFrequency: 'monthly', priority: 0.6 },
     ...AGENT_GUIDES.map(guide => ({
         path: `${AGENT_SETUP_PATH}/${guide.id}`,

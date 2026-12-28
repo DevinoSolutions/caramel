@@ -36,6 +36,7 @@ import { expect, test } from './support/test'
 //   /syrup-archived    about 1400 (its own strings, 2026-12-26)   -> min 900
 //   /coupon-code-not-working   about 8000 (sum of the page's own strings in
 //                       codeRefusedGuide.ts, 2026-12-25)  -> min 5600
+//   /coupon-api        9113 (page body, jsdom render, 2026-12-28)    -> min 6300
 //   /docs              4616 (page body alone, renderToStaticMarkup,
 //                       2026-10-24; header+footer only add)  -> min 3200
 // (/coupons is thin on purpose: the card grid is a client fetch; its server
@@ -58,6 +59,7 @@ const ROUTES: ReadonlyArray<{ path: string; minVisibleChars: number }> = [
     { path: '/honey-extension', minVisibleChars: 5100 },
     { path: '/syrup-archived', minVisibleChars: 900 },
     { path: '/coupon-code-not-working', minVisibleChars: 5600 },
+    { path: '/coupon-api', minVisibleChars: 6300 },
 ]
 
 // Same production-origin set as src/app/robots.ts (and next.config.mjs's
