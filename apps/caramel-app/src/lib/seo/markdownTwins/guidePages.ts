@@ -9,6 +9,15 @@ import {
     REFUSAL_SOURCES,
 } from '@/lib/seo/codeRefusedGuide'
 import {
+    COUPON_API_BODY,
+    COUPON_API_CHECKED_ON,
+    COUPON_API_ENVELOPE,
+    COUPON_API_FAQ,
+    COUPON_API_FIELDS,
+    COUPON_API_PARAMETERS,
+    COUPON_API_SECTIONS,
+} from '@/lib/seo/couponApiGuide'
+import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
     COMPARISON_FAQ,
@@ -54,6 +63,7 @@ import {
 } from '@/lib/seo/syrupArchivedGuide'
 import {
     couponMarkdown,
+    markdownCode,
     markdownLink,
     markdownText,
     type MarkdownPageContent,
@@ -164,6 +174,42 @@ function buildCodeRefusedGuide(): MarkdownPageContent {
                         `- ${source.system}: ${markdownLink(source.title, source.url)}`,
                 )
                 .join('\n'),
+        ].join('\n\n'),
+    }
+}
+
+function buildCouponApiGuide(): MarkdownPageContent {
+    const rows = (list: ReadonlyArray<{ name: string; meaning: string }>) =>
+        list
+            .map(
+                row =>
+                    `- ${markdownCode(row.name)}: ${markdownText(row.meaning)}`,
+            )
+            .join('\n')
+    return {
+        title: COUPON_API_BODY.heading,
+        summary: COUPON_API_BODY.summary,
+        body: [
+            ...COUPON_API_SECTIONS.flatMap(section => [
+                `## ${markdownText(section.heading)}`,
+                ...section.paragraphs.map(markdownText),
+                ...(section.code ? [`\`\`\`sh\n${section.code}\n\`\`\``] : []),
+            ]),
+            `## ${COUPON_API_BODY.parametersHeading}`,
+            rows(COUPON_API_PARAMETERS),
+            `## ${COUPON_API_BODY.fieldsHeading}`,
+            markdownText(COUPON_API_ENVELOPE),
+            rows(COUPON_API_FIELDS),
+            `${markdownLink(COUPON_API_BODY.installLead, `${origin}/apps`)} ${markdownText(COUPON_API_BODY.installBody)}`,
+            `## ${COUPON_API_BODY.faqHeading}`,
+            ...COUPON_API_FAQ.map(
+                item =>
+                    `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
+            ),
+            `${markdownText(COUPON_API_BODY.onwardBefore)}${markdownLink(COUPON_API_BODY.agentLink, `${origin}/agent-setup`)}${markdownText(COUPON_API_BODY.onwardBetween)}${markdownLink(COUPON_API_BODY.sourcesLink, `${origin}/sources`)}${markdownText(COUPON_API_BODY.onwardAfter)}`,
+            markdownText(
+                `${GUIDE_BODY.checkedOn} ${formatComparisonDate(COUPON_API_CHECKED_ON)}${COUPON_API_BODY.checkedNote}`,
+            ),
         ].join('\n\n'),
     }
 }
@@ -336,6 +382,7 @@ export const guidePageBuilders = {
     '/syrup-archived': buildSyrupGuide,
     '/compare/coupon-extensions': buildComparison,
     '/coupon-code-not-working': buildCodeRefusedGuide,
+    '/coupon-api': buildCouponApiGuide,
     '/coupons': buildCouponHub,
     '/coupons/stores': buildStoreDirectory,
 } satisfies Record<

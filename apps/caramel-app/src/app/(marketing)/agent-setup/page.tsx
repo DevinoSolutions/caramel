@@ -130,7 +130,15 @@ export default function AgentSetupPage() {
                             <code className="break-words">
                                 <UrlBreakableText text={API.stores} />
                             </code>{' '}
-                            (store lookup).
+                            (store lookup). The parameters, fields and limits
+                            are on the{' '}
+                            <Link
+                                href="/coupon-api"
+                                className="text-caramel underline hover:no-underline"
+                            >
+                                coupon code API guide
+                            </Link>
+                            .
                         </li>
                         <li>
                             Optional, for your {APP_NAME} account (saved stores,

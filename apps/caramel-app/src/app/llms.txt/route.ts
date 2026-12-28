@@ -9,6 +9,7 @@ import { BASE_URL } from '@/lib/env.client'
 import { DOCS_PATH } from '@/lib/marketing/docsContent'
 import { HOW_CARAMEL_TRIES } from '@/lib/marketing/howCaramelPicks'
 import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
+import { COUPON_API_PATH } from '@/lib/seo/couponApiGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import { SYRUP_GUIDE_PATH } from '@/lib/seo/syrupArchivedGuide'
@@ -61,6 +62,8 @@ const LLMS_TXT = `# Caramel
 - [Coupon code not working?](${origin}${CODE_REFUSED_PATH}): what the exact
   message at a Shopify, WooCommerce, PrestaShop or Magento checkout means when
   it refuses a code, and what to change.
+- [Coupon code API](${origin}${COUPON_API_PATH}): the public coupon API for
+  developers: parameters, response fields, rate limits and errors.
 - [Agent setup](${origin}/agent-setup): onboard an AI coding agent; the
   machine-readable instructions are at ${origin}/agent-setup/prompt.md.
 - [Coupon API](${origin}/api/coupons): public, read-only JSON; query with

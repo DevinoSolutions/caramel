@@ -10,6 +10,7 @@ export const MARKDOWN_TWIN_PATHS = [
     '/syrup-archived',
     '/compare/coupon-extensions',
     '/coupon-code-not-working',
+    '/coupon-api',
     '/coupons',
     '/coupons/stores',
     '/coupons/:store',

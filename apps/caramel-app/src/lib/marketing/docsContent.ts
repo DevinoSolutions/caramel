@@ -188,6 +188,12 @@ export const DOCS_SECTIONS: ReadonlyArray<DocsSection> = [
                 resource: true,
             },
             {
+                label: 'Coupon code API guide',
+                href: '/coupon-api',
+                description:
+                    'the parameters, response fields, rate limits and errors of the coupon API',
+            },
+            {
                 label: 'Coupon API',
                 href: '/api/coupons',
                 description: 'public, read-only JSON',

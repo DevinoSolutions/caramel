@@ -32,6 +32,7 @@ export type InstallCtaPlacement =
     | 'syrup_archived'
     | 'pricing_card'
     | 'code_refused_guide'
+    | 'coupon_api_guide'
     | 'home_features'
     | 'coupons_section'
     | 'coupons_inline'
