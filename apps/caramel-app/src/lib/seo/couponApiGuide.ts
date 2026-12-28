@@ -108,7 +108,7 @@ export const COUPON_API_SECTIONS: readonly CouponApiSection[] = [
         id: 'one-store',
         heading: 'Get the coupon codes for one store',
         paragraphs: [
-            `Call GET /api/coupons with the site parameter set to the store's domain. A bare domain, a www host or a full page address all work: Caramel reduces the value to its registrable domain, so www.nike.com and https://www.nike.com/men both ask for nike.com. The list holds the codes filed under that domain or one of its subdomains.`,
+            `Call GET /api/coupons with the site parameter set to the store's domain. A bare domain, a www host or a full page address all work: Caramel reduces the value to its registrable domain, so www.nike.com and https://www.nike.com/men both ask for nike.com. The list is made of codes filed under that domain or one of its subdomains.`,
             `A value that does not resolve to a store domain, such as a bare suffix like co.uk, gets HTTP 400 with {"error":"Invalid site parameter"}.`,
             `${COUPON_API_NOT_A_MERCHANT.join(' and ')} answer with an empty list: they are checkout hosts, and codes filed under them belong to many unrelated stores.`,
         ],
