@@ -309,7 +309,9 @@ export async function classifyCart(
             temperature: 0,
             // Haiku 5.5 thinks before it answers; `low` scored the same as
             // `medium` on the eval carts with a shorter tail.
-            reasoningEffort: 'low',
+            // The eval's free model takes 14 to 19 s at `low` and 1 to 5 s at
+            // `none`; the deadline below is 7 s.
+            reasoningEffort: model.startsWith(ANTHROPIC_PIN) ? 'low' : 'none',
             timeoutMs: CLASSIFY_TIMEOUT_MS,
             onlyProvider: model.startsWith(ANTHROPIC_PIN)
                 ? 'anthropic'

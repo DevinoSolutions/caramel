@@ -24,7 +24,12 @@ afterEach(async () => {
 
 const SECRET = 'fake-secret'
 
-async function fakeAmo({ failUpload, failDelete, throttleOnce } = {}) {
+async function fakeAmo({
+    failUpload,
+    failDelete,
+    throttleOnce,
+    wipesCaptions = 0,
+} = {}) {
     const state = {
         default_locale: 'en-CA',
         previews: [
@@ -36,6 +41,7 @@ async function fakeAmo({ failUpload, failDelete, throttleOnce } = {}) {
     }
     let next = 10
     let uploads = 0
+    let wipes = wipesCaptions
     let throttled = !throttleOnce
     const server = createServer(async (request, response) => {
         const chunks = []
@@ -53,7 +59,15 @@ async function fakeAmo({ failUpload, failDelete, throttleOnce } = {}) {
             .update(`${head}.${payload}`)
             .digest('base64url')
         if (signature !== expected) return send(401, { detail: 'bad token' })
-        if (request.method === 'GET') return send(200, state)
+        if (request.method === 'GET') {
+            // Like AMO: a picture saved again after processing loses a caption
+            // that was sent in between.
+            if (wipes > 0 && state.previews.some(item => item.caption)) {
+                wipes--
+                for (const item of state.previews) item.caption = null
+            }
+            return send(200, state)
+        }
         if (!throttled) {
             throttled = true
             return send(429, { detail: 'slow down' }, { 'Retry-After': '1' })
@@ -100,6 +114,46 @@ const run = (apiBase, over = {}) =>
     })
 
 describe('replacing the pictures of the Firefox listing', () => {
+    it('writes a caption again when AMO loses it while it works on the picture', async () => {
+        const { state, apiBase } = await fakeAmo({ wipesCaptions: 2 })
+        await run(apiBase)
+        expect(state.previews.map(item => item.caption?.['en-CA'])).toEqual([
+            'Caption a',
+            'Caption b',
+            'Caption c',
+        ])
+    })
+
+    it('keeps the old pictures when the captions never stay', async () => {
+        const { state, apiBase } = await fakeAmo({ wipesCaptions: 99 })
+        await expect(run(apiBase)).rejects.toThrow(/does not keep the captions/)
+        expect(state.previews.map(item => item.id)).toEqual([1, 2])
+    })
+
+    it('gives the pictures already online their captions, in order, and uploads nothing', async () => {
+        const { state, apiBase } = await fakeAmo()
+        const two = pictures.slice(0, 2)
+        await run(apiBase, {
+            pictures: two,
+            apply: false,
+            captionsOnly: true,
+        })
+        expect(
+            state.previews.map(item => [item.id, item.caption['en-CA']]),
+        ).toEqual([
+            [1, 'Caption a'],
+            [2, 'Caption b'],
+        ])
+    })
+
+    it('sends no caption when the listing has another number of pictures', async () => {
+        const { state, apiBase } = await fakeAmo()
+        await expect(
+            run(apiBase, { apply: false, captionsOnly: true }),
+        ).rejects.toThrow(/Nothing was sent/)
+        expect(state.writes).toBe(0)
+    })
+
     it('shows exactly the new pictures, in order and with captions, and is never empty on the way', async () => {
         const { state, apiBase } = await fakeAmo()
         await run(apiBase)
@@ -134,7 +188,8 @@ describe('replacing the pictures of the Firefox listing', () => {
         const { state, apiBase } = await fakeAmo({ throttleOnce: true })
         const waits = []
         await run(apiBase, { sleep: async ms => waits.push(ms) })
-        expect(waits).toEqual([1000])
+        // The first wait is AMO's; the later ones are for the captions.
+        expect(waits[0]).toBe(1000)
         expect(state.previews).toHaveLength(3)
     })
 
