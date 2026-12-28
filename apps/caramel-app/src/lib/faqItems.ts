@@ -63,11 +63,11 @@ export const faqItems: ReadonlyArray<{ question: string; answer: string }> = [
     },
     {
         question: 'How is Caramel different from Honey?',
-        answer: "Honey has been publicly documented replacing creators' affiliate links with its own, and its code is closed source, so its behavior can't be independently audited. Caramel is the opposite by design: fully open source under the AGPL-3.0 license, it never touches affiliate links, and it is free with no premium tier.",
+        answer: "Creators allege in a lawsuit that Honey replaced their affiliate links with its own, and we found no published source code for it, so its behavior can't be independently audited. Caramel is the opposite by design: fully open source under the AGPL-3.0 license, it never touches affiliate links, and it is free with no premium tier.",
     },
     {
         question: 'How is Caramel different from SimplyCodes?',
-        answer: "SimplyCodes does not publish its source code, so what its extension does with your data and with affiliate links can only be taken on trust. Caramel's extension and web app are published under the AGPL-3.0 license for anyone to audit, it contains no affiliate code at all, and it works without an account.",
+        answer: "We found no published source code for SimplyCodes, so what its extension does with your data and with affiliate links can only be taken on trust. Caramel's extension and web app are published under the AGPL-3.0 license for anyone to audit, it contains no affiliate code at all, and it works without an account.",
     },
     {
         question: 'Which browsers does Caramel support?',
