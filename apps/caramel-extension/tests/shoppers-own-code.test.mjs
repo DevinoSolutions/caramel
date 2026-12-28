@@ -342,6 +342,21 @@ describe('a cart with the shopper’s own code, store takes one code at a time',
         expect(shop.on).toEqual(['MYOWN20'])
         expect(stubs.cards).toEqual([])
     })
+
+    it('says so after a stop when theirs would not go back on and they pay more', async () => {
+        openShop({ onlyOnce: true })
+        ours('WEAK10', 'NOPE1', 'NOPE2')
+        const run = startApplyingCoupons({ ...REC })
+        while (shop.on[0] !== 'WEAK10') await vi.advanceTimersByTimeAsync(50)
+        globalThis._caramelCancelled = true
+        await finish(run)
+
+        expect(total()).toBe(90)
+        expect(stubs.cards).toHaveLength(1)
+        expect(card().text).toBe(
+            "The store took your MYOWN20 off while we were testing codes, and we couldn't put it back. Your total was $80.00 and is now $90.00. Try putting MYOWN20 back in before you pay.",
+        )
+    })
 })
 
 describe('a cart with the shopper’s own code, codes add up', () => {

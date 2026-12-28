@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     _caramelLiveDiscountFor,
     startApplyingCoupons,
@@ -298,6 +298,63 @@ describe('the shopper arrived with a code and none of ours beat it', () => {
 
             expect(listed()[0]).toBe('THEIRS')
         })
+    })
+})
+
+describe('the shopper stops a run that had taken their code off', () => {
+    const CATALOGUE = [
+        { code: 'SNOW26', id: 'a' },
+        { code: 'LATER1', id: 'b' },
+        { code: 'LATER2', id: 'c' },
+    ]
+
+    function cartWithTheirs() {
+        const c = makeCart({
+            subtotal: 11100,
+            worth: { THEIRS: 1000, SNOW26: 300 },
+        })
+        c.apply('THEIRS')
+        return c
+    }
+
+    /** SNOW26 knocks THEIRS off and the shopper stops there. */
+    async function stopAfterSnow({ refuseTheirs }) {
+        const realApply = stubs.applyViaDiscountLink
+        stubs.applyViaDiscountLink = async code => {
+            if (code === 'THEIRS' && refuseTheirs) {
+                sent.push(code)
+                return cart.read()
+            }
+            const after = await realApply(code)
+            if (code === 'SNOW26') globalThis._caramelCancelled = true
+            return after
+        }
+        await startApplyingCoupons({ ...REC })
+        // The stop held: nothing after SNOW26 was tried.
+        expect(sent).toContain('SNOW26')
+        expect(sent).not.toContain('LATER1')
+    }
+
+    afterEach(() => {
+        globalThis._caramelCancelled = false
+    })
+
+    it('stays silent when their code is back on the cart', async () => {
+        useCart(cartWithTheirs(), CATALOGUE)
+        await stopAfterSnow({ refuseTheirs: false })
+        expect(cart.read().total_price).toBe(10100)
+        expect(finalModals).toEqual([])
+    })
+
+    it('says so when the store refuses it and they now pay more', async () => {
+        useCart(cartWithTheirs(), CATALOGUE)
+        await stopAfterSnow({ refuseTheirs: true })
+        expect(cart.read().total_price).toBe(11100)
+        expect(finalModals).toHaveLength(1)
+        expect(message()).toBe(
+            "We couldn't put your THEIRS back on the cart — paste it in at checkout to get that discount again.",
+        )
+        expect(listed()[0]).toBe('THEIRS')
     })
 })
 

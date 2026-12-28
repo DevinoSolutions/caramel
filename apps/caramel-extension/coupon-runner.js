@@ -63,6 +63,7 @@ import {
     caramelCameOff,
     caramelGiveBackArrived,
     caramelGiveBackHeld,
+    caramelPaysMore,
     caramelPriceMove,
     caramelReadArrived,
 } from './coupon-own-discount.js'
@@ -630,13 +631,39 @@ export async function startApplyingCoupons(rec, options) {
                     // cart. If the shopper had their own, hand it back before we
                     // go — via the cart-aware put, because if their code is still
                     // live here then a bare re-send is what would remove it.
-                    if (arrivedWith)
-                        await _caramelPutCodeOnCart(arrivedWith.code)
+                    const kept = arrivedWith
+                        ? await _caramelRestoreArrivedDiscount(arrivedWith)
+                        : null
                     log('AUTO_INSERT_STOP', {
                         result: 'cancelled',
-                        restored: arrivedWith ? arrivedWith.code : null,
+                        restored: kept ? kept.code : null,
                         t: performance.now(),
                     })
+                    /* A stopped run says nothing, with one exception: theirs
+                     * would not go back on and the same cart costs more than
+                     * before. Nothing else would tell them. */
+                    const left =
+                        arrivedWith && !kept ? await probeCartJson() : null
+                    if (
+                        left?.item_count === _cart0.item_count &&
+                        left.total_price > _cart0.total_price
+                    )
+                        showFinalModal(
+                            0,
+                            null,
+                            `We couldn't put your ${arrivedWith.code} back on the cart — paste it in at checkout to get that discount again.`,
+                            false,
+                            [
+                                _caramelOwnCodeRow(arrivedWith.code),
+                                ...caramelSinkTriedCodes(
+                                    coupons.filter(
+                                        c =>
+                                            String(c.code).toUpperCase() !==
+                                            arrivedWith.code,
+                                    ),
+                                ),
+                            ],
+                        )
                     return
                 }
                 const { code } = linkCodes[i]
@@ -2019,7 +2046,13 @@ export async function startApplyingCoupons(rec, options) {
         await caramelForgetArrived()
     }
 
-    if (globalThis._caramelCancelled) {
+    /* A stopped run says nothing, with one exception: theirs would not go back
+     * on and the order costs more than before. Nothing else would tell them. */
+    const stopCostThem =
+        !!givenBack &&
+        !givenBack.restored &&
+        caramelPaysMore(arrived.prices, pricesNow()) === true
+    if (globalThis._caramelCancelled && !stopCostThem) {
         log('AUTO_INSERT_STOP', { result: 'cancelled', t: performance.now() })
         return
     }
