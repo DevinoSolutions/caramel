@@ -197,7 +197,7 @@ export default function CouponApiPage() {
                     <InstallCallout
                         placement="coupon_api_guide"
                         lead={COUPON_API_BODY.installLead}
-                        body={GUIDE_BODY.installBody}
+                        body={COUPON_API_BODY.installBody}
                     />
                 </div>
 

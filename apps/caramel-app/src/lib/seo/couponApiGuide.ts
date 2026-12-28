@@ -58,6 +58,8 @@ export const COUPON_API_NUMBERS = {
     burstSeconds: 2,
     /** The `s-maxage` the coupons route sets, in seconds. */
     cacheSeconds: 60,
+    /** The `s-maxage` the stores route sets, in seconds. */
+    storesCacheSeconds: 120,
 } as const
 
 const N = COUPON_API_NUMBERS
@@ -66,7 +68,7 @@ export const COUPON_API_URLS = {
     coupons: `${origin}/api/coupons`,
     stores: `${origin}/api/coupons/stores`,
     store: `${origin}/api/coupons?site=nike.com&limit=5`,
-    search: `${origin}/api/coupons?search=free%20shipping&limit=5`,
+    search: `${origin}/api/coupons?search=shipping&limit=5`,
     lookup: `${origin}/api/coupons/stores?q=nik&limit=5`,
     mcp: `${origin}/api/mcp`,
 } as const
@@ -89,12 +91,14 @@ export const COUPON_API_BODY = {
     summary: `Send a GET request to ${origin}/api/coupons?site=nike.com and Caramel's public API answers with that store's coupon codes as JSON. It is read-only, takes no API key and no account, and is limited to ${N.requestsPerMinute} requests a minute per client IP address. Any code can fail, so read the signals that come with each one.`,
     jumpHeading: 'On this page',
     checkedNote:
-        ', against the live API and the code of its routes. The limits and caps on this page are the ones that code sets today.',
+        ', against the live API and the code of its routes. The limits and caps on this page are the ones that code sets today; the four-hour max-age is the one value that comes from outside it.',
     parametersHeading: 'Parameters of /api/coupons',
     parametersLabels: { name: 'Parameter', meaning: 'What it does' },
     fieldsHeading: 'What each coupon carries',
     fieldsLabels: { name: 'Field', meaning: 'What it holds' },
     installLead: 'Want the codes tried at checkout for you?',
+    installBody:
+        'Caramel finds and applies coupon codes at checkout. No account, open source.',
     faqHeading: 'Questions developers ask',
     onwardBefore: 'Building with an AI coding agent? See ',
     agentLink: 'how to set up Caramel for your agent',
@@ -118,7 +122,7 @@ export const COUPON_API_SECTIONS: readonly CouponApiSection[] = [
         id: 'search',
         heading: 'Search the catalog without a store',
         paragraphs: [
-            `Use the search parameter instead of site to look across every store. The text is matched, ignoring case, anywhere in a coupon's store domain, title, description or code, and only its first ${N.searchCharacters} characters are read. When both site and search are given, a coupon has to match both.`,
+            `Use the search parameter instead of site to look across the whole catalog. The text is matched, ignoring case, anywhere in a coupon's store domain, title, description or code, and only its first ${N.searchCharacters} characters are read. When both site and search are given, a coupon has to match both.`,
         ],
         code: `curl -s "${COUPON_API_URLS.search}"`,
     },
@@ -134,8 +138,8 @@ export const COUPON_API_SECTIONS: readonly CouponApiSection[] = [
         id: 'limits',
         heading: 'Rate limits, errors, caching and browsers',
         paragraphs: [
-            `Both endpoints are public read routes, limited per client IP address to ${N.requestsPerMinute} requests a minute, and also to a burst of ${N.burstRequests} requests in ${N.burstSeconds} seconds. Past either limit the answer is HTTP 429 with a Retry-After header and a JSON body, {"error":"Too many requests. Please slow down.","retryAfter":<seconds>}. Wait that many seconds before the next call.`,
-            `The coupons route marks its answer as cacheable by shared caches for ${N.cacheSeconds} seconds (s-maxage=${N.cacheSeconds}), so a code added a moment ago may not show up yet. Ask once per question and keep the answer.`,
+            `Both endpoints are public read routes, limited per client IP address to ${N.requestsPerMinute} requests a minute, and also to ${N.burstRequests} requests per ${N.burstSeconds}-second window. Both windows are fixed: they start at a client's first request. The count is per client IP address across Caramel's public read endpoints, not per endpoint. Past either limit the answer is HTTP 429 with a Retry-After header and a JSON body, {"error":"Too many requests. Please slow down.","retryAfter":<seconds>}. Wait that many seconds before the next call. A failure on Caramel's side answers HTTP 500 with {"error":"..."}; retry later.`,
+            `The coupons route sets Cache-Control: public, s-maxage=${N.cacheSeconds}, stale-while-revalidate=${N.cacheSeconds}, so a shared cache can serve an answer up to a minute old, and a stale one for a further minute while it refreshes. The store lookup sets s-maxage=${N.storesCacheSeconds}. As of 28 December 2026 the coupons answer also arrives with max-age=14400 added in front of the app, so a client with an HTTP cache, a browser for example, may reuse an answer for up to four hours. Expect answers that are minutes to hours old. Ask once per question and keep the answer.`,
             `The endpoints send no CORS headers to other sites, so a page on another origin cannot read the answer with fetch in the browser. Call the API from a server, a script or a command line.`,
         ],
     },
@@ -150,7 +154,7 @@ export const COUPON_API_SECTIONS: readonly CouponApiSection[] = [
         id: 'other-ways',
         heading: 'No SDK: other ways in',
         paragraphs: [
-            `There is no SDK; plain HTTP requests are the supported way in. An AI coding agent can install a Caramel coupon skill that calls this API. For a signed-in user's own account (saved stores, savings, settings), Caramel runs a remote MCP server at ${COUPON_API_URLS.mcp}, which asks the user to sign in. The browser extension is what tries codes at checkout.`,
+            `There is no SDK; plain HTTP requests are the way in. The endpoints have no version number, so read fields defensively. An AI coding agent can install a Caramel coupon skill that calls this API. For a signed-in user's own account (saved stores, savings, settings), Caramel runs a remote MCP server at ${COUPON_API_URLS.mcp}, which asks the user to sign in. The browser extension is what tries codes at checkout.`,
         ],
     },
 ]
@@ -205,7 +209,8 @@ export const COUPON_API_FIELDS: ReadonlyArray<{
     },
     {
         name: 'expiry, expired',
-        meaning: 'The expiry as text, null when there is none, and a boolean.',
+        meaning:
+            'The expiry as display text, or null. Treat it as opaque: a coupon with no known expiry can carry a dash ("-") instead of null, and the text may not parse as a date. expired is false on every coupon the list returns, because expired codes are left out.',
     },
     {
         name: 'rating, timesUsed',
@@ -252,7 +257,7 @@ export const COUPON_API_FAQ: ReadonlyArray<{
     },
     {
         question: 'How many requests can I make?',
-        answer: `${N.requestsPerMinute} a minute per client IP address, and at most ${N.burstRequests} in any ${N.burstSeconds} seconds. After that the API answers HTTP 429 with a Retry-After header that says how many seconds to wait.`,
+        answer: `${N.requestsPerMinute} a minute per client IP address, and ${N.burstRequests} requests per ${N.burstSeconds}-second window (fixed windows, not sliding ones). After that the API answers HTTP 429 with a Retry-After header that says how many seconds to wait.`,
     },
     {
         question: 'Can I call it from JavaScript on my own website?',

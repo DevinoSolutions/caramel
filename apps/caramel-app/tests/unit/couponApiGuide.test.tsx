@@ -146,6 +146,44 @@ describe('/coupon-api states what the route code sets', () => {
         for (const site of NOT_A_MERCHANT_SITES) expect(one).toContain(site)
     })
 
+    it('the corrected statements: expiry, caches, fixed windows, the 500 answer', () => {
+        // expired codes are left out of every listing, so `expired` is false.
+        expect(source('src/lib/couponsRepo.ts')).toMatch(
+            /status IN \(\$\{Prisma\.join\(\[\.\.\.VISIBLE_COUPON_STATUSES\]\)\}\) AND expired = FALSE/,
+        )
+        // expiry is nullable opaque text; the repo's own prompt says "-" occurs.
+        expect(source('src/lib/couponsDb.ts')).toMatch(
+            /expiry: z\.string\(\)\.nullable\(\)/,
+        )
+        expect(source('src/lib/agentSetup/agentSetup.config.ts')).toContain(
+            'an opaque display string such as',
+        )
+        const expiry = COUPON_API_FIELDS.find(f => f.name === 'expiry, expired')
+        expect(expiry?.meaning).toContain('a dash ("-") instead of null')
+        expect(expiry?.meaning).toContain('expired is false on every coupon')
+        // the store lookup's own lifetime
+        expect(
+            number(storesRoute, /s-maxage=(\d+), stale-while-revalidate/),
+        ).toBe(N.storesCacheSeconds)
+        // the max-age comes from outside the code: the routes never set it
+        expect(couponsRoute).not.toContain('max-age=14400')
+        const limits = COUPON_API_SECTIONS.find(s => s.id === 'limits')!
+        const text = limits.paragraphs.join(' ')
+        expect(text).toContain('max-age=14400')
+        expect(text).toContain('As of 28 December 2026')
+        // fixed windows, not sliding
+        expect(text).toContain('Both windows are fixed')
+        expect(text).not.toMatch(/in any \d+ seconds/)
+        expect(COUPON_API_FAQ.map(f => f.answer).join(' ')).toContain(
+            'fixed windows, not sliding ones',
+        )
+        // the 500 answer both routes give
+        expect(text).toContain('HTTP 500 with {"error":"..."}')
+        expect(couponsRoute).toContain("message: 'Error fetching coupons.'")
+        expect(storesRoute).toContain("message: 'Failed to load store options'")
+        expect(source('src/lib/api/handleRouteError.ts')).toMatch(/500/)
+    })
+
     it('how site is read: a bare domain, a www host and a full address reach one store; a bare suffix none', () => {
         for (const value of [
             'nike.com',
@@ -240,7 +278,11 @@ describe('/coupon-api page', () => {
             metadata.description,
         ])
         expect(text).not.toMatch(
-            /\b(guarantee[sd]?|certified|compliant|trial|premium|upgrade|paid|price|pricing|plans?|unlimited|always)\b/i,
+            /\b(guarantee[sd]?|certified|compliant|trial|premium|upgrade|paid|price|pricing|plans?|unlimited|always|free|supported)\b/i,
+        )
+        // The rendered page and its twin are held to the same words.
+        expect(mount().container.textContent).not.toMatch(
+            /\b(free|supported way|guarantee[sd]?)\b/i,
         )
         // The one place the word occurs says the opposite.
         expect(COUPON_API_FAQ.map(item => item.answer).join(' ')).toContain(
@@ -267,6 +309,8 @@ describe('/coupon-api in the site surfaces', () => {
         for (const section of COUPON_API_SECTIONS) {
             if (section.code) expect(twin).toContain(section.code)
         }
+        expect(twin).not.toMatch(/\bfree\b/i)
+        expect(twin).toContain(markdownText(COUPON_API_BODY.installBody))
     })
 
     it('llms.txt lists the page and llms-full.txt carries its numbers and answers', async () => {

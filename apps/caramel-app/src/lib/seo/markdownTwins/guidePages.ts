@@ -200,7 +200,7 @@ function buildCouponApiGuide(): MarkdownPageContent {
             `## ${COUPON_API_BODY.fieldsHeading}`,
             markdownText(COUPON_API_ENVELOPE),
             rows(COUPON_API_FIELDS),
-            `${markdownLink(COUPON_API_BODY.installLead, `${origin}/apps`)} ${markdownText(GUIDE_BODY.installBody)}`,
+            `${markdownLink(COUPON_API_BODY.installLead, `${origin}/apps`)} ${markdownText(COUPON_API_BODY.installBody)}`,
             `## ${COUPON_API_BODY.faqHeading}`,
             ...COUPON_API_FAQ.map(
                 item =>
