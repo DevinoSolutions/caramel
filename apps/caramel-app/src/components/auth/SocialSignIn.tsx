@@ -25,6 +25,20 @@ const PROVIDER_LABEL: Record<Provider, string> = {
 }
 
 /**
+ * Where a cancelled or failed Google/Apple sign-in comes back to: the sign-in
+ * page, which says what happened (authErrors.ts), still knowing where the
+ * visitor was heading. That can be the coupon page they came from, or the
+ * authorize request of an AI app they were connecting. Without it Better Auth
+ * uses its fixed `onAPIError.errorURL`, a bare /login, and the next try ends on
+ * the home page.
+ */
+export function failedSignInPath(callbackURL: string): string {
+    return callbackURL === '/'
+        ? '/login'
+        : `/login?next=${encodeURIComponent(callbackURL)}`
+}
+
+/**
  * Google + Apple buttons, shared by every auth page.
  *
  * The handler was previously duplicated in LoginPageClient and
@@ -71,7 +85,11 @@ export default function SocialSignIn({
             markSignupIntent(provider)
         }
         try {
-            const result = await signIn.social({ provider, callbackURL })
+            const result = await signIn.social({
+                provider,
+                callbackURL,
+                errorCallbackURL: failedSignInPath(callbackURL),
+            })
             if (result?.error) {
                 toast.error(
                     `Unable to continue with ${PROVIDER_LABEL[provider]}. Please try again.`,

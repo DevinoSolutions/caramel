@@ -69,6 +69,7 @@ describe('back to the page somebody signed up from', () => {
             expect(social).toHaveBeenCalledWith({
                 provider: 'google',
                 callbackURL: FROM,
+                errorCallbackURL: `/login?next=${encodeURIComponent(FROM)}`,
             }),
         )
     })

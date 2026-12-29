@@ -31,6 +31,7 @@ describe('SocialSignIn autoStart (extension provider deep-link)', () => {
         expect(socialMock).toHaveBeenCalledWith({
             provider: 'apple',
             callbackURL: '/',
+            errorCallbackURL: '/login',
         })
     })
 
@@ -46,6 +47,7 @@ describe('SocialSignIn autoStart (extension provider deep-link)', () => {
             expect(socialMock).toHaveBeenCalledWith({
                 provider: 'google',
                 callbackURL: '/welcome',
+                errorCallbackURL: '/login?next=%2Fwelcome',
             }),
         )
     })
