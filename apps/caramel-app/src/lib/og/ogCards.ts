@@ -150,7 +150,7 @@ const PAGE_CARDS = {
     'coupon-mcp-server': {
         type: 'docs',
         headline: 'Coupon code MCP server',
-        support: 'Connect Claude or ChatGPT to Caramel',
+        support: 'Connect an AI app to Caramel',
     },
     // The index of the agent guides names no single agent: general icon.
     'agent-setup': {

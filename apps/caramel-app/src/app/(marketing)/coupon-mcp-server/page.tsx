@@ -27,9 +27,9 @@ const origin = BASE_URL.replace(/\/+$/, '')
 const canonical = `${origin}${COUPON_MCP_PATH}`
 const checkedOn = formatComparisonDate(COUPON_MCP_CHECKED_ON)
 
-const title = 'Coupon Code MCP Server for Claude and ChatGPT | Caramel'
+const title = 'Coupon Code MCP Server for AI Apps | Caramel'
 const description =
-    "Connect Caramel's remote MCP server to Claude or ChatGPT to search coupon codes with trust labels. It needs a Caramel account, and you choose the permissions."
+    "Connect Caramel's remote MCP server to an AI app to search coupon codes with trust labels. It needs a Caramel account, and you choose the permissions."
 const card = ogCardMeta('coupon-mcp-server')
 
 export const metadata: Metadata = {

@@ -225,6 +225,10 @@ export default function CouponApiPage() {
                             {COUPON_API_BODY.sourcesLink}
                         </Link>
                         {COUPON_API_BODY.onwardAfter}
+                        <Link href="/coupon-mcp-server" className={inlineLink}>
+                            {COUPON_API_BODY.mcpLink}
+                        </Link>
+                        {COUPON_API_BODY.onwardEnd}
                     </p>
                     <p className="mt-6 text-sm text-gray-600 dark:text-gray-400">
                         {GUIDE_BODY.checkedOn}{' '}

@@ -31,7 +31,6 @@ import { BASE_URL } from '@/lib/env.client'
 import {
     ACCESS_TOKEN_TTL_SECONDS,
     MCP_RESOURCE,
-    MCP_TIERS,
     REFRESH_TOKEN_TTL_SECONDS,
     TIER_CONSENT_ROWS,
 } from '@/lib/mcp/oauthConfig'
@@ -99,10 +98,10 @@ export type CouponMcpSection = {
 
 export const COUPON_MCP_BODY = {
     heading: 'Coupon code MCP server: search Caramel codes from your AI app',
-    summary: `Add Caramel's remote MCP server, ${COUPON_MCP_URLS.mcp}, to Claude, ChatGPT or another AI app that can connect to a remote MCP server, sign in with your Caramel account, and the assistant can search Caramel's coupon codes by store, keyword or discount type. Codes from its store, search and single-code tools carry a trust label such as Verified or Unverified. The server needs a Caramel account and you choose what the app may do.`,
+    summary: `Add Caramel's remote MCP server, ${COUPON_MCP_URLS.mcp}, to Claude, ChatGPT or another AI app that can connect to a remote MCP server, sign in with your Caramel account, and the assistant can search Caramel's coupon codes by store, keyword or discount type. Codes from its store, search and single-code tools carry a trust label that says what Caramel has seen and how much that proves. The server needs a Caramel account and you choose what the app may do.`,
     jumpHeading: 'On this page',
     checkedNote:
-        ', against the live sign-in discovery documents and the code of the MCP server. No signed-in tool call was made for this page, so what it says about the tools is what their code does.',
+        ", against Caramel's live sign-in discovery documents and MCP server card.",
     groupsHeading: 'The permission groups',
     groupsLabels: { name: 'Group on the consent screen', meaning: 'Covers' },
     toolsHeading: 'The lookup tools',
@@ -132,15 +131,15 @@ export const COUPON_MCP_SECTIONS: readonly CouponMcpSection[] = [
         id: 'permissions',
         heading: 'Choose what the app may do',
         paragraphs: [
-            `Caramel has ${MCP_TIERS.length} permission groups. The consent screen lists the groups the app asked for and you tick the ones to grant. An app that Caramel recognizes starts with the groups it asked for ticked; an app it does not recognize starts with only "${FIRST_GROUP}" ticked. You can change the ticks either way.`,
-            `A tool outside the granted groups is not listed to the app, and calling it anyway is refused with SCOPE_MISSING. To add a group later, reconnect Caramel from the app's connector settings and tick it. The request_scopes tool tells the assistant to ask you for that.`,
+            `Caramel's permission groups are listed below. The consent screen lists the groups the app asked for and you tick the ones to grant. An app that Caramel recognizes starts with the groups it asked for ticked; an app it does not recognize starts with only "${FIRST_GROUP}" ticked, if it asked for it. You can change the ticks either way.`,
+            `A tool outside the granted groups is not listed to the app. In a Code Mode program, calling it anyway throws SCOPE_MISSING. To add a group later, reconnect Caramel from the app's connector settings and tick it. The request_scopes tool tells the assistant to ask you for that.`,
         ],
     },
     {
         id: 'look-up-codes',
         heading: 'Look up coupon codes',
         paragraphs: [
-            `The "${FIRST_GROUP}" group covers the lookup tools below. A tool that takes a store accepts a domain, a web address or the store's name; a domain is surest.`,
+            `The "${FIRST_GROUP}" group covers the lookup tools below. search_coupons and get_store_deals take a store as a domain, a web address or the store's name; the name has to match exactly one store Caramel lists, so a domain is surest. The tools that submit or request a store take a domain or web address only.`,
             `Code Mode, which the main address serves, exposes these as external_ functions inside one program. This one asks for five codes of a store and keeps the code and its trust label:`,
         ],
         code: `const deals = await external_get_store_deals({ store: "nike.com", limit: 5 })\nreturn deals.coupons.map(c => ({ code: c.code, trust: c.trust.label }))`,
@@ -149,7 +148,7 @@ export const COUPON_MCP_SECTIONS: readonly CouponMcpSection[] = [
         id: 'trust',
         heading: 'What the trust label means',
         paragraphs: [
-            `The codes that search_coupons, get_store_deals and get_coupon return carry trust: a label and one sentence about what it means, in place of the catalog's raw status. The labels are Verified, Unverified and Reported not working. A code the store limits to some products, categories or sellers carries a label such as Restrictions apply, Category-limited or Seller-specific, and is described as one that may not work for all carts.`,
+            `The codes that search_coupons, get_store_deals and get_coupon return carry trust: a label and one sentence about what it means, in place of the catalog's raw status. The main labels are Verified, Unverified and Reported not working. A code can also carry Verified with a minimum spend or Verified · may vary. A code the store limits to some products, categories or sellers carries a label such as Restrictions apply, Category-limited or Seller-specific, and is described as one that may not work for all carts.`,
             `Verified means either that Caramel checked that the store takes the code, or that a shopper used it successfully in the last 24 hours. Unverified means that no check has settled whether the store takes it: it may work and it has not been shown to fail. Reported not working means that shoppers recently reported that the code did not work.`,
             `The server's instructions ask the assistant to tell you the label and not to call an unverified code working or broken. A label describes what Caramel has seen; it does not mean the store accepts the code for your cart.`,
         ],
@@ -158,8 +157,8 @@ export const COUPON_MCP_SECTIONS: readonly CouponMcpSection[] = [
         id: 'two-surfaces',
         heading: 'Code Mode and the directory address',
         paragraphs: [
-            `The main address serves two tools instead of one per operation. search_tools lists the tools the connection can reach as TypeScript signatures, and execute_typescript runs a short TypeScript program in a sandbox that calls them. A program is stopped after ${N.programSeconds} seconds, or with CPU_BUDGET_EXCEEDED when it computes for more than ${N.cpuSeconds} seconds without awaiting a tool call. The sandbox heap is limited to ${N.sandboxMegabytes} MB, and a request body larger than ${N.maxBodyBytes} bytes is refused with HTTP 413.`,
-            `For directories and clients that want each tool listed by name, use ${COUPON_MCP_URLS.directory}. It lists each tool the connection has been granted by name instead of the two above.`,
+            `The main address serves search_tools and execute_typescript instead of a tool for each operation. search_tools lists the tools the connection can reach as TypeScript signatures, and execute_typescript runs a short TypeScript program in a sandbox that calls them. A program is stopped after ${N.programSeconds} seconds, or with CPU_BUDGET_EXCEEDED when it computes for more than ${N.cpuSeconds} seconds without awaiting a tool call. The sandbox heap is limited to ${N.sandboxMegabytes} MB, and a request body larger than ${N.maxBodyBytes} bytes is refused with HTTP 413.`,
+            `For clients that want each tool listed by name, use ${COUPON_MCP_URLS.directory}. It lists each tool the connection has been granted by name instead of search_tools and execute_typescript.`,
             `The endpoint, the transport and the sign-in metadata are also in one document at ${COUPON_MCP_URLS.serverCard}.`,
         ],
     },
@@ -167,15 +166,15 @@ export const COUPON_MCP_SECTIONS: readonly CouponMcpSection[] = [
         id: 'changes',
         heading: 'What an app can change, and what asks first',
         paragraphs: [
-            `With the "${TIER_CONSENT_ROWS[1]?.label ?? ''}" group an app can submit a code you found (it is listed as unverified until shoppers confirm it works, and there is a limit on codes submitted in a day), report whether a code worked or failed, ask Caramel to support a store, ask Caramel to collect codes from a coupon website, save or unsave a store, and change your profile or settings.`,
-            `Three tools ask first: delete_my_data, delete_account and disconnect. The first call is refused with CONFIRMATION_REQUIRED and a confirmToken. The assistant is meant to show you what the call does and repeat the call with the token only after you agree. A token confirms that one call with those exact arguments for that app, lives ${N.confirmMinutes} minutes and works once. A token handed out inside an execute_typescript program is refused inside that same program.`,
+            `With the "${TIER_CONSENT_ROWS[1]?.label ?? ''}" group an app can submit a code you found (it starts with the Unverified label until shoppers report that it worked, and there is a limit on codes submitted in a day), report whether a code worked or failed, ask Caramel to support a store, ask Caramel to collect codes from a coupon website, save or unsave a store, and change your profile or settings.`,
+            `delete_my_data, delete_account and disconnect ask first. The first call is refused with CONFIRMATION_REQUIRED and a confirmToken. The assistant is meant to show you what the call does and repeat the call with the token only after you agree, but the server cannot see whether you agreed. The consent screen's wording "asks each time" describes that two-step call, and it applies to the delete and disconnect actions, not to exporting your data. A token confirms that one call with those exact arguments for that app, lives ${N.confirmMinutes} minutes and works once. A token handed out inside an execute_typescript program is refused inside that same program.`,
         ],
     },
     {
         id: 'disconnect',
         heading: 'See and end a connection',
         paragraphs: [
-            `Your connected AI apps are listed under Connected AI apps on your profile, where you can disconnect one. The disconnect tool does the same from the assistant, after it asks you.`,
+            `Your connected AI apps are listed under Connected AI apps on your profile, where you can disconnect one. The disconnect tool does the same from the assistant, after the assistant is meant to ask you.`,
             `Caramel checks on each MCP request that the grant behind the access token is still live, and refuses a token issued before a disconnect, so a disconnected app stops on its next call. Access tokens last ${COUPON_MCP_TOKEN_DAYS.access} days and refresh tokens ${COUPON_MCP_TOKEN_DAYS.refresh} days while the grant stays live.`,
         ],
     },
@@ -247,18 +246,18 @@ export const COUPON_MCP_FAQ: ReadonlyArray<{
     },
     {
         question: 'Which AI apps can connect?',
-        answer: `An app that can add a remote MCP server over streamable HTTP and complete the OAuth sign-in. Caramel's docs name Claude and ChatGPT, and Claude Code adds the server with one command, shown above.`,
+        answer: `An app that can add a remote MCP server over streamable HTTP and complete the OAuth sign-in. Caramel's consent screen recognizes Claude and ChatGPT by name, and Claude Code adds the server with one command, shown above.`,
     },
     {
         question: 'How many codes does one call return?',
         answer: `search_coupons and get_store_deals return ${N.defaultLimit} codes when limit is not set and up to ${N.maxLimit} when it is. search_coupons also takes page, up to ${N.maxPage}.`,
     },
     {
-        question: 'Is a Verified code certain to work?',
-        answer: `No. The label describes what Caramel has seen: a check by Caramel, or a shopper's success in the last 24 hours. The store can still refuse the code for your cart.`,
+        question: 'Does a trust label mean a code works?',
+        answer: `No. A label describes what Caramel has seen: a check by Caramel, or a shopper's success in the last 24 hours. The store can still refuse the code for your cart.`,
     },
     {
         question: 'Can the assistant delete my data without asking?',
-        answer: `Not without two things: you granted the group that carries the tool, and you agreed after the assistant showed what the call does. Deleting your data or your account and disconnecting an app each ask first, with a confirmation token that lives ${N.confirmMinutes} minutes and works once.`,
+        answer: `The server refuses the first call and answers CONFIRMATION_REQUIRED with a one-use confirmation token that lives ${N.confirmMinutes} minutes. The assistant is meant to show you what the call does and repeat it only after you agree, but the server cannot see whether you agreed. Delete and account actions also need the matching permission group, so grant those groups only to an app you trust.`,
     },
 ]

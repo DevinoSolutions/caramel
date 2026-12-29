@@ -249,7 +249,7 @@ function buildCouponApiGuide(): MarkdownPageContent {
                 item =>
                     `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
             ),
-            `${markdownText(COUPON_API_BODY.onwardBefore)}${markdownLink(COUPON_API_BODY.agentLink, `${origin}/agent-setup`)}${markdownText(COUPON_API_BODY.onwardBetween)}${markdownLink(COUPON_API_BODY.sourcesLink, `${origin}/sources`)}${markdownText(COUPON_API_BODY.onwardAfter)}`,
+            `${markdownText(COUPON_API_BODY.onwardBefore)}${markdownLink(COUPON_API_BODY.agentLink, `${origin}/agent-setup`)}${markdownText(COUPON_API_BODY.onwardBetween)}${markdownLink(COUPON_API_BODY.sourcesLink, `${origin}/sources`)}${markdownText(COUPON_API_BODY.onwardAfter)}${markdownLink(COUPON_API_BODY.mcpLink, `${origin}/coupon-mcp-server`)}${markdownText(COUPON_API_BODY.onwardEnd)}`,
             markdownText(
                 `${GUIDE_BODY.checkedOn} ${formatComparisonDate(COUPON_API_CHECKED_ON)}${COUPON_API_BODY.checkedNote}`,
             ),

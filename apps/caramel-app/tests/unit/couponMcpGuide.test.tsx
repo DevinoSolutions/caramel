@@ -167,7 +167,7 @@ describe('/coupon-mcp-server states what the MCP code sets', () => {
         )
     })
 
-    it('a tool outside the grant is refused with SCOPE_MISSING and request_scopes names the way on', () => {
+    it('a tool outside the grant is not listed, a Code Mode call to it throws SCOPE_MISSING, and request_scopes names the way on', () => {
         const guard = flat('src/lib/mcp/guard.ts')
         expect(guard).toContain("code: 'SCOPE_MISSING'")
         expect(guard).toContain("next: { tool: 'request_scopes'")
@@ -283,7 +283,7 @@ describe('/coupon-mcp-server states what the MCP code sets', () => {
         expect(couponTools).toMatch(/\.regex\(\s*\/\^\\d\{1,18\}\$\//)
     })
 
-    it('the tools that change things are in the write group; only three confirm', () => {
+    it('the tools that change things are in the write group; only delete_my_data, delete_account and disconnect confirm', () => {
         const inCode = toolsInCode()
         const write = [
             'submit_coupon',
@@ -323,7 +323,7 @@ describe('/coupon-mcp-server states what the MCP code sets', () => {
         )
     })
 
-    it('Code Mode: two tools, 30 seconds, 1.5 seconds of CPU, 64 MB', () => {
+    it('Code Mode: search_tools and execute_typescript, 30 seconds, 1.5 seconds of CPU, 64 MB', () => {
         expect(codeMode).toContain('search_tools')
         expect(codeMode).toContain('execute_typescript')
         expect(number(codeMode, /CODE_MODE_TIMEOUT_MS = (\d+)_000/)).toBe(
@@ -435,7 +435,9 @@ describe('/coupon-mcp-server trust labels are the real ones', () => {
         )
         expect(failing.label).toBe('Reported not working')
         expect(failing.meaning).toContain('recently reported')
-        expect(text).toContain('Verified, Unverified and Reported not working')
+        expect(text).toContain(
+            'main labels are Verified, Unverified and Reported not working',
+        )
         expect(text).toContain('it may work and it has not been shown to fail')
     })
 
@@ -551,6 +553,36 @@ describe('/coupon-mcp-server page', () => {
         expect(words).not.toMatch(banned)
         expect(withoutGroups(mount().container.textContent ?? '')).not.toMatch(
             banned,
+        )
+    })
+
+    it('headline copy has no tool or group counts, no internal wording, no Verified, no client names in the title', async () => {
+        const headline = JSON.stringify([
+            metadata.title,
+            metadata.description,
+            COUPON_MCP_BODY.summary,
+            COUPON_MCP_FAQ,
+            COUPON_MCP_SECTIONS,
+            COUPON_MCP_BODY.checkedNote,
+        ])
+        expect(headline).not.toMatch(
+            /\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+) (tools?|permission groups?|groups?)\b|\bthe code (of|behind|says|does)\b|\btheir code\b|\btests?\b|\bfile\b/i,
+        )
+        // "Verified" is a product label: only the label list may use it.
+        const outsideLabels = JSON.stringify([
+            metadata.title,
+            metadata.description,
+            COUPON_MCP_BODY.summary,
+            COUPON_MCP_FAQ,
+            COUPON_MCP_SECTIONS.filter(s => s.id !== 'trust'),
+        ])
+        expect(outsideLabels).not.toMatch(/\bverified\b/i)
+        expect(
+            String(metadata.title) + String(metadata.description),
+        ).not.toMatch(/claude|chatgpt/i)
+        expect(String(metadata.description).length).toBeLessThanOrEqual(160)
+        expect(await getLlms().text()).not.toMatch(
+            /Coupon MCP server\]\([^)]*\): [^\n]*(Claude|ChatGPT)/,
         )
     })
 

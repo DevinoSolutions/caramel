@@ -65,8 +65,8 @@ const LLMS_TXT = `# Caramel
   it refuses a code, and what to change.
 - [Coupon code API](${origin}${COUPON_API_PATH}): the public coupon API for
   developers: parameters, response fields, rate limits and errors.
-- [Coupon MCP server](${origin}${COUPON_MCP_PATH}): connect Claude, ChatGPT or
-  another AI app to Caramel's MCP server: sign-in, permission groups, the
+- [Coupon MCP server](${origin}${COUPON_MCP_PATH}): connect an AI app to
+  Caramel's MCP server: sign-in, permission groups, the
   lookup tools, trust labels and limits.
 - [Agent setup](${origin}/agent-setup): onboard an AI coding agent; the
   machine-readable instructions are at ${origin}/agent-setup/prompt.md.
