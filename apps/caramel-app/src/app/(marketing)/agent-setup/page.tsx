@@ -146,7 +146,15 @@ export default function AgentSetupPage() {
                             <code className="break-words">
                                 <UrlBreakableText text={MCP_URL} />
                             </code>
-                            , which signs in with your {APP_NAME} account.
+                            , which signs in with your {APP_NAME} account. The
+                            permission groups and tools are on the{' '}
+                            <Link
+                                href="/coupon-mcp-server"
+                                className="text-caramel underline hover:no-underline"
+                            >
+                                coupon MCP server guide
+                            </Link>
+                            .
                         </li>
                         <li>
                             Nothing that needs a key. The browser extension

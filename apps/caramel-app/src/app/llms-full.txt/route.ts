@@ -27,6 +27,14 @@ import {
     COUPON_API_SECTIONS,
 } from '@/lib/seo/couponApiGuide'
 import {
+    COUPON_MCP_BODY,
+    COUPON_MCP_FAQ,
+    COUPON_MCP_GROUPS,
+    COUPON_MCP_PATH,
+    COUPON_MCP_SECTIONS,
+    COUPON_MCP_TOOLS,
+} from '@/lib/seo/couponMcpGuide'
+import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
     COMPARISON_FAQ,
@@ -105,6 +113,23 @@ const couponApiParameters = COUPON_API_PARAMETERS.map(
 const couponApiFields = COUPON_API_FIELDS.map(
     row => `- ${row.name}: ${row.meaning}`,
 ).join('\n')
+
+const couponMcpSections = COUPON_MCP_SECTIONS.map(
+    section =>
+        `### ${section.heading}\n\n${section.paragraphs.join('\n\n')}${section.code ? `\n\n${section.code}` : ''}`,
+).join('\n\n')
+
+const couponMcpGroups = COUPON_MCP_GROUPS.map(
+    row => `- ${row.name}: ${row.meaning}`,
+).join('\n')
+
+const couponMcpTools = COUPON_MCP_TOOLS.map(
+    row => `- ${row.name}: ${row.meaning}`,
+).join('\n')
+
+const couponMcpFaq = COUPON_MCP_FAQ.map(
+    item => `### ${item.question}\n\n${item.answer}`,
+).join('\n\n')
 
 const couponApiFaq = COUPON_API_FAQ.map(
     item => `### ${item.question}\n\n${item.answer}`,
@@ -211,6 +236,24 @@ ${couponApiFields}
 
 ${couponApiFaq}
 
+## ${COUPON_MCP_BODY.heading}
+
+The page: ${origin}${COUPON_MCP_PATH}
+
+${COUPON_MCP_BODY.summary}
+
+${couponMcpSections}
+
+### ${COUPON_MCP_BODY.groupsHeading}
+
+${couponMcpGroups}
+
+### ${COUPON_MCP_BODY.toolsHeading}
+
+${couponMcpTools}
+
+${couponMcpFaq}
+
 ## Key pages
 
 - [Home](${origin}/): what Caramel is and how it works.
@@ -226,6 +269,8 @@ ${couponApiFaq}
   message at a checkout means when it refuses a code, and what to change.
 - [Coupon code API](${origin}${COUPON_API_PATH}): the public coupon API for
   developers: parameters, response fields, rate limits and errors.
+- [Coupon MCP server](${origin}${COUPON_MCP_PATH}): connect an AI app to
+  Caramel's MCP server: sign-in, permission groups, lookup tools, trust labels.
 - [Coupons](${origin}/coupons): browse the full coupon catalog.
 - [Store coupon pages](${origin}/coupons/amazon.com): per-store codes, one page
   per store domain, e.g. /coupons/amazon.com or /coupons/nike.com.

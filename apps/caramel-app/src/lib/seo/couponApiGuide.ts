@@ -104,7 +104,9 @@ export const COUPON_API_BODY = {
     agentLink: 'how to set up Caramel for your agent',
     onwardBetween: ', or read where the codes come from on the ',
     sourcesLink: 'sources page',
-    onwardAfter: '.',
+    onwardAfter: '. To connect an AI app to your account, see the ',
+    mcpLink: 'coupon MCP server guide',
+    onwardEnd: '.',
 } as const
 
 export const COUPON_API_SECTIONS: readonly CouponApiSection[] = [

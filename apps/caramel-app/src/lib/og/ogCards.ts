@@ -147,6 +147,11 @@ const PAGE_CARDS = {
         headline: 'Coupon code API',
         support: 'Public JSON, no API key',
     },
+    'coupon-mcp-server': {
+        type: 'docs',
+        headline: 'Coupon code MCP server',
+        support: 'Connect an AI app to Caramel',
+    },
     // The index of the agent guides names no single agent: general icon.
     'agent-setup': {
         type: 'agent-setup',

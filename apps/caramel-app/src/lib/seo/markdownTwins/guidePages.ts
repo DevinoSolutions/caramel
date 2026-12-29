@@ -18,6 +18,14 @@ import {
     COUPON_API_SECTIONS,
 } from '@/lib/seo/couponApiGuide'
 import {
+    COUPON_MCP_BODY,
+    COUPON_MCP_CHECKED_ON,
+    COUPON_MCP_FAQ,
+    COUPON_MCP_GROUPS,
+    COUPON_MCP_SECTIONS,
+    COUPON_MCP_TOOLS,
+} from '@/lib/seo/couponMcpGuide'
+import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
     COMPARISON_FAQ,
@@ -178,6 +186,41 @@ function buildCodeRefusedGuide(): MarkdownPageContent {
     }
 }
 
+function buildCouponMcpGuide(): MarkdownPageContent {
+    const rows = (list: ReadonlyArray<{ name: string; meaning: string }>) =>
+        list
+            .map(
+                row =>
+                    `- ${markdownCode(row.name)}: ${markdownText(row.meaning)}`,
+            )
+            .join('\n')
+    return {
+        title: COUPON_MCP_BODY.heading,
+        summary: COUPON_MCP_BODY.summary,
+        body: [
+            ...COUPON_MCP_SECTIONS.flatMap(section => [
+                `## ${markdownText(section.heading)}`,
+                ...section.paragraphs.map(markdownText),
+                ...(section.code ? [`\`\`\`sh\n${section.code}\n\`\`\``] : []),
+            ]),
+            `## ${COUPON_MCP_BODY.groupsHeading}`,
+            rows(COUPON_MCP_GROUPS),
+            `## ${COUPON_MCP_BODY.toolsHeading}`,
+            rows(COUPON_MCP_TOOLS),
+            `${markdownLink(COUPON_MCP_BODY.installLead, `${origin}/apps`)} ${markdownText(COUPON_MCP_BODY.installBody)}`,
+            `## ${COUPON_MCP_BODY.faqHeading}`,
+            ...COUPON_MCP_FAQ.map(
+                item =>
+                    `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
+            ),
+            `${markdownText(COUPON_MCP_BODY.onwardBefore)}${markdownLink(COUPON_MCP_BODY.apiLink, `${origin}/coupon-api`)}${markdownText(COUPON_MCP_BODY.onwardBetween)}${markdownLink(COUPON_MCP_BODY.agentLink, `${origin}/agent-setup`)}${markdownText(COUPON_MCP_BODY.onwardAfter)}`,
+            markdownText(
+                `${GUIDE_BODY.checkedOn} ${formatComparisonDate(COUPON_MCP_CHECKED_ON)}${COUPON_MCP_BODY.checkedNote}`,
+            ),
+        ].join('\n\n'),
+    }
+}
+
 function buildCouponApiGuide(): MarkdownPageContent {
     const rows = (list: ReadonlyArray<{ name: string; meaning: string }>) =>
         list
@@ -206,7 +249,7 @@ function buildCouponApiGuide(): MarkdownPageContent {
                 item =>
                     `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
             ),
-            `${markdownText(COUPON_API_BODY.onwardBefore)}${markdownLink(COUPON_API_BODY.agentLink, `${origin}/agent-setup`)}${markdownText(COUPON_API_BODY.onwardBetween)}${markdownLink(COUPON_API_BODY.sourcesLink, `${origin}/sources`)}${markdownText(COUPON_API_BODY.onwardAfter)}`,
+            `${markdownText(COUPON_API_BODY.onwardBefore)}${markdownLink(COUPON_API_BODY.agentLink, `${origin}/agent-setup`)}${markdownText(COUPON_API_BODY.onwardBetween)}${markdownLink(COUPON_API_BODY.sourcesLink, `${origin}/sources`)}${markdownText(COUPON_API_BODY.onwardAfter)}${markdownLink(COUPON_API_BODY.mcpLink, `${origin}/coupon-mcp-server`)}${markdownText(COUPON_API_BODY.onwardEnd)}`,
             markdownText(
                 `${GUIDE_BODY.checkedOn} ${formatComparisonDate(COUPON_API_CHECKED_ON)}${COUPON_API_BODY.checkedNote}`,
             ),
@@ -383,6 +426,7 @@ export const guidePageBuilders = {
     '/compare/coupon-extensions': buildComparison,
     '/coupon-code-not-working': buildCodeRefusedGuide,
     '/coupon-api': buildCouponApiGuide,
+    '/coupon-mcp-server': buildCouponMcpGuide,
     '/coupons': buildCouponHub,
     '/coupons/stores': buildStoreDirectory,
 } satisfies Record<

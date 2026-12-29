@@ -10,6 +10,7 @@ import { DOCS_PATH } from '@/lib/marketing/docsContent'
 import { HOW_CARAMEL_TRIES } from '@/lib/marketing/howCaramelPicks'
 import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
 import { COUPON_API_PATH } from '@/lib/seo/couponApiGuide'
+import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import { SYRUP_GUIDE_PATH } from '@/lib/seo/syrupArchivedGuide'
@@ -64,6 +65,9 @@ const LLMS_TXT = `# Caramel
   it refuses a code, and what to change.
 - [Coupon code API](${origin}${COUPON_API_PATH}): the public coupon API for
   developers: parameters, response fields, rate limits and errors.
+- [Coupon MCP server](${origin}${COUPON_MCP_PATH}): connect an AI app to
+  Caramel's MCP server: sign-in, permission groups, the
+  lookup tools, trust labels and limits.
 - [Agent setup](${origin}/agent-setup): onboard an AI coding agent; the
   machine-readable instructions are at ${origin}/agent-setup/prompt.md.
 - [Coupon API](${origin}/api/coupons): public, read-only JSON; query with

@@ -212,6 +212,12 @@ export const DOCS_SECTIONS: ReadonlyArray<DocsSection> = [
         ],
         links: [
             {
+                label: 'Coupon MCP server guide',
+                href: '/coupon-mcp-server',
+                description:
+                    'the permission groups, lookup tools, trust labels and limits of the MCP server',
+            },
+            {
                 label: 'MCP server card',
                 href: '/.well-known/mcp/server-card.json',
                 description:
