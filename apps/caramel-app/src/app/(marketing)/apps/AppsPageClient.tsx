@@ -327,6 +327,13 @@ export default function AppsPageClient() {
                             >
                                 How to connect
                             </Link>
+                            {' · '}
+                            <Link
+                                href="/coupon-mcp-server"
+                                className="text-caramel underline hover:no-underline"
+                            >
+                                What the AI can do
+                            </Link>
                         </p>
                     </section>
                 )}
