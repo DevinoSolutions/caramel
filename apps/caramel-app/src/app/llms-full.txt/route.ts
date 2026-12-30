@@ -35,6 +35,13 @@ import {
     COUPON_MCP_TOOLS,
 } from '@/lib/seo/couponMcpGuide'
 import {
+    COUPON_SAVINGS_BODY,
+    COUPON_SAVINGS_FAQ,
+    COUPON_SAVINGS_PATH,
+    COUPON_SAVINGS_PLACES,
+    COUPON_SAVINGS_SECTIONS,
+} from '@/lib/seo/couponSavingsGuide'
+import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
     COMPARISON_FAQ,
@@ -128,6 +135,18 @@ const couponMcpTools = COUPON_MCP_TOOLS.map(
 ).join('\n')
 
 const couponMcpFaq = COUPON_MCP_FAQ.map(
+    item => `### ${item.question}\n\n${item.answer}`,
+).join('\n\n')
+
+const couponSavingsSections = COUPON_SAVINGS_SECTIONS.map(
+    section => `### ${section.heading}\n\n${section.paragraphs.join('\n\n')}`,
+).join('\n\n')
+
+const couponSavingsPlaces = COUPON_SAVINGS_PLACES.map(
+    row => `- ${row.name}: ${row.meaning}`,
+).join('\n')
+
+const couponSavingsFaq = COUPON_SAVINGS_FAQ.map(
     item => `### ${item.question}\n\n${item.answer}`,
 ).join('\n\n')
 
@@ -254,6 +273,20 @@ ${couponMcpTools}
 
 ${couponMcpFaq}
 
+## ${COUPON_SAVINGS_BODY.heading}
+
+The page: ${origin}${COUPON_SAVINGS_PATH}
+
+${COUPON_SAVINGS_BODY.summary}
+
+### ${COUPON_SAVINGS_BODY.placesHeading}
+
+${couponSavingsPlaces}
+
+${couponSavingsSections}
+
+${couponSavingsFaq}
+
 ## Key pages
 
 - [Home](${origin}/): what Caramel is and how it works.
@@ -271,6 +304,8 @@ ${couponMcpFaq}
   developers: parameters, response fields, rate limits and errors.
 - [Coupon MCP server](${origin}${COUPON_MCP_PATH}): connect an AI app to
   Caramel's MCP server: sign-in, permission groups, lookup tools, trust labels.
+- [Coupon savings tracker](${origin}${COUPON_SAVINGS_PATH}): how Caramel adds
+  up what its codes saved you, where the total shows and what sync uploads.
 - [Coupons](${origin}/coupons): browse the full coupon catalog.
 - [Store coupon pages](${origin}/coupons/amazon.com): per-store codes, one page
   per store domain, e.g. /coupons/amazon.com or /coupons/nike.com.

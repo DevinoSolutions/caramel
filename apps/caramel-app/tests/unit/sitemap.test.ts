@@ -290,13 +290,14 @@ describe('sitemap.ts — store entries are canonical, lowercase, deduped, policy
         ).toBe(false)
         // 8 marketing routes (incl. /terms) + /faq + /docs +
         // /compare/coupon-extensions + /honey-extension + /syrup-archived +
-        // /coupon-code-not-working + /coupon-api + /coupon-mcp-server + /agent-setup + one page per agent guide
-        expect(entries.length).toBe(17 + AGENT_GUIDES.length)
+        // /coupon-code-not-working + /coupon-api + /coupon-mcp-server + /coupon-savings-tracker + /agent-setup + one page per agent guide
+        expect(entries.length).toBe(18 + AGENT_GUIDES.length)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/compare/coupon-extensions`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/honey-extension`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/coupon-code-not-working`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/coupon-api`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/coupon-mcp-server`)
+        expect(urlsOf(entries)).toContain(`${ORIGIN}/coupon-savings-tracker`)
     })
 })
 

@@ -152,6 +152,11 @@ const PAGE_CARDS = {
         headline: 'Coupon code MCP server',
         support: 'Connect an AI app to Caramel',
     },
+    'coupon-savings-tracker': {
+        type: 'help',
+        headline: 'Coupon savings tracker',
+        support: 'See what your codes saved you',
+    },
     // The index of the agent guides names no single agent: general icon.
     'agent-setup': {
         type: 'agent-setup',

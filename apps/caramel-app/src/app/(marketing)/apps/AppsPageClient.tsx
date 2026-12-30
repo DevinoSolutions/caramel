@@ -184,6 +184,7 @@ const RELATED_LINKS = [
     { href: '/coupons', label: 'Browse coupons' },
     { href: '/supported-stores', label: 'Supported stores' },
     { href: '/pricing', label: 'Is Caramel free?' },
+    { href: '/coupon-savings-tracker', label: 'Coupon savings tracker' },
     { href: '/support', label: 'Support' },
 ] as const
 
