@@ -23,6 +23,7 @@ import { SurfaceProvider } from '@/lib/surface/SurfaceProvider'
 import { cleanup, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // /coupon-savings-tracker states numbers, conditions and what sync uploads.
@@ -36,6 +37,8 @@ vi.mock('@/lib/analytics/growthEvents', () => ({ trackGrowthEvent: vi.fn() }))
 afterEach(cleanup)
 
 const APP_ROOT = resolve(__dirname, '../..')
+// The extension is a sibling app: the web image does not contain it, so it is
+// only ever reached by a path built at run time, never by a static import.
 const EXT_ROOT = resolve(APP_ROOT, '../caramel-extension')
 const read = (root: string, path: string): string =>
     readFileSync(resolve(root, path), 'utf8')
@@ -142,10 +145,12 @@ describe('/coupon-savings-tracker states what the extension and the app do', () 
             baseUrl: 'https://grabcaramel.com',
             trustedOrigins: [],
         })
-        const { formatSavingsTotal } =
-            (await import('../../../caramel-extension/popup-core.js')) as {
-                formatSavingsTotal: (list: unknown[]) => string
-            }
+        const { formatSavingsTotal } = (await import(
+            /* @vite-ignore */ pathToFileURL(resolve(EXT_ROOT, 'popup-core.js'))
+                .href
+        )) as {
+            formatSavingsTotal: (list: unknown[]) => string
+        }
         expect(
             formatSavingsTotal([
                 { amount: 5, currency: 'USD' },
