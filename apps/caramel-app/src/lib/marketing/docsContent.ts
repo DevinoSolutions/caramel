@@ -143,6 +143,12 @@ export const DOCS_SECTIONS: ReadonlyArray<DocsSection> = [
                 href: '/coupons',
                 description: 'browse the full coupon catalog',
             },
+            {
+                label: 'Coupon savings tracker',
+                href: '/coupon-savings-tracker',
+                description:
+                    'how Caramel adds up what its codes saved you, and what sync uploads',
+            },
         ],
     },
     {
