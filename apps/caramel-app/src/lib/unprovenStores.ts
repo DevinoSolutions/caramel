@@ -16,7 +16,8 @@ import type { CouponStatus } from './coupons'
  * Display only: the catalog keeps its `valid`, and the store page's index
  * verdict still counts it. New checks at such a store already store `valid`
  * only for a code that took money off. Take a store off this list once its
- * codes have been checked again that way.
+ * codes have been checked again that way. Taken off on 2026-12-30: movavi.com (6 of
+ * 6) and zgallerie.com (39 of 39), every `valid` there took money off.
  */
 export const STORES_THAT_ACCEPT_ANY_CODE: readonly string[] = [
     'allivet.com',
@@ -33,11 +34,9 @@ export const STORES_THAT_ACCEPT_ANY_CODE: readonly string[] = [
     'keds.com',
     'lacoste.com',
     'lulus.com',
-    'movavi.com',
     'regatta.com',
     'rosettastone.com',
     'smartbuyglasses.com',
-    'zgallerie.com',
 ]
 
 function acceptsAnyCode(site: string): boolean {

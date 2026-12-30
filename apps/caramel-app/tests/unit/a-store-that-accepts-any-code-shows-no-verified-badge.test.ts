@@ -70,14 +70,17 @@ describe('a store that also accepted a made-up code', () => {
     )
 
     // Some of their codes passed a check in the store's own cart API, or took
-    // money off in an earlier one.
+    // money off in an earlier one. At movavi.com and zgallerie.com every code
+    // was checked again and took money off (2026-12-30).
     it.each([
         'beginningboutique.com',
         'ford.com',
         'hellofresh.com',
+        'movavi.com',
         'petcarerx.com',
         'spirithalloween.com',
         'wearewild.com',
+        'zgallerie.com',
     ])('%s keeps its badges: not every code there is unproven', store => {
         expect(shopperStatus(store, 'valid')).toBe('valid')
     })

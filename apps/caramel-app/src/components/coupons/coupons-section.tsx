@@ -366,7 +366,7 @@ export default function CouponsSection({
                 the LCP) until hydration — mobile LCP 4.7-8.6 s. CSS,
                 transform only, paints on the first frame. */}
             <div className="hero-enter mb-8 text-center">
-                <h1 className="from-caramel dark:to-caramel mb-4 bg-gradient-to-r to-orange-600 bg-clip-text text-5xl font-extrabold text-transparent sm:text-3xl md:text-4xl dark:from-orange-400">
+                <h1 className="from-caramel dark:to-caramel mb-3 bg-gradient-to-r to-orange-600 bg-clip-text pb-1 text-5xl font-extrabold text-transparent sm:text-3xl md:text-4xl dark:from-orange-400">
                     {heroTitle}
                 </h1>
                 {heroSubtitle ? (

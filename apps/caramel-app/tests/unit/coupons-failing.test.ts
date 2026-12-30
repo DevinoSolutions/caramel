@@ -329,6 +329,13 @@ function beforeOrderBy(sql: string): string {
     return sql.slice(0, sql.indexOf('ORDER BY'))
 }
 
+/** Which rows a query keeps: its innermost WHERE, without the columns it reads. */
+function rowFilter(sql: string): string {
+    const until = sql.includes('ORDER BY') ? beforeOrderBy(sql) : sql
+    expect(until).toContain('WHERE')
+    return until.slice(until.lastIndexOf('WHERE'))
+}
+
 describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', () => {
     it('listStoreCoupons orders the failing flag first, then the ranking order', async () => {
         await listStoreCoupons('example.com', 20)
@@ -487,8 +494,8 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
         await listCoupons({ limit: 10, skip: 0 })
 
         for (const q of capturedQueries) {
-            expect(beforeOrderBy(q.sql)).not.toContain('source_dropped_at')
-            expect(beforeOrderBy(q.sql)).not.toContain('coupon_signals')
+            expect(rowFilter(q.sql)).not.toContain('source_dropped_at')
+            expect(rowFilter(q.sql)).not.toContain('coupon_signals')
         }
     })
 

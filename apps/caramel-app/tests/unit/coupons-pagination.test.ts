@@ -91,12 +91,15 @@ function listQuery() {
     return q!
 }
 
-/** LIMIT and OFFSET are the last two bound parameters of the list query. */
+/** The two parameters bound at `LIMIT ? OFFSET ?`, wherever they stand in the list query. */
 function limitAndOffset() {
-    const { values } = listQuery()
+    const { sql, values } = listQuery()
+    const at = sql.search(/LIMIT \? OFFSET \?/)
+    expect(at).toBeGreaterThan(-1)
+    const first = sql.slice(0, at).split('?').length - 1
     return {
-        limit: values[values.length - 2],
-        offset: values[values.length - 1],
+        limit: values[first],
+        offset: values[first + 1],
     }
 }
 

@@ -9,6 +9,7 @@ import {
 import { BASE_URL } from '@/lib/env.client'
 import { HOME_OG_CARD_ID, ogCardMeta } from '@/lib/og/ogCards'
 import { LLMS_TXT_ALTERNATE_TYPES } from '@/lib/seo/llmsTxtAlternate'
+import { TRANSLATED_PAGE_GUARD_SCRIPT } from '@/lib/translatedPageGuard'
 import '@/styles/globals.css'
 import type { Metadata, Viewport } from 'next'
 import { ReactNode } from 'react'
@@ -168,6 +169,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         // list before React hydrates.
         <html lang="en" suppressHydrationWarning>
             <head>
+                <script
+                    dangerouslySetInnerHTML={{
+                        __html: TRANSLATED_PAGE_GUARD_SCRIPT,
+                    }}
+                />
                 <script
                     dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
                 />

@@ -22,6 +22,7 @@ import {
     type ExtensionSignupAttribution,
 } from '@/lib/auth/extensionSignupAttribution'
 import { codeVerifierMatchesChallenge } from '@/lib/auth/nativeAppPkce'
+import { providerFetch } from '@/lib/auth/providerFetch'
 import { env } from '@/lib/env'
 import { BASE_URL } from '@/lib/env.client'
 import { NextResponse } from 'next/server'
@@ -166,7 +167,7 @@ export const POST = withRoute(
                 }
 
                 // Exchange code for tokens
-                const tokenResponse = await fetch(
+                const tokenResponse = await providerFetch(
                     'https://oauth2.googleapis.com/token',
                     {
                         method: 'POST',
@@ -207,7 +208,7 @@ export const POST = withRoute(
                 const { access_token, id_token } = tokens
 
                 // Get user info from Google
-                const userInfoResponse = await fetch(
+                const userInfoResponse = await providerFetch(
                     'https://www.googleapis.com/oauth2/v2/userinfo',
                     {
                         headers: {
@@ -287,7 +288,7 @@ export const POST = withRoute(
                 // Exchange code for tokens with Apple
                 // IMPORTANT: Use intermediateRedirectUri, not the extension redirectUri
                 // Apple requires the redirect_uri in token exchange to match the authorization request
-                const tokenResponse = await fetch(
+                const tokenResponse = await providerFetch(
                     'https://appleid.apple.com/auth/token',
                     {
                         method: 'POST',
