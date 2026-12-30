@@ -281,6 +281,60 @@ describe('/coupon-savings-tracker states what the extension and the app do', () 
     })
 })
 
+describe('/coupon-savings-tracker wording matches the narrower rules', () => {
+    const copy = JSON.stringify([COUPON_SAVINGS_SECTIONS, COUPON_SAVINGS_FAQ])
+    it('a plain dollar sign is recorded as US dollars, and an unknown mark as XXX', () => {
+        const domUtils = flat(EXT_ROOT, 'dom-utils.js')
+        expect(domUtils).toContain(
+            "if (!marker || marker === '$' || marker === 'US$') return 'USD'",
+        )
+        expect(domUtils).toContain("return 'XXX'")
+        expect(copy).toContain('A plain dollar sign is recorded as US dollars')
+    })
+    it('the baseline is the smallest earlier amount at or above the new total', () => {
+        expect(runner).toContain('caramelBaselineFor(')
+        expect(flat(EXT_ROOT, 'dom-utils.js')).toMatch(
+            /export function caramelBaselineFor/,
+        )
+        expect(copy).toContain(
+            'smallest earlier amount that is still at or above the new total',
+        )
+    })
+    it('the device copy of the account setting is written by the popup switch, the popup-open refresh and the 403 handler', () => {
+        expect(settingsView).toContain(
+            'await caramelSetSettings({ syncSavings: enabled })',
+        )
+        expect(popupCore).toMatch(
+            /caramelSetSettings\(\{ syncSavings: data\.savingsSyncEnabled,? \}\)/,
+        )
+        expect(base).toContain('caramelSetSettings({ syncSavings: false })')
+        expect(copy).toContain(
+            'the next time you open the popup after switching it on in your profile',
+        )
+    })
+    it('over the cap, copied or refused entries go first and then the oldest remaining', () => {
+        const trim = fnBlock(base, 'function _caramelTrimSavings')
+        expect(
+            trim.indexOf('keep[i].synced || keep[i].syncRejected'),
+        ).toBeLessThan(trim.indexOf('keep.slice(0, CARAMEL_SAVINGS_MAX)'))
+        expect(copy).toContain(
+            'if that is still not enough the oldest remaining ones are dropped',
+        )
+    })
+    it('deleting the account removes the savings too, and the page says so', () => {
+        expect(dataPrivacy).toContain(
+            'removes all your Caramel data (savings, followed stores, reports)',
+        )
+        expect(schema).toMatch(/model SavingsEvent \{[^}]*onDelete: Cascade/)
+        expect(copy).toContain('or delete your account')
+        expect(dataPrivacy).toContain('title="Data & privacy"')
+    })
+    it('does not claim a live verification or that Caramel does not see the order', () => {
+        expect(COUPON_SAVINGS_BODY.checkedNote).not.toMatch(/live/i)
+        expect(copy).not.toMatch(/does not see your order/i)
+    })
+})
+
 describe('/coupon-savings-tracker page', () => {
     it('has one h1, a self-canonical and an answer-first summary', () => {
         const { container } = mount()
