@@ -12,6 +12,7 @@ import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
 import { COUPON_API_PATH } from '@/lib/seo/couponApiGuide'
 import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
+import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import { SYRUP_GUIDE_PATH } from '@/lib/seo/syrupArchivedGuide'
@@ -71,6 +72,9 @@ const LLMS_TXT = `# Caramel
   lookup tools, trust labels and limits.
 - [Coupon savings tracker](${origin}${COUPON_SAVINGS_PATH}): how Caramel adds
   up what its codes saved you, where the total shows and what sync uploads.
+- [Submit a coupon code](${origin}${COUPON_SUBMIT_PATH}): add a code you know
+  to a store's page: the form's checks, the code format, the daily limit and
+  what Unverified means.
 - [Agent setup](${origin}/agent-setup): onboard an AI coding agent; the
   machine-readable instructions are at ${origin}/agent-setup/prompt.md.
 - [Coupon API](${origin}/api/coupons): public, read-only JSON; query with

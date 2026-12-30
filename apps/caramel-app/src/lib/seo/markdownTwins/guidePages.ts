@@ -33,6 +33,13 @@ import {
     COUPON_SAVINGS_SECTIONS,
 } from '@/lib/seo/couponSavingsGuide'
 import {
+    COUPON_SUBMIT_BODY,
+    COUPON_SUBMIT_CHECKED_ON,
+    COUPON_SUBMIT_CHECKS,
+    COUPON_SUBMIT_FAQ,
+    COUPON_SUBMIT_SECTIONS,
+} from '@/lib/seo/couponSubmitGuide'
+import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
     COMPARISON_FAQ,
@@ -178,7 +185,7 @@ function buildCodeRefusedGuide(): MarkdownPageContent {
                 item =>
                     `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
             ),
-            `${markdownText(CODE_REFUSED_BODY.onwardBefore)}${markdownLink(CODE_REFUSED_BODY.directoryLink, `${origin}${directoryPath()}`)}${markdownText(CODE_REFUSED_BODY.onwardAfter)}`,
+            `${markdownText(CODE_REFUSED_BODY.onwardBefore)}${markdownLink(CODE_REFUSED_BODY.directoryLink, `${origin}${directoryPath()}`)}${markdownText(CODE_REFUSED_BODY.onwardBetween)}${markdownLink(CODE_REFUSED_BODY.submitLink, `${origin}/submit-coupon-code`)}${markdownText(CODE_REFUSED_BODY.onwardAfter)}`,
             `## ${GUIDE_BODY.sourcesHeading}`,
             markdownText(
                 `${GUIDE_BODY.checkedOn} ${formatComparisonDate(CODE_REFUSED_CHECKED_ON)}${CODE_REFUSED_BODY.sourceNote}`,
@@ -251,6 +258,34 @@ function buildCouponSavingsGuide(): MarkdownPageContent {
             `${markdownText(COUPON_SAVINGS_BODY.onwardBefore)}${markdownLink(COUPON_SAVINGS_BODY.refusedLink, `${origin}/coupon-code-not-working`)}${markdownText(COUPON_SAVINGS_BODY.onwardBetween)}${markdownLink(COUPON_SAVINGS_BODY.docsLink, `${origin}/docs`)}${markdownText(COUPON_SAVINGS_BODY.onwardAfter)}`,
             markdownText(
                 `${GUIDE_BODY.checkedOn} ${formatComparisonDate(COUPON_SAVINGS_CHECKED_ON)}${COUPON_SAVINGS_BODY.checkedNote}`,
+            ),
+        ].join('\n\n'),
+    }
+}
+
+function buildCouponSubmitGuide(): MarkdownPageContent {
+    return {
+        title: COUPON_SUBMIT_BODY.heading,
+        summary: COUPON_SUBMIT_BODY.summary,
+        body: [
+            `## ${COUPON_SUBMIT_BODY.placesHeading}`,
+            COUPON_SUBMIT_CHECKS.map(
+                row =>
+                    `- ${markdownText(row.name)}: ${markdownText(row.meaning)}`,
+            ).join('\n'),
+            ...COUPON_SUBMIT_SECTIONS.flatMap(section => [
+                `## ${markdownText(section.heading)}`,
+                ...section.paragraphs.map(markdownText),
+            ]),
+            `${markdownLink(COUPON_SUBMIT_BODY.installLead, `${origin}/apps`)} ${markdownText(COUPON_SUBMIT_BODY.installBody)}`,
+            `## ${COUPON_SUBMIT_BODY.faqHeading}`,
+            ...COUPON_SUBMIT_FAQ.map(
+                item =>
+                    `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
+            ),
+            `${markdownText(COUPON_SUBMIT_BODY.onwardBefore)}${markdownLink(COUPON_SUBMIT_BODY.refusedLink, `${origin}/coupon-code-not-working`)}${markdownText(COUPON_SUBMIT_BODY.onwardBetween)}${markdownLink(COUPON_SUBMIT_BODY.savingsLink, `${origin}/coupon-savings-tracker`)}${markdownText(COUPON_SUBMIT_BODY.onwardAfter)}`,
+            markdownText(
+                `${GUIDE_BODY.checkedOn} ${formatComparisonDate(COUPON_SUBMIT_CHECKED_ON)}${COUPON_SUBMIT_BODY.checkedNote}`,
             ),
         ].join('\n\n'),
     }
@@ -463,6 +498,7 @@ export const guidePageBuilders = {
     '/coupon-api': buildCouponApiGuide,
     '/coupon-mcp-server': buildCouponMcpGuide,
     '/coupon-savings-tracker': buildCouponSavingsGuide,
+    '/submit-coupon-code': buildCouponSubmitGuide,
     '/coupons': buildCouponHub,
     '/coupons/stores': buildStoreDirectory,
 } satisfies Record<

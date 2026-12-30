@@ -5,6 +5,7 @@ import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
 import { COUPON_API_PATH } from '@/lib/seo/couponApiGuide'
 import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
+import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import { canAdvertiseInstall } from '@/lib/surface/detectSurface'
@@ -34,6 +35,7 @@ const productLinks = [
     { name: 'Coupon code API', url: COUPON_API_PATH },
     { name: 'Coupon MCP server', url: COUPON_MCP_PATH },
     { name: 'Coupon savings tracker', url: COUPON_SAVINGS_PATH },
+    { name: 'Submit a coupon code', url: COUPON_SUBMIT_PATH },
     { name: 'For AI agents', url: '/agent-setup' },
 ]
 

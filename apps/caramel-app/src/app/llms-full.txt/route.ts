@@ -42,6 +42,13 @@ import {
     COUPON_SAVINGS_SECTIONS,
 } from '@/lib/seo/couponSavingsGuide'
 import {
+    COUPON_SUBMIT_BODY,
+    COUPON_SUBMIT_CHECKS,
+    COUPON_SUBMIT_FAQ,
+    COUPON_SUBMIT_PATH,
+    COUPON_SUBMIT_SECTIONS,
+} from '@/lib/seo/couponSubmitGuide'
+import {
     COMPARED_EXTENSIONS,
     COMPARISON_CHECKED_ON,
     COMPARISON_FAQ,
@@ -147,6 +154,18 @@ const couponSavingsPlaces = COUPON_SAVINGS_PLACES.map(
 ).join('\n')
 
 const couponSavingsFaq = COUPON_SAVINGS_FAQ.map(
+    item => `### ${item.question}\n\n${item.answer}`,
+).join('\n\n')
+
+const couponSubmitSections = COUPON_SUBMIT_SECTIONS.map(
+    section => `### ${section.heading}\n\n${section.paragraphs.join('\n\n')}`,
+).join('\n\n')
+
+const couponSubmitChecks = COUPON_SUBMIT_CHECKS.map(
+    row => `- ${row.name}: ${row.meaning}`,
+).join('\n')
+
+const couponSubmitFaq = COUPON_SUBMIT_FAQ.map(
     item => `### ${item.question}\n\n${item.answer}`,
 ).join('\n\n')
 
@@ -287,6 +306,20 @@ ${couponSavingsSections}
 
 ${couponSavingsFaq}
 
+## ${COUPON_SUBMIT_BODY.heading}
+
+The page: ${origin}${COUPON_SUBMIT_PATH}
+
+${COUPON_SUBMIT_BODY.summary}
+
+### ${COUPON_SUBMIT_BODY.placesHeading}
+
+${couponSubmitChecks}
+
+${couponSubmitSections}
+
+${couponSubmitFaq}
+
 ## Key pages
 
 - [Home](${origin}/): what Caramel is and how it works.
@@ -306,6 +339,9 @@ ${couponSavingsFaq}
   Caramel's MCP server: sign-in, permission groups, lookup tools, trust labels.
 - [Coupon savings tracker](${origin}${COUPON_SAVINGS_PATH}): how Caramel adds
   up what its codes saved you, where the total shows and what sync uploads.
+- [Submit a coupon code](${origin}${COUPON_SUBMIT_PATH}): add a code you know
+  to a store's page: the form's checks, the code format, the daily limit and
+  what Unverified means.
 - [Coupons](${origin}/coupons): browse the full coupon catalog.
 - [Store coupon pages](${origin}/coupons/amazon.com): per-store codes, one page
   per store domain, e.g. /coupons/amazon.com or /coupons/nike.com.

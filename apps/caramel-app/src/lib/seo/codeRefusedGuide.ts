@@ -289,7 +289,9 @@ export const CODE_REFUSED_BODY = {
     faqHeading: 'Questions people ask',
     onwardBefore: 'Looking for a code for one shop? See the ',
     directoryLink: 'store directory',
-    onwardAfter: '.',
+    onwardBetween: '. Know a code that works? Read ',
+    submitLink: 'how to submit a coupon code',
+    onwardAfter: ' on its store page.',
 } as const
 
 export const CODE_REFUSED_FAQ: ReadonlyArray<{

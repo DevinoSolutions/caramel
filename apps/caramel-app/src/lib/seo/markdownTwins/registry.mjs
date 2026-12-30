@@ -13,6 +13,7 @@ export const MARKDOWN_TWIN_PATHS = [
     '/coupon-api',
     '/coupon-mcp-server',
     '/coupon-savings-tracker',
+    '/submit-coupon-code',
     '/coupons',
     '/coupons/stores',
     '/coupons/:store',

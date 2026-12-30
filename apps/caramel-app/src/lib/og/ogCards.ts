@@ -157,6 +157,11 @@ const PAGE_CARDS = {
         headline: 'Coupon savings tracker',
         support: 'See what your codes saved you',
     },
+    'submit-coupon-code': {
+        type: 'help',
+        headline: 'Submit a coupon code',
+        support: 'Add one to a store on Caramel',
+    },
     // The index of the agent guides names no single agent: general icon.
     'agent-setup': {
         type: 'agent-setup',
