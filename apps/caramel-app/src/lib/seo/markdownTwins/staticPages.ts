@@ -48,8 +48,8 @@ function heading(value: string): string {
 function buildHome(): MarkdownPageContent {
     const hero = HOME_HERO_COPY
     return {
-        title: `${hero.welcome} ${HOME_WORDMARK_ALT}`,
-        summary: `${hero.summaryStart} ${hero.openSource} ${hero.and} ${hero.privacyFirst} ${hero.summaryMain} ${hero.withoutSelling} ${hero.or} ${hero.commissions}.`,
+        title: `${HOME_WORDMARK_ALT}: ${hero.headline}`,
+        summary: `${hero.summary} ${hero.alternativeStart} ${hero.openSource} ${hero.and} ${hero.privacyFirst} ${hero.alternativeEnd} ${hero.note}`,
         body: [
             markdownLink(hero.install, `${origin}/apps`),
             heading(HOME_FEATURES_COPY.heading),

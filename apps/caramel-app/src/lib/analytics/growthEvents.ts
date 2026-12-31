@@ -30,6 +30,7 @@ export type InstallCtaPlacement =
     | 'compare_extensions'
     | 'honey_extension'
     | 'syrup_archived'
+    | 'home_hero'
     | 'pricing_card'
     | 'code_refused_guide'
     | 'coupon_api_guide'

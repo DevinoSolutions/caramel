@@ -27,7 +27,8 @@ import { HOME_HERO_COPY, HOME_WORDMARK_ALT } from '@/lib/marketing/homeContent'
 // scrolled out of view via an IntersectionObserver.
 
 import AgentSetupPill from '@/components/growth/AgentSetupPill'
-import InstallSurfaceGate from '@/components/growth/InstallSurfaceGate'
+import HeroInstallCta from '@/components/growth/HeroInstallCta'
+import { GITHUB_REPO_URL } from '@/lib/brandLinks'
 import { ThemeContext } from '@/lib/contexts'
 import {
     formatStat,
@@ -508,173 +509,91 @@ export default function HeroSection() {
                         easing as before, transform-only (see globals.css for
                         why the fade had to go); reduced motion is honoured by
                         the stylesheet. framer stays for the stat tickets, tap and loops. */}
-                    {/* lg:w-full on the h1 and on the wordmark's wrapper
-                        (2026-09-26): below lg the wordmark is `w-full`, and
-                        both of its ancestors were shrink-to-fit, so until the
-                        PNG had downloaded that 100% had nothing to resolve
-                        against and the image laid out at 0×0. When it arrived
-                        the heading grew ~92px and the vertically centred hero
-                        block jumped: PageSpeed's whole mobile CLS (0.098).
-                        Full-width ancestors give it its final size from the
-                        first frame; every loaded position is unchanged, since
-                        both boxes centre their content on the same axis. */}
-                    <h1 className="hero-enter mb-6 flex flex-col items-start text-5xl font-bold tracking-tight md:text-3xl lg:w-full lg:items-center lg:text-4xl">
-                        <div className="mb-4 text-gray-700 dark:text-white">
-                            {HOME_HERO_COPY.welcome}
-                        </div>
-                        <div
-                            className="hero-enter-scale relative lg:w-full"
-                            style={{ animationDelay: '0.3s' }}
-                        >
-                            {/* unoptimized on purpose: the wordmark is a 40KB
-                                PNG, and a large width makes the optimizer build
-                                a w=3840 variant ON the LCP critical path — a
-                                cold-cache sharp conversion that starves 2-core
-                                CI runners (nav e2e flakes) for zero visual
-                                gain. Static serve is instant and cacheable. */}
-                            {/* 1830×467 = the PNG's real pixel size. It was
-                                declared 2000×2000, so until the file decoded
-                                the browser reserved a SQUARE box (~448px tall
-                                on phones) that then collapsed to a 3.9:1 strip
-                                — the largest single layout shift on the page
-                                (PageSpeed mobile CLS 0.10). The CSS width
-                                rules are unchanged, so the rendered size is
-                                identical once loaded. fetchPriority="high"
-                                stamps the img AND its preload so the LCP
-                                image is fetched ahead of the store logos the
-                                page also preloads. */}
-                            {/* alt completes the h1: the wordmark IS the rest of
-                                the heading, so crawlers (which count img alt
-                                inside an h1) read "Welcome to Caramel — the
-                                open-source coupon extension" instead of a bare
-                                "Welcome to". Alt text is not rendered. */}
-                            {/* full-logo.webp is full-logo.png re-encoded as
-                                LOSSLESS WebP: pixel-identical, 16 KB instead of
-                                40 KB, so the LCP image finishes sooner on a
-                                slow link it shares with the page's scripts. */}
-                            <Image
-                                src="/full-logo.webp"
-                                alt={HOME_WORDMARK_ALT}
-                                height={467}
-                                width={1830}
-                                className="max-w-md drop-shadow-lg lg:mx-auto lg:w-full"
-                                priority
-                                fetchPriority="high"
-                                unoptimized
-                            />
-                        </div>
+                    {/* The wordmark names the site above the headline. Its width is
+                        fixed (not `w-full` of a shrink-to-fit parent), so its
+                        box has the final size before the image arrives: a box
+                        that grew late was the page's whole mobile CLS (0.098,
+                        2026-09-26). */}
+                    <div
+                        className="hero-enter-scale relative mb-6 w-52 lg:mb-5 lg:w-44"
+                        style={{ animationDelay: '0.3s' }}
+                    >
+                        {/* unoptimized on purpose: a 16 KB lossless WebP
+                                that needs no resizing on the way to the first
+                                paint. width and height are the file's real
+                                pixels, so the box keeps its 3.9:1 shape while
+                                it loads. Whether it still needs `priority`
+                                (the headline is the larger element now) is for
+                                a Lighthouse run to say. */}
+                        <Image
+                            src="/full-logo.webp"
+                            alt={HOME_WORDMARK_ALT}
+                            height={467}
+                            width={1830}
+                            className="h-auto w-full drop-shadow-lg"
+                            priority
+                            fetchPriority="high"
+                            unoptimized
+                        />
+                    </div>
+                    <h1 className="hero-enter mb-6 max-w-xl text-5xl font-bold leading-tight tracking-tight text-gray-800 md:text-3xl lg:mb-4 lg:max-w-2xl lg:text-4xl dark:text-white">
+                        {HOME_HERO_COPY.headline}
                     </h1>
 
                     <p
-                        className="hero-enter mb-10 max-w-xl text-xl leading-relaxed text-gray-600 md:text-base lg:mx-auto lg:max-w-2xl lg:text-lg dark:text-gray-300"
+                        className="hero-enter mb-3 max-w-xl text-xl leading-relaxed text-gray-600 md:text-base lg:mx-auto lg:max-w-2xl lg:text-lg dark:text-gray-300"
                         style={{ animationDelay: '0.4s' }}
                     >
-                        {HOME_HERO_COPY.summaryStart}{' '}
-                        <m.a
-                            href="https://github.com/DevinoSolutions/caramel"
+                        {HOME_HERO_COPY.summary}
+                    </p>
+                    <p
+                        className="hero-enter mb-8 max-w-xl text-base text-gray-600 md:text-sm lg:mx-auto lg:mb-6 dark:text-gray-300"
+                        style={{ animationDelay: '0.4s' }}
+                    >
+                        {HOME_HERO_COPY.alternativeStart}{' '}
+                        <a
+                            href={GITHUB_REPO_URL}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-caramel duration-fast ease-motion-out cursor-pointer rounded px-1 font-semibold transition-colors hover:bg-orange-500/10"
-                            whileHover={{
-                                backgroundColor: 'rgba(234, 105, 37, 0.1)',
-                            }}
+                            className="decoration-caramel font-semibold underline underline-offset-4"
                         >
                             {HOME_HERO_COPY.openSource}
-                        </m.a>{' '}
+                        </a>{' '}
                         {HOME_HERO_COPY.and}{' '}
-                        <m.a
+                        <a
                             href="#why-not"
-                            className="text-caramel duration-fast ease-motion-out cursor-pointer rounded px-1 font-semibold transition-colors hover:bg-orange-500/10"
-                            whileHover={{
-                                backgroundColor: 'rgba(234, 105, 37, 0.1)',
-                            }}
+                            className="decoration-caramel font-semibold underline underline-offset-4"
                         >
                             {HOME_HERO_COPY.privacyFirst}
-                        </m.a>{' '}
-                        {HOME_HERO_COPY.summaryMain}
-                        <m.a
-                            href="#why-not"
-                            className="text-caramel duration-fast ease-motion-out cursor-pointer rounded px-1 font-semibold transition-colors hover:bg-orange-500/10"
-                            whileHover={{
-                                backgroundColor: 'rgba(234, 105, 37, 0.1)',
-                            }}
-                        >
-                            {' '}
-                            {HOME_HERO_COPY.withoutSelling}
-                        </m.a>{' '}
-                        {HOME_HERO_COPY.or}{' '}
-                        <m.a
-                            href="#why-not"
-                            className="text-caramel duration-fast ease-motion-out cursor-pointer rounded px-1 font-semibold transition-colors hover:bg-orange-500/10"
-                            whileHover={{
-                                backgroundColor: 'rgba(234, 105, 37, 0.1)',
-                            }}
-                        >
-                            {HOME_HERO_COPY.commissions}
-                        </m.a>
-                        .
+                        </a>{' '}
+                        {HOME_HERO_COPY.alternativeEnd}
                     </p>
 
-                    {/* CTA Buttons — sized to sit inline on one row on desktop
-                        (stacked below md). The stats moved to the coupon cards
-                        in the right column. */}
+                    {/* One button, and it fits the device (HeroInstallCta). The two
+                        links beside it used to be buttons of the same size and
+                        competed with it. */}
                     <div
-                        className="hero-enter flex flex-wrap items-center justify-start gap-3 md:flex-col md:items-center lg:justify-center"
+                        className="hero-enter flex w-full flex-col items-start gap-3 lg:items-center"
                         style={{ animationDelay: '0.8s' }}
                     >
-                        <InstallSurfaceGate className="contents">
-                            <m.a
-                                href="#install-extension"
-                                className="from-caramel hover:to-caramel rounded-full bg-gradient-to-r to-orange-600 px-6 py-3 text-sm font-semibold text-black shadow-lg hover:from-orange-600 hover:shadow-xl md:w-full md:text-center"
-                                initial={{
-                                    boxShadow: '0 0 10px rgba(234,105,37,0.5)',
-                                }}
-                                animate={
-                                    reduceMotion
-                                        ? {
-                                              boxShadow:
-                                                  '0 0 18px rgba(234,105,37,0.6)',
-                                          }
-                                        : {
-                                              scale: [1, 1.04, 1],
-                                              boxShadow: [
-                                                  '0 0 10px rgba(234,105,37,0.5)',
-                                                  '0 0 24px rgba(234,105,37,0.85)',
-                                                  '0 0 10px rgba(234,105,37,0.5)',
-                                              ],
-                                          }
-                                }
-                                transition={{
-                                    duration: 2.2,
-                                    repeat: reduceMotion ? 0 : Infinity,
-                                    ease: 'easeInOut',
-                                }}
-                                whileHover={{
-                                    boxShadow:
-                                        '0 20px 40px rgba(234,105,37,0.35)',
-                                }}
-                                whileTap={{ scale: 0.98 }}
+                        <HeroInstallCta reduceMotion={reduceMotion} />
+                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-semibold">
+                            <a
+                                href="#features"
+                                className="hover:text-caramel py-2 text-gray-700 underline-offset-4 hover:underline dark:text-gray-300"
                             >
-                                {HOME_HERO_COPY.install}
-                            </m.a>
-                        </InstallSurfaceGate>
-                        <m.a
-                            href="https://github.com/DevinoSolutions/caramel"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="border-caramel/40 text-caramel duration-fast ease-motion-out hover:border-caramel hover:bg-caramel group inline-flex items-center justify-center gap-2 rounded-full border-2 bg-transparent px-5 py-3 text-sm font-semibold backdrop-blur-sm transition-colors hover:text-white md:w-full"
-                            whileTap={{ scale: 0.98 }}
-                        >
-                            <FaGithub className="duration-base ease-motion-out h-4 w-4 transition-transform motion-safe:group-hover:rotate-12" />
-                            View Source Code
-                        </m.a>
-                        <m.a
-                            href="#features"
-                            className="duration-fast ease-motion-out hover:border-caramel hover:text-caramel rounded-full border-2 border-gray-300/60 bg-transparent px-6 py-3 text-sm font-semibold text-gray-700 backdrop-blur-sm transition-colors md:w-full md:text-center dark:border-gray-600/60 dark:text-gray-300"
-                            whileTap={{ scale: 0.98 }}
-                        >
-                            Why Choose Caramel?
-                        </m.a>
+                                {HOME_HERO_COPY.whyCaramel}
+                            </a>
+                            <a
+                                href={GITHUB_REPO_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="hover:text-caramel inline-flex items-center gap-2 py-2 text-gray-700 underline-offset-4 hover:underline dark:text-gray-300"
+                            >
+                                <FaGithub className="h-4 w-4" />
+                                {HOME_HERO_COPY.sourceCode}
+                            </a>
+                        </div>
                     </div>
                     <div
                         className="hero-enter mt-4 flex justify-start lg:justify-center"

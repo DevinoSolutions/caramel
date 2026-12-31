@@ -180,11 +180,10 @@ export default function SupportedSection() {
                                                     for each eager image, so these
                                                     nine below-the-fold logos were
                                                     fetched at the SAME priority as
-                                                    the hero wordmark (the mobile
-                                                    LCP image). The attribute lands
+                                                    the hero wordmark. The attribute lands
                                                     on both the img and its preload,
                                                     so they still load eagerly, just
-                                                    behind the LCP image. */}
+                                                    behind the wordmark. */}
                                                 <Image
                                                     src={store.image}
                                                     alt={`${store.name} logo`}

@@ -50,7 +50,8 @@ export function detectPlatform(
  * because every Chromium and Firefox there installs from the stores.
  *
  * The install prompt and the /supported-stores callout ask this and still leave
- * phones out; the install strip on the coupon pages offers a phone the browser that works there.
+ * phones out; the home page button and the install strip on the coupon pages offer
+ * a phone the browser that works there.
  */
 export function canInstallExtension(platform: DevicePlatform): boolean {
     return (

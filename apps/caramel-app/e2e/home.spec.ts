@@ -4,7 +4,7 @@ import { expect, test } from './support/test'
 async function gotoHomePage(page: Page) {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(
-        page.getByRole('heading', { name: /welcome to/i }).first(),
+        page.getByRole('heading', { level: 1, name: /filled in for you/i }),
     ).toBeVisible()
 }
 
@@ -15,26 +15,23 @@ test.describe('Home Page - Critical Sections', () => {
         await gotoHomePage(page)
     })
 
-    test('hero section loads with CTA buttons', async ({ page }) => {
-        // exact: the hero splits its heading into a "Welcome to" line + the
-        // logo image, so match that exact standalone line.
-        await expect(
-            page.getByText('Welcome to', { exact: true }),
-        ).toBeVisible()
-
-        const installBtn = page.getByRole('link', {
-            name: /install extension/i,
-        })
-        await expect(installBtn).toBeVisible()
-
-        const sourceBtn = page.getByRole('link', {
-            name: /view source code/i,
-        })
-        await expect(sourceBtn).toBeVisible()
-        await expect(sourceBtn).toHaveAttribute(
-            'href',
-            /github\.com\/DevinoSolutions\/caramel/,
+    test('the first screen says what Caramel does and has one button', async ({
+        page,
+    }) => {
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+            'Coupon codes, filled in for you at checkout.',
         )
+        const install = page.getByTestId('hero-install')
+        await expect(install).toHaveCount(1)
+        await expect(install).toHaveText('Add to Chrome')
+        await expect(install).toHaveAttribute(
+            'href',
+            /^https:\/\/chromewebstore\.google\.com\//,
+        )
+
+        await expect(
+            page.getByRole('link', { name: 'View source code' }),
+        ).toHaveAttribute('href', /github\.com\/DevinoSolutions\/caramel/)
     })
 
     test('features section is present', async ({ page }) => {

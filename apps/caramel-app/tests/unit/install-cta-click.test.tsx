@@ -29,6 +29,7 @@ beforeEach(() => {
 
 describe('install_cta_click properties', () => {
     it.each([
+        'home_hero',
         'home_features',
         'coupons_section',
         'coupons_inline',

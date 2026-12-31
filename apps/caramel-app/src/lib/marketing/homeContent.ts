@@ -9,21 +9,30 @@ import {
     SAFARI_APP_STORE_URL,
 } from '@/lib/brandLinks'
 
+// The headline says what happens, for a visitor who has never heard of Caramel
+// or of Honey. "Coupon extension" and "alternative to the Honey extension" stay
+// in the visible text: the home page ranks for both (see app/layout.tsx).
+// "Most" shops, not all: at some, Amazon first, codes are only shown to copy
+// (caramelIsCodesOnlyStore in the extension).
 export const HOME_HERO_COPY = {
-    welcome: 'Welcome to',
-    summaryStart: 'The',
+    headline: 'Coupon codes, filled in for you at checkout.',
+    summary:
+        'Caramel is a free coupon extension for your browser. In most supported shops, it tries the codes for you when you check out.',
+    alternativeStart: 'An',
     openSource: 'open-source',
     and: 'and',
     privacyFirst: 'privacy-first',
-    summaryMain:
-        'alternative to Honey. Finds coupon codes and tries them for you at checkout —',
-    withoutSelling: 'without selling your data',
-    or: 'or',
-    commissions: 'hijacking creatorsʼ commissions',
-    install: 'Install Extension',
+    alternativeEnd: 'alternative to the Honey extension.',
+    install: 'Add to my browser',
+    installOnIphone: 'Get it for Safari',
+    worksInSafari: 'Works in Safari.',
+    lookUpCodes: 'Find codes for a shop',
+    note: 'Free. No account needed.',
+    whyCaramel: 'Why Caramel',
+    sourceCode: 'View source code',
 } as const
 
-export const HOME_WORDMARK_ALT = 'Caramel — the open-source coupon extension'
+export const HOME_WORDMARK_ALT = 'Caramel'
 
 export const HOME_FEATURES = [
     {
