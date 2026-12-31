@@ -147,7 +147,7 @@ describe('buildStoreFaq', () => {
                 }),
                 topCoupon: null,
                 uk: false,
-            }).map(item => item.answer.replaceAll(base, 'STORE'))
+            }).map(item => item.answer.split(base).join('STORE'))
         const one = answers('example.com', 5, 10)
         const other = answers('tradeinn.com', 17, 20)
         expect(one.length).toBeGreaterThan(0)
