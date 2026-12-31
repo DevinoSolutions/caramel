@@ -20,6 +20,7 @@ import { COUPON_API_BODY } from '@/lib/seo/couponApiGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import {
     COUPON_SUBMIT_BODY,
+    COUPON_SUBMIT_CHECKED_ON,
     COUPON_SUBMIT_CHECKS,
     COUPON_SUBMIT_FAQ,
     COUPON_SUBMIT_MESSAGES,
@@ -229,7 +230,11 @@ describe('/submit-coupon-code states what the form and the app do', () => {
         expect(form).toContain('maxLength={64}')
         expect(form).toContain('const normalized = normalizeShopperCode(code)')
         expect(form).toContain('It shows as Unverified until someone uses it.')
-        expect(copy).toContain('Know a code for that store?')
+        expect(copy).not.toContain('Know a code for that store?')
+        expect(copy).not.toContain('Know a code for the store?')
+        expect(copy).toContain(
+            'under the Know a code for heading (for nike.com it reads Know a code for nike.com?)',
+        )
         expect(copy).toContain('Sign in to share a code')
         expect(copy).toContain('Coupon code field')
         expect(copy).toContain('Add code')
@@ -417,6 +422,25 @@ describe('/submit-coupon-code page', () => {
             `${N.codeMin} to ${N.codeMax}`,
         )
         expect(COUPON_SUBMIT_BODY.summary).toContain(String(N.dailyLimit))
+    })
+
+    it('the summary gives the code format as the pattern does, and the checked note says only what was done', () => {
+        // First character must be a letter or digit (the pattern's first class).
+        expect(COUPON_SUBMIT_BODY.summary).toContain(
+            'starting with a letter or digit',
+        )
+        expect(SHOPPER_CODE_PATTERN.source.startsWith('^[A-Za-z0-9]')).toBe(
+            true,
+        )
+        // Nobody signed in or submitted: the note must not say the page was
+        // checked against the live site, and the date cannot be in the future.
+        expect(COUPON_SUBMIT_BODY.checkedNote).not.toMatch(
+            /checked against|as they are today|live/i,
+        )
+        expect(COUPON_SUBMIT_BODY.checkedNote).toContain('as of that date')
+        expect(COUPON_SUBMIT_CHECKED_ON.getTime()).toBeLessThanOrEqual(
+            Date.now(),
+        )
     })
 
     it('has a title of at most 60 characters and a description of 140 to 158', () => {

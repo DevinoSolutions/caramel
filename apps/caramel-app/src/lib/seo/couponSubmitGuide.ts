@@ -6,7 +6,7 @@
 // about a coupon site. The one place Caramel answers it today is a single FAQ
 // answer on /faq; no page covers the form, the code format, the daily limit or
 // what Unverified means for a code you added. /coupon-mcp-server mentions the
-// submit tool in one sentence and links here for the form itself.
+// submit tool in one sentence (it does not link here yet).
 //
 // WHERE EACH CLAIM COMES FROM (rule for each edit): tests/unit/
 // couponSubmitGuide.test.tsx reads the sources below, calls the real functions
@@ -31,9 +31,10 @@
 //   src/app/api/coupons/submit/route.ts.
 // - The AI-app tool: src/lib/mcp/tools/coupons.ts (submit_coupon) and the
 //   permission group name in src/lib/mcp/oauthConfig.ts.
-// Checked on 31 December 2026 against the live site's store page markup; a
-// signed-in session was not used, so what the page says about the form is what
-// the application does when a signed-in account submits.
+// Written on 30 December 2026 from reading the source, plus one read of a live
+// store page's markup. A signed-in session was not used and nothing was
+// submitted, so what the page says about the form is what the source does when
+// a signed-in account submits, not something observed.
 
 import { WORKED_VERIFIED_WINDOW_HOURS } from '@/lib/coupons'
 import { TIER_CONSENT_ROWS } from '@/lib/mcp/oauthConfig'
@@ -41,8 +42,8 @@ import { SHOPPER_DAILY_SUBMISSION_CAP } from '@/lib/shopperCoupons'
 
 export const COUPON_SUBMIT_PATH = '/submit-coupon-code'
 
-/** The day the page was last checked against the source and the live site. */
-export const COUPON_SUBMIT_CHECKED_ON = new Date('2026-12-31T00:00:00Z')
+/** The day the page was written from the source (see the note at the top). */
+export const COUPON_SUBMIT_CHECKED_ON = new Date('2026-12-30T00:00:00Z')
 
 /** Each number the page states. The test ties each one to its source. */
 export const COUPON_SUBMIT_NUMBERS = {
@@ -69,7 +70,7 @@ export type CouponSubmitSection = {
 
 export const COUPON_SUBMIT_BODY = {
     heading: 'Submit a coupon code: add one to a store on Caramel',
-    summary: `To submit a coupon code to Caramel, sign in, open the store's page on grabcaramel.com, such as /coupons/nike.com, type the code under Know a code for that store? and press Add code. The code is listed for that store as Unverified. The form accepts ${N.codeMin} to ${N.codeMax} letters, digits, hyphens or underscores, and one account can add ${N.dailyLimit} new codes in a rolling 24 hours.`,
+    summary: `To submit a coupon code to Caramel, sign in, open the store's page on grabcaramel.com, such as /coupons/nike.com, type the code under the Know a code for heading (for nike.com it reads Know a code for nike.com?) and press Add code. The code is listed for that store as Unverified. The form accepts ${N.codeMin} to ${N.codeMax} characters: letters, digits, hyphens or underscores, starting with a letter or digit. One account can add ${N.dailyLimit} new codes in a rolling 24 hours.`,
     jumpHeading: 'On this page',
     placesHeading: 'What the form checks',
     placesLabels: { name: 'Check', meaning: 'What happens' },
@@ -82,7 +83,8 @@ export const COUPON_SUBMIT_BODY = {
         '. To see how Caramel adds up what its codes saved you, read the ',
     savingsLink: 'coupon savings tracker guide',
     onwardAfter: '.',
-    checkedNote: ", against Caramel's website and extension as they are today.",
+    checkedNote:
+        ", from how Caramel's website and extension work as of that date.",
 } as const
 
 /** The messages the form shows. The test finds each one in the form's source. */
@@ -136,7 +138,7 @@ export const COUPON_SUBMIT_SECTIONS: readonly CouponSubmitSection[] = [
         heading: 'How to submit a code',
         paragraphs: [
             `Open the store's page on grabcaramel.com. Store pages are at /coupons followed by the store's domain, for example /coupons/nike.com. The store directory at /coupons/stores lists them.`,
-            `Sign in. When you are not signed in, the page shows Know a code for the store? with a Sign in to share a code link, which opens the sign-in page with the store's page set as the place to come back to.`,
+            `Sign in. When you are not signed in, the page shows the Know a code for heading with a Sign in to share a code link, which opens the sign-in page with the store's page set as the place to come back to.`,
             `Type the code in the Coupon code field and press Add code. The field takes up to 64 characters, and the form refuses a code outside the ${N.codeMin} to ${N.codeMax} character shape before it asks Caramel.`,
             `Read the message under the form. On success it says: ${M.added} The list does not refresh by itself.`,
             `The field appears once the page has loaded and Caramel knows whether you are signed in, so it can take a moment to show.`,
@@ -146,7 +148,7 @@ export const COUPON_SUBMIT_SECTIONS: readonly CouponSubmitSection[] = [
         id: 'after',
         heading: 'What happens to the code you add',
         paragraphs: [
-            `The code is stored for that store exactly as you typed it, with the time, your account and the note that it came from the website form. It is listed with the Unverified label. Adding a code on the website does not check it at the store and does not mark it as worked: the form only checks the shape of the code, the store and the limits.`,
+            `The code is stored for that store as you typed it, without spaces around it, with the time, your account and the note that it came from the website form. It is listed with the Unverified label. Adding a code on the website does not check it at the store and does not mark it as worked: the form only checks the shape of the code, the store and the limits.`,
             `A store's list puts the codes Caramel's checks proved first, then codes with restrictions, then Unverified codes such as yours. Codes that shoppers' reports mark as failing are moved lower; they are not removed.`,
             `If a shopper's successful use of an Unverified code is reported to Caramel, the code is shown as Verified for the next ${N.verifiedWindowHours} hours. That is a change in how the code is shown, not a change to the code's stored status. A code whose status is Not valid or Expired is not listed on the store's page.`,
             `The label tells readers that nobody has settled whether the store takes the code, and Caramel makes no claim that a code you add is taken.`,
@@ -156,7 +158,7 @@ export const COUPON_SUBMIT_SECTIONS: readonly CouponSubmitSection[] = [
         id: 'your-data',
         heading: 'Who sees that you added it',
         paragraphs: [
-            `The query that lists a store's codes on its page does not read the account that added a code, so the list shows the code and not who added it.`,
+            `The list on a store's page shows the code and does not show who added it.`,
             `Download your data, in the Data & privacy section of your profile, includes the codes you submitted, with the store, the code, its current status, whether it has expired, whether it came from the website or the extension, and the date. All statuses are listed, newest first.`,
             `Delete my data takes your account off the codes you shared. The codes stay in the catalog for other shoppers, no longer linked to you. Deleting your account leaves them in the same state.`,
         ],
@@ -196,7 +198,7 @@ export const COUPON_SUBMIT_FAQ: ReadonlyArray<{
 }> = [
     {
         question: 'How do I submit a coupon code to Caramel?',
-        answer: `Sign in, open the store's page on grabcaramel.com, type the code in the Coupon code field under Know a code for that store? and press Add code. Caramel checks the shape of the code, that the store is one it knows and your daily limit, and then lists the code as Unverified.`,
+        answer: `Sign in, open the store's page on grabcaramel.com, type the code in the Coupon code field under the Know a code for heading (for nike.com it reads Know a code for nike.com?) and press Add code. Caramel checks the shape of the code, that the store is one it knows and your daily limit, and then lists the code as Unverified.`,
     },
     {
         question: 'What does Unverified mean on a code I added?',
