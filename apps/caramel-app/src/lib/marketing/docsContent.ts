@@ -149,6 +149,12 @@ export const DOCS_SECTIONS: ReadonlyArray<DocsSection> = [
                 description:
                     'how Caramel adds up what its codes saved you, and what sync uploads',
             },
+            {
+                label: 'Submit a coupon code',
+                href: '/submit-coupon-code',
+                description:
+                    'add a code you know to a store’s page, and what the form checks',
+            },
         ],
     },
     {

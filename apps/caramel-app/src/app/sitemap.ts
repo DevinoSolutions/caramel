@@ -9,6 +9,7 @@ import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
 import { COUPON_API_PATH } from '@/lib/seo/couponApiGuide'
 import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
+import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import {
@@ -54,6 +55,7 @@ const STATIC_ROUTES: ReadonlyArray<StaticRoute> = [
     { path: COUPON_API_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: COUPON_MCP_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: COUPON_SAVINGS_PATH, changeFrequency: 'monthly', priority: 0.6 },
+    { path: COUPON_SUBMIT_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: AGENT_SETUP_PATH, changeFrequency: 'monthly', priority: 0.6 },
     ...AGENT_GUIDES.map(guide => ({
         path: `${AGENT_SETUP_PATH}/${guide.id}`,

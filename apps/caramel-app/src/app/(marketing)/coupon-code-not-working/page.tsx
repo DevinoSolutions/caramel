@@ -10,6 +10,7 @@ import {
     REFUSAL_REASONS,
     REFUSAL_SOURCES,
 } from '@/lib/seo/codeRefusedGuide'
+import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
 import { formatComparisonDate } from '@/lib/seo/extensionComparison'
 import { GUIDE_BODY } from '@/lib/seo/guidePageCopy'
 import { directoryPath } from '@/lib/seo/storeDirectory'
@@ -170,6 +171,10 @@ export default function CouponCodeNotWorkingPage() {
                         {CODE_REFUSED_BODY.onwardBefore}
                         <Link href={directoryPath()} className={inlineLink}>
                             {CODE_REFUSED_BODY.directoryLink}
+                        </Link>
+                        {CODE_REFUSED_BODY.onwardBetween}
+                        <Link href={COUPON_SUBMIT_PATH} className={inlineLink}>
+                            {CODE_REFUSED_BODY.submitLink}
                         </Link>
                         {CODE_REFUSED_BODY.onwardAfter}
                     </p>
