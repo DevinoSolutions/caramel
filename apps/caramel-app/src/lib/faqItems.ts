@@ -90,6 +90,10 @@ export const faqItems: ReadonlyArray<{ question: string; answer: string }> = [
         answer: "Yes. Sign in, open the store's page on Caramel and use Add a code — it shows to other shoppers as Unverified until someone reports it worked. The extension can also share a code for you, but only if you agree: this is off by default, and it turns on only when you accept the extension's own prompt or switch on the extension setting \"Share codes I enter at checkout\". Once it is on, it sends a code you typed yourself once the store accepts it, and you can turn that off at any time in the extension's settings. Either way we store only the code, the store, and your account (to limit abuse), never your cart, order or payment details, and shared codes appear to other shoppers without your name.",
     },
     {
+        question: "Can I stop Caramel's prompt on one store?",
+        answer: 'Yes. Open Caramel while you are on that store, go to Settings and turn on "Pause on" next to the store\'s address. The checkout prompt then stays away on that store until you turn it off again. Every other store keeps working as before.',
+    },
+    {
         question: 'What if Caramel has no coupons for a store?',
         answer: 'The extension tells you which case it is. "No coupons for this site yet" means Caramel doesn\'t cover that store yet. If Caramel covers the store but has no code to show right now, it says that instead and keeps looking. To ask us to add a store, open the store\'s page on Caramel and use Request Support.',
     },

@@ -4,6 +4,7 @@ import { buildStoreFaq } from '@/lib/seo/storeFaq'
 import { evaluateStorePageIndexability } from '@/lib/seo/storeIndexability'
 import { storeDisplayName } from '@/lib/seo/storeMetadata'
 import { isUkStoreDomain, resolveStoreDomain } from '@/lib/storeDomain'
+import { withLastRealTries } from '@/lib/withLastRealTries'
 import {
     couponMarkdown,
     markdownLink,
@@ -43,10 +44,8 @@ async function buildStore(
     dependencies: StoreDependencies,
 ): Promise<StoreMarkdown | null> {
     // Same limit and repository visibility predicate as the frozen HTML page.
-    const { coupons, total, facts } = await dependencies.listStoreCoupons(
-        base,
-        20,
-    )
+    const { coupons, total, facts, lastRealTries, openChecks } =
+        await dependencies.listStoreCoupons(base, 20)
     if (
         !evaluateStorePageIndexability({
             base,
@@ -56,7 +55,11 @@ async function buildStore(
     ) {
         return null
     }
-    const withSignals = await dependencies.attachSignals(coupons)
+    const withSignals = withLastRealTries(
+        await dependencies.attachSignals(coupons),
+        lastRealTries,
+        openChecks,
+    )
     const seen = new Set<string>()
     const visible = withSignals.filter(coupon => {
         if (seen.has(coupon.id)) return false

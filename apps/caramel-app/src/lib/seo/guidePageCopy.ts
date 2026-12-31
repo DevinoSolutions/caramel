@@ -63,7 +63,7 @@ export const COUPONS_BODY = {
     summary:
         'Browse coupon codes, promo codes, and offers for your favorite stores.',
     sidebarDescription:
-        "The open-source and privacy-first alternative to Honey. Automatically finds and applies the best coupon codes at checkout — without selling your data or hijacking creators' commissions.",
+        "A free, open-source coupon extension. It looks up codes for the store you are on and tries them at checkout. It does not sell your data, and creators' affiliate links stay as they are.",
     emptyHeading: 'No coupons found',
     emptyBody: 'Try adjusting your filters',
     // A store page with no codes at all (no filter active): tell the shopper

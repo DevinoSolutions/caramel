@@ -2,7 +2,12 @@ import { applyCatalogRows } from '@/lib/catalog/applyCatalogRows'
 import type { IngestCatalogPayload } from '@/lib/catalog/ingestSchemas'
 import { listCoupons, listStoreCoupons } from '@/lib/couponsRepo'
 import prisma from '@/lib/prisma'
+import {
+    CHECK_DATES_SINCE,
+    STORES_WITH_OLDER_CHECK_DATES,
+} from '@/lib/storesWithOlderCheckDates'
 import { STORES_THAT_ACCEPT_ANY_CODE } from '@/lib/unprovenStores'
+import { withLastRealTries } from '@/lib/withLastRealTries'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
 // T-28514: when a code was last really tried in the shop, from the catalog push
@@ -164,5 +169,76 @@ describe('the last real try of a code (real pg)', () => {
         ])
         expect(page.coupons).toEqual(api.coupons)
         expect(Object.keys(api.coupons[0]!).join()).not.toMatch(/realTry/i)
+    })
+})
+
+describe('when a store page may say "it worked" (real pg, T-29179)', () => {
+    const LISTED = STORES_WITH_OLDER_CHECK_DATES[0]!
+    const before = new Date(CHECK_DATES_SINCE.getTime() - 1000)
+    const tried = (
+        id: string,
+        site: string,
+        last_real_try_result: 'works' | 'refused',
+        last_real_try_at: Date,
+        over: Partial<IngestCoupon> = {},
+    ) =>
+        coupon(20, {
+            id,
+            code: `TRY10${id}`,
+            site,
+            status: 'valid',
+            last_real_try_at,
+            last_real_try_result,
+            ...over,
+        })
+
+    /** id -> the result the page shows for it. */
+    async function shown(site: string) {
+        const page = await listStoreCoupons(site, 20)
+        return Object.fromEntries(
+            withLastRealTries(page.coupons, page.lastRealTries, page.openChecks)
+                .filter(row => row.lastRealTry)
+                .map(row => [row.id, row.lastRealTry!.result]),
+        )
+    }
+
+    it('a store on no list, every valid code tried: open, also with an older date', async () => {
+        await push([tried(ID, SITE, 'works', before)])
+        expect(await shown(SITE)).toEqual({ [ID]: 'works' })
+    })
+
+    it('a valid code without a "works" try closes the store, "refused" stays', async () => {
+        await push([
+            tried(ID, SITE, 'works', TRIED),
+            tried(OTHER, SITE, 'refused', TRIED),
+        ])
+        expect(await shown(SITE)).toEqual({ [OTHER]: 'refused' })
+    })
+
+    it('a valid code that was never tried closes the store too', async () => {
+        await push([
+            tried(ID, SITE, 'works', TRIED),
+            coupon(20, { id: OTHER, code: 'TRY10N', status: 'valid' }),
+        ])
+        expect(await shown(SITE)).toEqual({})
+    })
+
+    it('a code that is not valid now neither shows "works" nor closes the store', async () => {
+        await push([
+            tried(ID, SITE, 'works', TRIED),
+            tried(OTHER, SITE, 'works', TRIED, { status: 'unknown' }),
+        ])
+        expect(await shown(SITE)).toEqual({ [ID]: 'works' })
+    })
+
+    it('a listed store with an older date is closed, and open after a new one', async () => {
+        await push([tried(ID, LISTED, 'works', before)])
+        expect(await shown(LISTED)).toEqual({})
+        await push([
+            tried(ID, LISTED, 'works', CHECK_DATES_SINCE, {
+                updated_at: new Date('2026-12-31T00:00:00.000Z'),
+            }),
+        ])
+        expect(await shown(LISTED)).toEqual({ [ID]: 'works' })
     })
 })

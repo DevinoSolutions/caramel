@@ -234,6 +234,7 @@ export const StoreCouponAggregateRowSchema = z.object({
     proven_codes: z.number(),
     last_updated: z.date().nullable(),
     indexability_count: z.number(),
+    open_checks: z.number(),
 })
 
 /** `SELECT COUNT(*)::int AS worked` — couponsRepo.countStoreCodesWorkedWithinDays. */

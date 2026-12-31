@@ -8,7 +8,12 @@ import {
     isRecentlyFailing,
     minimumSpendText,
 } from '@/lib/coupons'
-import { formatFailedAgo, formatWorkedAgo } from '@/lib/relativeTime'
+import {
+    currentRealTry,
+    formatFailedAgo,
+    formatRealTry,
+    formatWorkedAgo,
+} from '@/lib/relativeTime'
 import type { Coupon } from '@/types/coupon'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
@@ -87,6 +92,9 @@ export default function CouponCard({
     const failedAgo = failing ? formatFailedAgo(coupon.lastFailedAt, now) : null
     const lastWorkedAt = failing ? null : coupon.lastWorkedAt
     const workedAgo = formatWorkedAgo(lastWorkedAt, now)
+    // Our own last try in the shop (store pages only, T-29179).
+    const realTry = currentRealTry(coupon, now)
+    const realTryLine = realTry ? formatRealTry(realTry, now) : null
     // Catalog status badge, upgraded to Verified when a shopper's apply in
     // the last 24h proved an unverified code (coupons.ts couponBadge) — so a
     // green "Just worked" line never sits next to an "Unverified" badge.
@@ -98,9 +106,11 @@ export default function CouponCard({
     )
     // A code shoppers keep reporting as not working must not carry the green
     // Verified badge beside that hint: the catalog's check is older than the
-    // reports. Other tiers (unverified, restricted, ...) are unaffected.
+    // reports. Other tiers (unverified, restricted, ...) are unaffected. The
+    // same holds beside our own "refused": no green badge contradicts it.
     const badge =
-        coupon.keepsFailing && catalogBadge?.tier === 'green'
+        (coupon.keepsFailing || realTry?.result === 'refused') &&
+        catalogBadge?.tier === 'green'
             ? null
             : catalogBadge
 
@@ -179,6 +189,19 @@ export default function CouponCard({
                             title="Based on reports from shoppers and the Caramel extension, not a check we ran."
                         >
                             {failedAgo}
+                        </p>
+                    )}
+                    {realTryLine && (
+                        <p
+                            data-testid="coupon-real-try"
+                            className={`text-xs font-medium ${
+                                realTry?.result === 'works'
+                                    ? 'text-green-700 dark:text-green-400'
+                                    : 'text-gray-600 dark:text-gray-400'
+                            }`}
+                            title="Caramel tried this code in the shop itself."
+                        >
+                            {realTryLine}
                         </p>
                     )}
                     {coupon.newCustomersOnly && (

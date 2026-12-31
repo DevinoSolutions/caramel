@@ -430,3 +430,43 @@ describe('CouponCard — where a verified code works', () => {
         expect(screen.queryByTestId('coupon-works-in')).toBeNull()
     })
 })
+
+describe('CouponCard: our own last try in the shop (T-29179)', () => {
+    const daysAgo = (days: number) =>
+        new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+    const card = (coupon: Partial<Coupon>) =>
+        render(
+            <CouponCard
+                now={Date.now()}
+                coupon={{ ...baseCoupon, ...coupon }}
+                index={0}
+            />,
+        )
+
+    it('shows the line for a code that worked and keeps its Verified badge', () => {
+        card({
+            status: 'valid',
+            lastRealTry: { at: daysAgo(2), result: 'works' },
+        })
+        expect(screen.getByTestId('coupon-real-try').textContent).toBe(
+            'Tried in the shop 2d ago: it worked',
+        )
+        expect(screen.getByText('✓ Verified')).toBeTruthy()
+    })
+
+    it('shows no green badge beside "refused"', () => {
+        card({
+            status: 'valid',
+            lastRealTry: { at: daysAgo(2), result: 'refused' },
+        })
+        expect(screen.getByTestId('coupon-real-try').textContent).toBe(
+            'Tried in the shop 2d ago: refused',
+        )
+        expect(screen.queryByText('✓ Verified')).toBeNull()
+    })
+
+    it('shows nothing for a code that was never really tried', () => {
+        card({ status: 'valid' })
+        expect(screen.queryByTestId('coupon-real-try')).toBeNull()
+    })
+})

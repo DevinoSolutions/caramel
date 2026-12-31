@@ -33,8 +33,6 @@ describe('buildStoreFaq', () => {
         expect(items.map(item => item.question)).toEqual([
             'What is the best tradeinn.com coupon code right now?',
             'How many tradeinn.com coupon codes does Caramel have?',
-            'How do I use a tradeinn.com coupon code?',
-            'Does Caramel change affiliate links when I shop at tradeinn.com?',
         ])
         expect(answerTo(items, /best/)).toContain(
             'The biggest percent-off discount among the 17 active tradeinn.com coupon codes Caramel lists is 20% off.',
@@ -133,6 +131,29 @@ describe('buildStoreFaq', () => {
         expect(answerTo(items, /How many/)).toBe(
             "Caramel's catalog lists 2 active coupon codes for example.com.",
         )
+    })
+
+    // Until 2026-12-26 two of the four answers read the same on every store page
+    // once the store's name was taken out.
+    it('gives no answer that is the same at every store', () => {
+        const answers = (base: string, total: number, percent: number) =>
+            buildStoreFaq({
+                base,
+                total,
+                facts: facts({
+                    percentOffCodes: total,
+                    bestPercentOff: percent,
+                    fixedAmountCodes: 0,
+                }),
+                topCoupon: null,
+                uk: false,
+            }).map(item => item.answer.replaceAll(base, 'STORE'))
+        const one = answers('example.com', 5, 10)
+        const other = answers('tradeinn.com', 17, 20)
+        expect(one.length).toBeGreaterThan(0)
+        for (const [index, answer] of one.entries()) {
+            expect(answer).not.toBe(other[index])
+        }
     })
 
     it('is empty for a store with no active codes (that page is noindexed)', () => {

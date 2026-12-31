@@ -27,6 +27,7 @@ vi.mock('@/lib/prisma', () => ({
                               fixed_amount_codes: 0,
                               proven_codes: rows.length,
                               indexability_count: 0,
+                              open_checks: 0,
                               last_updated: null,
                           },
                       ],
