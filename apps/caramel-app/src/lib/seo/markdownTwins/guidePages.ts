@@ -1,4 +1,5 @@
 import { cachedTopSites } from '@/lib/anonymousReadCaches'
+import { FIREFOX_ADDONS_URL } from '@/lib/brandLinks'
 import { attachSignals } from '@/lib/couponSignals'
 import { listCoupons } from '@/lib/couponsRepo'
 import {
@@ -52,6 +53,15 @@ import {
     formatComparisonDate,
     type ComparisonSourceId,
 } from '@/lib/seo/extensionComparison'
+import {
+    FIREFOX_GUIDE_BODY,
+    FIREFOX_GUIDE_CHECKED_ON,
+    FIREFOX_GUIDE_FAQ,
+    FIREFOX_GUIDE_PATH,
+    FIREFOX_GUIDE_SECTIONS,
+    FIREFOX_GUIDE_SUMMARY_SOURCES,
+    firefoxGuideSourceOrder,
+} from '@/lib/seo/firefoxExtensionGuide'
 import {
     COMPARISON_BODY,
     COUPONS_BODY,
@@ -157,6 +167,38 @@ function buildHoneyGuide(): MarkdownPageContent {
                     `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}\n\n${GUIDE_BODY.sourcesHeading}: ${sourceRefs(item.sources, order)}`,
             ),
             `${markdownText(HONEY_GUIDE_BODY.onwardBefore)}${markdownLink(HONEY_GUIDE_BODY.homeLink, `${origin}/`)}${markdownText(HONEY_GUIDE_BODY.onwardBetween)}${markdownLink(HONEY_GUIDE_BODY.comparisonLink, `${origin}${COMPARISON_PATH}`)}${markdownText(HONEY_GUIDE_BODY.onwardAfter)}`,
+            `${markdownText(GUIDE_BODY.firefoxBefore)}${markdownLink(GUIDE_BODY.firefoxLink, `${origin}${FIREFOX_GUIDE_PATH}`)}.`,
+            sources(order),
+        ].join('\n\n'),
+    }
+}
+
+function buildFirefoxGuide(): MarkdownPageContent {
+    const order = firefoxGuideSourceOrder()
+    return {
+        title: FIREFOX_GUIDE_BODY.heading,
+        summary: `${FIREFOX_GUIDE_BODY.summaryHoney} ${FIREFOX_GUIDE_BODY.summaryCaramel}`,
+        body: [
+            sourceRefs(FIREFOX_GUIDE_SUMMARY_SOURCES, order),
+            `${markdownLink(FIREFOX_GUIDE_BODY.installLabel, FIREFOX_ADDONS_URL)}: ${markdownText(FIREFOX_GUIDE_BODY.installNote)}`,
+            ...FIREFOX_GUIDE_SECTIONS.flatMap(section => [
+                `## ${markdownText(section.heading)}`,
+                section.points
+                    .map(
+                        point =>
+                            `- ${markdownText(point.text)} ${sourceRefs(point.sources, order)}`,
+                    )
+                    .join('\n'),
+            ]),
+            `## ${FIREFOX_GUIDE_BODY.faqHeading}`,
+            ...FIREFOX_GUIDE_FAQ.map(
+                item =>
+                    `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
+            ),
+            `${markdownText(FIREFOX_GUIDE_BODY.onwardBefore)}${markdownLink(FIREFOX_GUIDE_BODY.comparisonLink, `${origin}${COMPARISON_PATH}`)}${markdownText(FIREFOX_GUIDE_BODY.onwardBetween)}${markdownLink(FIREFOX_GUIDE_BODY.honeyLink, `${origin}${HONEY_GUIDE_PATH}`)}${markdownText(FIREFOX_GUIDE_BODY.onwardAfter)}`,
+            markdownText(
+                `${GUIDE_BODY.checkedOn} ${formatComparisonDate(FIREFOX_GUIDE_CHECKED_ON)}${FIREFOX_GUIDE_BODY.sourceNote}`,
+            ),
             sources(order),
         ].join('\n\n'),
     }
@@ -365,6 +407,7 @@ function buildComparison(): MarkdownPageContent {
             `${markdownLink(COMPARISON_BODY.installLead, `${origin}/apps`)} ${markdownText(GUIDE_BODY.installBody)}`,
             timeline(order),
             `${markdownText(COMPARISON_BODY.honeyBefore)}${markdownLink(COMPARISON_BODY.honeyLink, `${origin}${HONEY_GUIDE_PATH}`)}.`,
+            `${markdownText(GUIDE_BODY.firefoxBefore)}${markdownLink(GUIDE_BODY.firefoxLink, `${origin}${FIREFOX_GUIDE_PATH}`)}.`,
             `## ${COMPARISON_BODY.faqHeading}`,
             ...COMPARISON_FAQ.map(
                 item =>
@@ -492,6 +535,7 @@ function buildSyrupGuide(): MarkdownPageContent {
 
 export const guidePageBuilders = {
     '/honey-extension': buildHoneyGuide,
+    '/firefox-coupon-extension': buildFirefoxGuide,
     '/syrup-archived': buildSyrupGuide,
     '/compare/coupon-extensions': buildComparison,
     '/coupon-code-not-working': buildCodeRefusedGuide,

@@ -60,6 +60,12 @@ import {
     formatComparisonDate,
 } from '@/lib/seo/extensionComparison'
 import {
+    FIREFOX_GUIDE_BODY,
+    FIREFOX_GUIDE_FAQ,
+    FIREFOX_GUIDE_PATH,
+    FIREFOX_GUIDE_SECTIONS,
+} from '@/lib/seo/firefoxExtensionGuide'
+import {
     HONEY_GUIDE_FAQ,
     HONEY_GUIDE_PATH,
     HONEY_GUIDE_SUMMARY,
@@ -97,6 +103,15 @@ const comparisonFaq = COMPARISON_FAQ.map(
 // Every source the Honey answers cite is already in the comparison's source
 // list above (honeyExtensionGuide.ts states nothing extensionComparison.ts
 // does not), so this section adds no second list.
+const firefoxGuideSections = FIREFOX_GUIDE_SECTIONS.map(
+    section =>
+        `### ${section.heading}\n\n${section.points.map(point => `- ${point.text}`).join('\n')}`,
+).join('\n\n')
+
+const firefoxGuideFaq = FIREFOX_GUIDE_FAQ.map(
+    item => `### ${item.question}\n\n${item.answer}`,
+).join('\n\n')
+
 const honeyGuideFaq = HONEY_GUIDE_FAQ.map(
     item => `### ${item.question}\n\n${item.answer}`,
 ).join('\n\n')
@@ -244,6 +259,18 @@ ${HONEY_GUIDE_SUMMARY}
 
 ${honeyGuideFaq}
 
+## ${FIREFOX_GUIDE_BODY.heading}
+
+The page, with numbered sources: ${origin}${FIREFOX_GUIDE_PATH}
+
+${FIREFOX_GUIDE_BODY.summaryHoney} ${FIREFOX_GUIDE_BODY.summaryCaramel}
+
+${FIREFOX_GUIDE_BODY.installNote}
+
+${firefoxGuideSections}
+
+${firefoxGuideFaq}
+
 ## ${CODE_REFUSED_BODY.heading}
 
 The page, with its sources: ${origin}${CODE_REFUSED_PATH}
@@ -331,6 +358,9 @@ ${couponSubmitFaq}
 - [The Honey extension, explained](${origin}${HONEY_GUIDE_PATH}): what PayPal
   Honey does, how it makes money, the controversy and lawsuit, and how Caramel
   differs.
+- [Coupon extension for Firefox](${origin}${FIREFOX_GUIDE_PATH}): Caramel in
+  Firefox on a computer and on Android, for people who used Honey there, which
+  PayPal ended on December 30, 2026.
 - [Coupon code not working?](${origin}${CODE_REFUSED_PATH}): what the exact
   message at a checkout means when it refuses a code, and what to change.
 - [Coupon code API](${origin}${COUPON_API_PATH}): the public coupon API for

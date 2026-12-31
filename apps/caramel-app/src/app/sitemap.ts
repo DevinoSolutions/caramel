@@ -11,6 +11,7 @@ import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
+import { FIREFOX_GUIDE_PATH } from '@/lib/seo/firefoxExtensionGuide'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import {
     STORE_SITEMAP_ROW_LIMIT,
@@ -50,6 +51,7 @@ const STATIC_ROUTES: ReadonlyArray<StaticRoute> = [
     { path: DOCS_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: COMPARISON_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: HONEY_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.7 },
+    { path: FIREFOX_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: SYRUP_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.5 },
     { path: CODE_REFUSED_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: COUPON_API_PATH, changeFrequency: 'monthly', priority: 0.6 },
