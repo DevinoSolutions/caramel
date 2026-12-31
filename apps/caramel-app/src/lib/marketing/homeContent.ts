@@ -22,7 +22,8 @@ export const HOME_HERO_COPY = {
     openSource: 'open-source',
     and: 'and',
     privacyFirst: 'privacy-first',
-    alternativeEnd: 'alternative to the Honey extension.',
+    alternativeEnd:
+        'alternative to the Honey extension. We don’t take creators’ commissions.',
     install: 'Add to my browser',
     installOnIphone: 'Get it for Safari',
     worksInSafari: 'Works in Safari.',

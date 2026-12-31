@@ -60,6 +60,7 @@ describe('the words of the first screen', () => {
         const text = Object.values(HOME_HERO_COPY).join(' ')
         expect(text).toContain('coupon extension')
         expect(text).toContain('alternative to the Honey extension')
+        expect(text).toContain('We don’t take creators’ commissions.')
     })
 })
 
