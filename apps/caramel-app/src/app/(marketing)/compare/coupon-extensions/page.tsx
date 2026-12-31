@@ -15,6 +15,7 @@ import {
     formatComparisonDate,
     type ComparisonSourceId,
 } from '@/lib/seo/extensionComparison'
+import { FIREFOX_GUIDE_PATH } from '@/lib/seo/firefoxExtensionGuide'
 import { COMPARISON_BODY, GUIDE_BODY } from '@/lib/seo/guidePageCopy'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import type { Metadata } from 'next'
@@ -343,6 +344,16 @@ export default function CompareCouponExtensionsPage() {
                             className="text-caramel font-semibold hover:underline"
                         >
                             {COMPARISON_BODY.honeyLink}
+                        </Link>
+                        .
+                    </p>
+                    <p className={`${bodyText} mt-4`}>
+                        {GUIDE_BODY.firefoxBefore}
+                        <Link
+                            href={FIREFOX_GUIDE_PATH}
+                            className="text-caramel font-semibold hover:underline"
+                        >
+                            {GUIDE_BODY.firefoxLink}
                         </Link>
                         .
                     </p>

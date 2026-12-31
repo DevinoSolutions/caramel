@@ -10,6 +10,7 @@ import {
     formatComparisonDate,
     type ComparisonSourceId,
 } from '@/lib/seo/extensionComparison'
+import { FIREFOX_GUIDE_PATH } from '@/lib/seo/firefoxExtensionGuide'
 import { GUIDE_BODY, HONEY_GUIDE_BODY } from '@/lib/seo/guidePageCopy'
 import {
     CARAMEL_ROW,
@@ -267,6 +268,16 @@ export default function HoneyExtensionPage() {
                             {HONEY_GUIDE_BODY.comparisonLink}
                         </Link>
                         {HONEY_GUIDE_BODY.onwardAfter}
+                    </p>
+                    <p className={`${bodyText} mt-4`}>
+                        {GUIDE_BODY.firefoxBefore}
+                        <Link
+                            href={FIREFOX_GUIDE_PATH}
+                            className="text-caramel font-semibold hover:underline"
+                        >
+                            {GUIDE_BODY.firefoxLink}
+                        </Link>
+                        .
                     </p>
                 </section>
 

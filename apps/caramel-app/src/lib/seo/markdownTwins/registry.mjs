@@ -7,6 +7,7 @@ export const MARKDOWN_TWIN_PATHS = [
     '/faq',
     '/docs',
     '/honey-extension',
+    '/firefox-coupon-extension',
     '/syrup-archived',
     '/compare/coupon-extensions',
     '/coupon-code-not-working',

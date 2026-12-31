@@ -60,6 +60,7 @@ const ROUTES: ReadonlyArray<{ path: string; minVisibleChars: number }> = [
     { path: '/support', minVisibleChars: 380 },
     { path: '/compare/coupon-extensions', minVisibleChars: 5600 },
     { path: '/honey-extension', minVisibleChars: 5100 },
+    { path: '/firefox-coupon-extension', minVisibleChars: 2100 },
     { path: '/syrup-archived', minVisibleChars: 900 },
     { path: '/coupon-code-not-working', minVisibleChars: 5600 },
     { path: '/coupon-api', minVisibleChars: 6300 },

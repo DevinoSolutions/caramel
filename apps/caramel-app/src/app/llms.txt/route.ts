@@ -14,6 +14,7 @@ import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
+import { FIREFOX_GUIDE_PATH } from '@/lib/seo/firefoxExtensionGuide'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import { SYRUP_GUIDE_PATH } from '@/lib/seo/syrupArchivedGuide'
 
@@ -60,6 +61,9 @@ const LLMS_TXT = `# Caramel
 - [The Honey extension, explained](${origin}${HONEY_GUIDE_PATH}): what PayPal
   Honey does, how it makes money, the affiliate-link controversy and
   lawsuit, and how Caramel differs, every claim sourced.
+- [Coupon extension for Firefox](${origin}${FIREFOX_GUIDE_PATH}): Caramel in
+  Firefox on a computer and on Android, for people who used Honey there, which
+  PayPal ended on December 30, 2026.
 - [The Syrup extension, archived](${origin}${SYRUP_GUIDE_PATH}): what still
   works in Syrup and what its users can do now.
 - [Coupon code not working?](${origin}${CODE_REFUSED_PATH}): what the exact
