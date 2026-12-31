@@ -35,6 +35,7 @@ export type InstallCtaPlacement =
     | 'coupon_api_guide'
     | 'coupon_mcp_guide'
     | 'coupon_savings_guide'
+    | 'coupon_submit_guide'
     | 'home_features'
     | 'coupons_section'
     | 'coupons_inline'
