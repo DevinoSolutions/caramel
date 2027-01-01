@@ -1,5 +1,7 @@
+import ShopsToTrySection from '@/components/ShopsToTrySection'
 import { parseWelcomeParams } from '@/lib/extensionInstall'
 import type { Metadata } from 'next'
+import { Suspense } from 'react'
 import WelcomePageClient from './WelcomePageClient'
 
 // The page the extension opens once, right after install (background.js
@@ -31,5 +33,14 @@ export default async function WelcomePage({
     }>
 }) {
     const install = parseWelcomeParams(await searchParams)
-    return <WelcomePageClient install={install} />
+    return (
+        <WelcomePageClient
+            install={install}
+            shopsToTry={
+                <Suspense fallback={null}>
+                    <ShopsToTrySection />
+                </Suspense>
+            }
+        />
+    )
 }
