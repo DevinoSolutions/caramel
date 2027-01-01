@@ -70,7 +70,26 @@ jobs:
             NEXT_PUBLIC_POSTHOG_E2E_TEST_PROJECT_HOST NEXT_PUBLIC_POSTHOG_E2E_TEST_PROJECT_CAPTURE_TOKEN
           REF: ${{ github.ref }}
           # Repository variables only (PROD_* / DEV_*); the script below picks the set of the branch. Public client values, not secrets.
-          VARS_JSON: ${{ toJSON(vars) }}
+          # Named one by one, never the whole `vars` context as JSON: a step's `env:` is printed in this public run log, and the
+          # whole variable set (deploy ids, hosts, anything added later) has no business there.
+          PROD_NEXT_PUBLIC_BASE_URL: ${{ vars.PROD_NEXT_PUBLIC_BASE_URL }}
+          PROD_NEXT_PUBLIC_SENTRY_DSN: ${{ vars.PROD_NEXT_PUBLIC_SENTRY_DSN }}
+          PROD_NEXT_PUBLIC_GOOGLE_ANALYTICS_ID: ${{ vars.PROD_NEXT_PUBLIC_GOOGLE_ANALYTICS_ID }}
+          PROD_NEXT_PUBLIC_API_ENCRYPTION_ENABLED: ${{ vars.PROD_NEXT_PUBLIC_API_ENCRYPTION_ENABLED }}
+          PROD_NEXT_PUBLIC_POSTHOG_DATASET: ${{ vars.PROD_NEXT_PUBLIC_POSTHOG_DATASET }}
+          PROD_NEXT_PUBLIC_POSTHOG_HOST: ${{ vars.PROD_NEXT_PUBLIC_POSTHOG_HOST }}
+          PROD_NEXT_PUBLIC_POSTHOG_KEY: ${{ vars.PROD_NEXT_PUBLIC_POSTHOG_KEY }}
+          PROD_NEXT_PUBLIC_POSTHOG_E2E_TEST_PROJECT_HOST: ${{ vars.PROD_NEXT_PUBLIC_POSTHOG_E2E_TEST_PROJECT_HOST }}
+          PROD_NEXT_PUBLIC_POSTHOG_E2E_TEST_PROJECT_CAPTURE_TOKEN: ${{ vars.PROD_NEXT_PUBLIC_POSTHOG_E2E_TEST_PROJECT_CAPTURE_TOKEN }}
+          DEV_NEXT_PUBLIC_BASE_URL: ${{ vars.DEV_NEXT_PUBLIC_BASE_URL }}
+          DEV_NEXT_PUBLIC_SENTRY_DSN: ${{ vars.DEV_NEXT_PUBLIC_SENTRY_DSN }}
+          DEV_NEXT_PUBLIC_GOOGLE_ANALYTICS_ID: ${{ vars.DEV_NEXT_PUBLIC_GOOGLE_ANALYTICS_ID }}
+          DEV_NEXT_PUBLIC_API_ENCRYPTION_ENABLED: ${{ vars.DEV_NEXT_PUBLIC_API_ENCRYPTION_ENABLED }}
+          DEV_NEXT_PUBLIC_POSTHOG_DATASET: ${{ vars.DEV_NEXT_PUBLIC_POSTHOG_DATASET }}
+          DEV_NEXT_PUBLIC_POSTHOG_HOST: ${{ vars.DEV_NEXT_PUBLIC_POSTHOG_HOST }}
+          DEV_NEXT_PUBLIC_POSTHOG_KEY: ${{ vars.DEV_NEXT_PUBLIC_POSTHOG_KEY }}
+          DEV_NEXT_PUBLIC_POSTHOG_E2E_TEST_PROJECT_HOST: ${{ vars.DEV_NEXT_PUBLIC_POSTHOG_E2E_TEST_PROJECT_HOST }}
+          DEV_NEXT_PUBLIC_POSTHOG_E2E_TEST_PROJECT_CAPTURE_TOKEN: ${{ vars.DEV_NEXT_PUBLIC_POSTHOG_E2E_TEST_PROJECT_CAPTURE_TOKEN }}
         run: |
           set -euo pipefail
           prefix=DEV_
@@ -79,7 +98,9 @@ jobs:
           {
             echo 'build-args<<EOF_BUILD_ARGS'
             for name in ${NAMES}; do
-              value="$(printf '%s' "${VARS_JSON}" | jq -r --arg key "${prefix}${name}" '.[$key] // ""')"
+              # Indirect read of the one variable named PROD_<name> or DEV_<name>; unset reads as empty.
+              var="${prefix}${name}"
+              value="${!var:-}"
               case "${value}" in *$'\n'*|*$'\r'*) echo "::error::variable ${prefix}${name} is not a single line" >&2; exit 1 ;; esac
               if [ "${name}" = "NEXT_PUBLIC_BASE_URL" ] && [ -z "${value}" ]; then
                 echo "::error::the repository variable ${prefix}NEXT_PUBLIC_BASE_URL is not defined" >&2; exit 1
