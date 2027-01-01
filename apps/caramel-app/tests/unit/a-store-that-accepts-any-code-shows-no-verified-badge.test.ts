@@ -16,20 +16,22 @@ vi.mock('@/lib/prisma', () => ({
     default: {
         $queryRaw: ({ sql }: { sql: string }) =>
             Promise.resolve(
-                sql.includes('LIMIT')
-                    ? rows
-                    : [
-                          {
-                              total: rows.length,
-                              count: rows.length,
-                              percent_off_codes: 0,
-                              best_percent_off: null,
-                              fixed_amount_codes: 0,
-                              proven_codes: rows.length,
-                              indexability_count: 0,
-                              last_updated: null,
-                          },
-                      ],
+                sql.includes('AS ids')
+                    ? [{ ids: rows.map(r => r.id), total: rows.length }]
+                    : sql.includes('LIMIT') || sql.includes('WHERE id IN (')
+                      ? rows
+                      : [
+                            {
+                                total: rows.length,
+                                count: rows.length,
+                                percent_off_codes: 0,
+                                best_percent_off: null,
+                                fixed_amount_codes: 0,
+                                proven_codes: rows.length,
+                                indexability_count: 0,
+                                last_updated: null,
+                            },
+                        ],
             ),
     },
 }))
