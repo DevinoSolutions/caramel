@@ -155,6 +155,12 @@ export const DOCS_SECTIONS: ReadonlyArray<DocsSection> = [
                 description:
                     'add a code you know to a store’s page, and what the form checks',
             },
+            {
+                label: 'Request a store',
+                href: '/request-a-store',
+                description:
+                    'ask Caramel to support a store, and what happens to the request',
+            },
         ],
     },
     {
