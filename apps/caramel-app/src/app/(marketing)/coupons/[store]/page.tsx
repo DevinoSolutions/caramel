@@ -413,6 +413,7 @@ export default async function StoreCouponsPage({
                 initialCoupons={coupons}
                 initialTotal={total}
                 disableInitialFetch
+                leadWithProven
                 pageSize={STORE_PAGE_SIZE}
                 // Only a known store renders the add-code form below, so only
                 // then can the zero-codes empty state point at it.
