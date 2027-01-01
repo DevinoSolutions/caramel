@@ -25,6 +25,9 @@ const { repoMock } = vi.hoisted(() => ({
     },
 }))
 vi.mock('@/lib/couponsRepo', () => repoMock)
+vi.mock('@/lib/seo/storePageOpenings', () => ({
+    listRecentlyOpenStorePages: vi.fn(async () => new Set<string>()),
+}))
 vi.mock('@/lib/env.client', () => ({ BASE_URL: 'https://grabcaramel.com' }))
 const { sentryMock } = vi.hoisted(() => ({
     sentryMock: { captureException: vi.fn() },

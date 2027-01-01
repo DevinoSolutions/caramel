@@ -8,9 +8,13 @@ import { describe, expect, it } from 'vitest'
 
 const d = (iso: string) => new Date(iso)
 
+// No page was open recently: the bar alone decides here.
+const collapse = (rows: Parameters<typeof collapseStoreRows>[0]) =>
+    collapseStoreRows(rows, new Set())
+
 describe('collapseStoreRows — subdomain slugs fold into ONE canonical base', () => {
     it('athleta.gap.com + gap.com + bananarepublic.gap.com → one gap.com entry with the summed count and the max last_updated', () => {
-        const entries = collapseStoreRows([
+        const entries = collapse([
             {
                 site: 'athleta.gap.com',
                 coupon_count: 7,
@@ -43,7 +47,7 @@ describe('collapseStoreRows — subdomain slugs fold into ONE canonical base', (
     })
 
     it('a base that only exists as subdomain rows (roborock.com via us.roborock.com) is emitted under the base', () => {
-        const entries = collapseStoreRows([
+        const entries = collapse([
             {
                 site: 'us.roborock.com',
                 coupon_count: 16,
@@ -58,7 +62,7 @@ describe('collapseStoreRows — subdomain slugs fold into ONE canonical base', (
 
 describe('collapseStoreRows — mixed-case slugs fold into their lowercase twin', () => {
     it('Brooklinen.com + brooklinen.com → one brooklinen.com entry', () => {
-        const entries = collapseStoreRows([
+        const entries = collapse([
             {
                 site: 'Brooklinen.com',
                 coupon_count: 2,
@@ -84,7 +88,7 @@ describe('collapseStoreRows — mixed-case slugs fold into their lowercase twin'
     })
 
     it('eNasco.com alone → enasco.com (the page canonicalizes to lowercase, so the sitemap must too)', () => {
-        const entries = collapseStoreRows([
+        const entries = collapse([
             {
                 site: 'eNasco.com',
                 coupon_count: 3,
@@ -99,7 +103,7 @@ describe('collapseStoreRows — mixed-case slugs fold into their lowercase twin'
 
 describe('collapseStoreRows — rows that name no store are dropped', () => {
     it('drops dhl.com-us-en-home.html (not a domain), co.uk (bare public suffix), null and empty sites', () => {
-        const entries = collapseStoreRows([
+        const entries = collapse([
             {
                 site: 'dhl.com-us-en-home.html',
                 coupon_count: 5,
@@ -140,7 +144,7 @@ describe('collapseStoreRows — rows that name no store are dropped', () => {
     })
 
     it('drops a 0-count row (the page would noindex it)', () => {
-        const entries = collapseStoreRows([
+        const entries = collapse([
             {
                 site: 'example.com',
                 coupon_count: 0,
@@ -167,7 +171,7 @@ describe('collapseStoreRows — rows that name no store are dropped', () => {
     })
 
     it('a base whose rows sum past the thin-page bar stays even if one of its slugs is 0', () => {
-        const entries = collapseStoreRows([
+        const entries = collapse([
             {
                 site: 'a.shein.com',
                 coupon_count: 0,
@@ -195,7 +199,7 @@ describe('collapseStoreRows — rows that name no store are dropped', () => {
 
 describe('collapseStoreRows — the thin-page bar (visible >= 3 and verified >= 1)', () => {
     it('drops a base with enough codes but none verified, and one with a verified code but too few', () => {
-        const entries = collapseStoreRows([
+        const entries = collapse([
             {
                 site: 'unproven.com',
                 coupon_count: 9,
@@ -222,7 +226,7 @@ describe('collapseStoreRows — the thin-page bar (visible >= 3 and verified >= 
     })
 
     it('sums verified codes across every slug folded into one base', () => {
-        const entries = collapseStoreRows([
+        const entries = collapse([
             {
                 site: 'us.example.com',
                 coupon_count: 2,
@@ -246,7 +250,7 @@ describe('collapseStoreRows — the thin-page bar (visible >= 3 and verified >= 
 
 describe('collapseStoreRows — output shape', () => {
     it('is sorted by base and carries a null lastModified when no row had a timestamp', () => {
-        const entries = collapseStoreRows([
+        const entries = collapse([
             {
                 site: 'zeta.com',
                 coupon_count: 3,
@@ -278,6 +282,6 @@ describe('collapseStoreRows — output shape', () => {
     })
 
     it('returns [] for no rows', () => {
-        expect(collapseStoreRows([])).toEqual([])
+        expect(collapse([])).toEqual([])
     })
 })
