@@ -78,7 +78,7 @@
         "zod": "4.6.7"
     },
     "devDependencies": {
-        "@argos-ci/cli": "6.16.0",
+        "@argos-ci/cli": "7.1.0",
         "@argos-ci/playwright": "7.10.3",
         "@lhci/cli": "0.16.1",
         "@playwright/test": "1.65.2",
