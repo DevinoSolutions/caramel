@@ -36,6 +36,7 @@ const SHIPPED_TO_STRANGERS = [
     'dom-utils.js',
     'coupon-box-finder-loader.js',
     'store-detect.js',
+    'store-list.js',
     'coupon-apply.js',
     'code-capture.js',
     'code-share-funnel.js',
