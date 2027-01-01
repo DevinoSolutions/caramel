@@ -28,7 +28,7 @@ const checkedOn = formatComparisonDate(STORE_REQUEST_CHECKED_ON)
 
 const title = 'Request a Store on Caramel: How Store Requests Work'
 const description =
-    'Ask Caramel to add a store: where the Request Support form shows up, which addresses it accepts, what is saved, the limits and how to remove your details.'
+    'Ask Caramel to add a store: where the Request Support form is, which addresses it accepts, what is saved, the limits and how to take details off a request.'
 const card = ogCardMeta('request-a-store')
 
 export const metadata: Metadata = {

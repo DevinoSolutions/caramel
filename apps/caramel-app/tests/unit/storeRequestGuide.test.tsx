@@ -265,6 +265,17 @@ describe('where the form shows', () => {
 })
 
 describe('statuses, the email and the account side, as the page says them', () => {
+    it('the form says it will add the store, and the page describes that wording rather than hiding it', () => {
+        const formSource = flat(
+            'src/components/supported-site/suggestion-form.tsx',
+        )
+        expect(formSource).toContain(
+            'We don’t support that store yet. Let us know and we’ll add it!',
+        )
+        expect(copy).toContain('Let us know and we’ll add it!')
+        expect(copy).not.toContain('promises no date')
+    })
+
     it('a request starts as new and the later values are the ones the page lists', () => {
         expect(schema).toContain('status String @default("new")')
         expect(suggestions).toContain(

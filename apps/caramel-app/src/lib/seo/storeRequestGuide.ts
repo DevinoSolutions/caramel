@@ -57,6 +57,8 @@ export const STORE_REQUEST_NUMBERS = {
     hourlyAllowance: 10,
     /** Characters of the browser's self-description that are kept. */
     browserChars: 512,
+    /** Saved requests per rolling 24 hours after which the team notification email is no longer sent. */
+    teamEmailBudget: 40,
 } as const
 
 const N = STORE_REQUEST_NUMBERS
@@ -69,7 +71,7 @@ export type StoreRequestSection = {
 
 export const STORE_REQUEST_BODY = {
     heading: 'Request a store: ask Caramel to support a store',
-    summary: `To ask Caramel to support a store, open the store's page on grabcaramel.com (/coupons followed by its domain) or search for it on the supported stores page. When Caramel does not cover the store, a Request Support form appears. Type the store's website, add an email address if you want to be told, and press Request Support. Caramel saves the request under the store's domain and refuses an address that is not a real store host. The form promises no date and no result: a request is a note for Caramel, not a commitment to add the store.`,
+    summary: `To ask Caramel to support a store, open the store's page on grabcaramel.com (/coupons followed by its domain) or search for it on the supported stores page. When Caramel does not cover the store, a Request Support form appears. Type the store's website, add an email address if you want to be told, and press Request Support. Caramel saves the request under the store's domain and refuses an address that is not a real store host. The form's own wording is hopeful (“Let us know and we’ll add it!”), but what Caramel saves is a note with a status: it sets no date, and nothing in it makes Caramel add the store.`,
     jumpHeading: 'On this page',
     checksHeading: 'What the request is checked for',
     checksLabels: { name: 'Check', meaning: 'What happens' },
@@ -81,8 +83,7 @@ export const STORE_REQUEST_BODY = {
     onwardBetween: '. To see the stores Caramel already covers, open the ',
     storesLink: 'supported stores page',
     onwardAfter: '.',
-    checkedNote:
-        ", from how Caramel's website works as of that date. No request was sent to the live site.",
+    checkedNote: ", from how Caramel's website works as of that date.",
 } as const
 
 /** The messages the form and the route show. The test finds each in its source. */
@@ -109,7 +110,7 @@ export const STORE_REQUEST_CHECKS: ReadonlyArray<{
 }> = [
     {
         name: 'The address names a real store host',
-        meaning: `The form first refuses an address with no dot and says: ${M.noDot} Caramel then reads the host from what you typed: capitals become lowercase, a trailing dot and a leading www. are dropped, and other subdomains stay as typed. The path after the host is not part of the store's name. The host can hold only letters, digits, dots and hyphens. One that is only a public suffix such as co.uk, or a name Caramel does not know as a domain ending such as localhost, is refused with: ${M.notAStore}`,
+        meaning: `The form first refuses an address whose host has no dot and says: ${M.noDot} Caramel then reads the host from what you typed: capitals become lowercase, a trailing dot and a leading www. are dropped, and other subdomains stay as typed. The path after the host is not part of the store's name. The host can hold only letters, digits, dots and hyphens. One that is only a public suffix such as co.uk, or a name Caramel does not know as a domain ending such as localhost, is refused with: ${M.notAStore}`,
     },
     {
         name: 'Size and characters',
@@ -117,7 +118,7 @@ export const STORE_REQUEST_CHECKS: ReadonlyArray<{
     },
     {
         name: 'Your hourly allowance',
-        meaning: `${N.hourlyAllowance} requests an hour from one network address. The next one is refused with: ${M.hourly} Only a request that names a real store host uses up the allowance.`,
+        meaning: `${N.hourlyAllowance} requests in an hour from one network address (an IPv6 address counts by its first 64 bits). The count is not kept across a restart of the site. The next one is refused with: ${M.hourly} Only a request that names a real store host uses up the allowance.`,
     },
     {
         name: 'Not asked already',
@@ -135,7 +136,7 @@ export const STORE_REQUEST_SECTIONS: readonly StoreRequestSection[] = [
         heading: 'How to request a store',
         paragraphs: [
             `There are two places. On the supported stores page, type a store name or website in the search box: when the search finds no store, the request form opens in place of the results. Or open the store's own page on Caramel, at /coupons followed by its domain: for a real domain that Caramel does not cover, the page shows the same form with the address already filled in as https:// followed by the domain.`,
-            `The Request a Store button on the home page leads to the supported stores page, not straight to a form. The form shows only after a search has found nothing.`,
+            `The Request a Store button on the home page leads to the supported stores page, not straight to a form. On the supported stores page the form shows only after a search has found nothing.`,
             `Type the store's website, such as store.com. Starting it with https:// is optional.`,
             `Add an email address if you want to be told. The field is optional. If you are signed in and your account has an email, Caramel uses it instead of what you type in the field.`,
             `Press Request Support. The button reads Request Support for, followed by the address. The thank-you message is ${M.thanksEmail} when you gave an email and ${M.thanksNoEmail} when you did not. It is the form's own wording and it also shows when the request was a repeat that was not saved again, so read the next sections for what is and is not promised.`,
@@ -147,16 +148,17 @@ export const STORE_REQUEST_SECTIONS: readonly StoreRequestSection[] = [
         heading: 'What Caramel saves',
         paragraphs: [
             `A saved request holds the store's domain, the address as you typed it, the time, a status, the note that it came from the website form, and a short description of your browser: the first ${N.browserChars} characters of what the browser sends about itself.`,
-            `It also holds who asked. Signed in, it holds your account and, when the account has one, its email. Signed out, it holds the email you typed, if you typed one, and no account.`,
+            `It also holds who asked. Signed in, it holds your account and, when the account has one, its email; when the account has none, the email you typed. Signed out, it holds the email you typed, if you typed one, and no account.`,
             `The status starts as new. The later values are imported, rejected, unsupported and supported, and Caramel sets them, not you. The form does not show the status. It appears in the file you get from Download my data.`,
-            `Nothing in the form says when or whether a store is added. Some requests end as rejected or unsupported, and the page cannot say how long a request waits.`,
+            `The form's own wording is hopeful: “Let us know and we’ll add it!” above the fields and “soon” in the thank-you message. What Caramel saves is a note with a status, and nothing in it sets a date or makes Caramel add the store. Some requests end as rejected or unsupported, and the page cannot say how long a request waits.`,
+            `Each saved request also triggers a notification email to Caramel's team. It names the address you typed, the store's domain and, when the request has them, the email and account id. It goes out when the request is saved, so taking your details off the request later does not recall it. Once ${N.teamEmailBudget} requests have been saved in a rolling 24 hours, later ones in that window are saved without this email.`,
         ],
     },
     {
         id: 'email',
         heading: 'Do you get an email?',
         paragraphs: [
-            `The thank-you message says Caramel emails you once the store is supported. What exists behind that sentence is narrower. An email is sent only for a request that carries an email address, whose status is supported, and that has not been emailed already.`,
+            `The thank-you message says Caramel emails you once the store is supported. What exists behind that sentence is narrower. An email is sent only for a request that carries an email address, whose status is supported, that has not been emailed already, and whose store has at least one code in Caramel's catalog when the send is made. Without a code the request stays waiting for a later send.`,
             `The send is triggered either by someone on the Caramel side or, where a setting that is off unless someone turns it on has been switched on, automatically when the store is marked supported. Neither has a promised time.`,
             `The email has the subject ${STORE_REQUEST_EMAIL_SUBJECT}. It says you asked for the store, that the Caramel extension can try the codes it has at checkout and that some may not work, and it links to the store's page on Caramel. It ends by saying you can ignore it if you did not ask.`,
             `One email goes to each address for each store, however many times that person asked. The form has no step that asks you to confirm the address, so type your own. A request without an email address cannot be answered by email.`,
@@ -169,7 +171,7 @@ export const STORE_REQUEST_SECTIONS: readonly StoreRequestSection[] = [
             `The Data & privacy section of your profile counts the store requests tied to your account. A request is tied to you by your account, or by the email on your account, which also finds requests you made while signed out with that same email.`,
             `Download my data includes a list of those requests, each with the store, its status and the date.`,
             `Delete my data takes your account, your email and the browser details off those requests and empties the address you typed. The request itself stays with its store and status, because other people may have asked for the same store. Deleting your account does the same to them.`,
-            `A request made while signed out with no email carries no account and no email, so neither the download nor Delete my data finds it.`,
+            `After Delete my data, no “store is supported” email can go out for those requests, because the email address is gone. A request made while signed out with no email carries no account and no email, so neither the download nor Delete my data finds it.`,
         ],
     },
     {
@@ -179,6 +181,7 @@ export const STORE_REQUEST_SECTIONS: readonly StoreRequestSection[] = [
             `Caramel already covers the store. Its page shows the coupon list, and an add-a-code form for signed-in shoppers, in place of a request form.`,
             `The address did not give Caramel a store domain to read, so the store page has nothing to offer a request for.`,
             `Caramel could not check whether it covers the store. The store page then shows no form, rather than invite a request for a store it may already cover.`,
+            `The search box holds fewer than two characters, so no search has run yet.`,
             `On the supported stores page, the search found stores, so there is no form. Or the search itself failed and the page shows ${M.searchFailed} with a Search again button and no form.`,
             `The extension has no request form. Make the request on the website, on the store's page or on the supported stores page.`,
         ],
@@ -195,15 +198,15 @@ export const STORE_REQUEST_FAQ: ReadonlyArray<{
     },
     {
         question: 'Does Caramel promise to add a store I request?',
-        answer: `No. The form saves the request with the store's domain and a status that starts as new. Caramel sets the later statuses, which include rejected and unsupported, and nothing in the form gives a date.`,
+        answer: `No. The form's wording is hopeful (“Let us know and we’ll add it!”), but it does not commit Caramel to the store. It saves the request with a status that starts as new. Caramel sets the later statuses, which include rejected and unsupported, and nothing in the form gives a date.`,
     },
     {
         question: 'Do I get an email when the store is added?',
-        answer: `Only if you gave an email address (or are signed in) and the request is marked supported, and then only when a send is triggered: by someone on the Caramel side or by an automatic setting that is off unless turned on. The email carries the subject ${STORE_REQUEST_EMAIL_SUBJECT} and links to the store's page.`,
+        answer: `Only if you gave an email address (or are signed in with an account that has one), the request is marked supported and the store has at least one code in Caramel's catalog, and then only when a send is triggered: by someone on the Caramel side or by an automatic setting that is off unless turned on. The email carries the subject ${STORE_REQUEST_EMAIL_SUBJECT} and links to the store's page.`,
     },
     {
         question: 'Do I need an account to request a store?',
-        answer: `No. The form works signed out. An email address is optional, and you can leave it blank. Signed in, Caramel saves your account and, when it has one, its email, which lets the profile count the request and lets Delete my data find it.`,
+        answer: `No. The form works signed out. An email address is optional, and you can leave it blank. Signed in, Caramel saves your account and, when it has one, its email (otherwise the email you typed), which lets the profile count the request and lets Delete my data find it.`,
     },
     {
         question: 'How many stores can I request?',

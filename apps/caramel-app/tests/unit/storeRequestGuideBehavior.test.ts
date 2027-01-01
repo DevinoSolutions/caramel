@@ -13,6 +13,7 @@ import {
     siteSuggestionIdentityWhere,
 } from '@/lib/siteSuggestionIdentity'
 import {
+    SUGGESTION_OPS_MAILS_PER_DAY_BUDGET,
     SUGGESTION_ROWS_PER_DAY_CAP,
     assessSuggestionIntake,
 } from '@/lib/siteSuggestionIntake'
@@ -21,7 +22,10 @@ import {
     storePageUrl,
     storeSupportedSubject,
 } from '@/lib/siteSuggestionNotices'
-import { normalizeSuggestedDomain } from '@/lib/siteSuggestions'
+import {
+    normalizeSuggestedDomain,
+    notifySupportedRequesters,
+} from '@/lib/siteSuggestions'
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -51,6 +55,8 @@ const { prismaMock, suggestionRows, intakeState } = vi.hoisted(() => {
         intakeState: state,
         prismaMock: {
             siteSuggestion: {
+                findMany: vi.fn(),
+                updateMany: vi.fn(),
                 findFirst: vi.fn(
                     async (args: {
                         where: {
@@ -89,6 +95,13 @@ const { prismaMock, suggestionRows, intakeState } = vi.hoisted(() => {
     }
 })
 vi.mock('@/lib/prisma', () => ({ default: prismaMock }))
+
+const { countCodesMock } = vi.hoisted(() => ({
+    countCodesMock: vi.fn(),
+}))
+vi.mock('@/lib/couponsRepo', () => ({
+    countCouponsForStores: countCodesMock,
+}))
 
 const { getSessionMock } = vi.hoisted(() => ({
     getSessionMock: vi.fn(
@@ -419,5 +432,77 @@ describe('the page wording that rests on these', () => {
         for (const value of Object.values(N)) {
             expect(copy, String(value)).toContain(String(value))
         }
+    })
+})
+
+describe('the email conditions and the team notification the page states', () => {
+    const waiting = {
+        id: 'row-1',
+        domain: 'store.com',
+        requesterEmail: 'me@example.com',
+        status: 'supported',
+        notifiedAt: null,
+    }
+
+    it('sends the supported email only when the store has at least one code', async () => {
+        prismaMock.siteSuggestion.findMany
+            .mockResolvedValueOnce([waiting])
+            .mockResolvedValueOnce([])
+        prismaMock.siteSuggestion.updateMany.mockResolvedValue({ count: 1 })
+        countCodesMock.mockResolvedValueOnce(new Map([['store.com', 0]]))
+        const none = await notifySupportedRequesters(['row-1'])
+        expect(none.results).toEqual([
+            { id: 'row-1', outcome: 'not_eligible', reason: 'no_codes_yet' },
+        ])
+        expect(sendEmailMock).not.toHaveBeenCalled()
+
+        prismaMock.siteSuggestion.findMany
+            .mockResolvedValueOnce([waiting])
+            .mockResolvedValueOnce([])
+        countCodesMock.mockResolvedValueOnce(new Map([['store.com', 1]]))
+        const one = await notifySupportedRequesters(['row-1'])
+        expect(one.results).toEqual([{ id: 'row-1', outcome: 'sent' }])
+        expect(sendEmailMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('an account with no email and nothing typed gets no email', async () => {
+        signedInAs('user-9', null)
+        await POST(suggestRequest({ url: 'noemail.com' }))
+        expect(suggestionRows[0]!.requesterEmail).toBeNull()
+        prismaMock.siteSuggestion.findMany.mockResolvedValueOnce([
+            { ...waiting, requesterEmail: null },
+        ])
+        const res = await notifySupportedRequesters(['row-1'])
+        expect(res.results).toEqual([
+            { id: 'row-1', outcome: 'not_eligible', reason: 'no_email' },
+        ])
+    })
+
+    it('each saved request mails the team with the address, domain and requester, up to the stated budget', async () => {
+        expect(N.teamEmailBudget).toBe(SUGGESTION_OPS_MAILS_PER_DAY_BUDGET)
+        await POST(suggestRequest({ url: 'https://Store.com/a' }))
+        expect(sendEmailMock).toHaveBeenCalledTimes(1)
+        const text = String(
+            (sendEmailMock.mock.calls[0]![0] as { text: string }).text,
+        )
+        expect(text).toContain(
+            'A user suggested a new site: https://Store.com/a',
+        )
+        expect(text).toContain('Domain: store.com')
+        expect(text).toContain('Requested by: anonymous')
+        signedInAs('user-1', 'acct@example.com')
+        await POST(suggestRequest({ url: 'two.com' }))
+        expect(
+            String((sendEmailMock.mock.calls[1]![0] as { text: string }).text),
+        ).toContain('Requested by: acct@example.com (user user-1)')
+        // Past the budget the request is still saved, without the email.
+        sendEmailMock.mockClear()
+        intakeState.otherRecentRows = SUGGESTION_OPS_MAILS_PER_DAY_BUDGET
+        const before = suggestionRows.length
+        expect((await POST(suggestRequest({ url: 'three.com' }))).status).toBe(
+            200,
+        )
+        expect(suggestionRows).toHaveLength(before + 1)
+        expect(sendEmailMock).not.toHaveBeenCalled()
     })
 })
