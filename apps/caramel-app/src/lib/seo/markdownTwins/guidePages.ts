@@ -88,6 +88,13 @@ import {
 } from '@/lib/seo/storeDirectory'
 import { getStoreDirectoryEntries } from '@/lib/seo/storeDirectoryCache'
 import {
+    STORE_REQUEST_BODY,
+    STORE_REQUEST_CHECKED_ON,
+    STORE_REQUEST_CHECKS,
+    STORE_REQUEST_FAQ,
+    STORE_REQUEST_SECTIONS,
+} from '@/lib/seo/storeRequestGuide'
+import {
     SYRUP_BODY,
     SYRUP_CHECKED_ON,
     SYRUP_OPTIONS,
@@ -333,6 +340,34 @@ function buildCouponSubmitGuide(): MarkdownPageContent {
     }
 }
 
+function buildStoreRequestGuide(): MarkdownPageContent {
+    return {
+        title: STORE_REQUEST_BODY.heading,
+        summary: STORE_REQUEST_BODY.summary,
+        body: [
+            `## ${STORE_REQUEST_BODY.checksHeading}`,
+            STORE_REQUEST_CHECKS.map(
+                row =>
+                    `- ${markdownText(row.name)}: ${markdownText(row.meaning)}`,
+            ).join('\n'),
+            ...STORE_REQUEST_SECTIONS.flatMap(section => [
+                `## ${markdownText(section.heading)}`,
+                ...section.paragraphs.map(markdownText),
+            ]),
+            `${markdownLink(STORE_REQUEST_BODY.installLead, `${origin}/apps`)} ${markdownText(STORE_REQUEST_BODY.installBody)}`,
+            `## ${STORE_REQUEST_BODY.faqHeading}`,
+            ...STORE_REQUEST_FAQ.map(
+                item =>
+                    `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
+            ),
+            `${markdownText(STORE_REQUEST_BODY.onwardBefore)}${markdownLink(STORE_REQUEST_BODY.submitLink, `${origin}/submit-coupon-code`)}${markdownText(STORE_REQUEST_BODY.onwardBetween)}${markdownLink(STORE_REQUEST_BODY.storesLink, `${origin}/supported-stores`)}${markdownText(STORE_REQUEST_BODY.onwardAfter)}`,
+            markdownText(
+                `${GUIDE_BODY.checkedOn} ${formatComparisonDate(STORE_REQUEST_CHECKED_ON)}${STORE_REQUEST_BODY.checkedNote}`,
+            ),
+        ].join('\n\n'),
+    }
+}
+
 function buildCouponApiGuide(): MarkdownPageContent {
     const rows = (list: ReadonlyArray<{ name: string; meaning: string }>) =>
         list
@@ -543,6 +578,7 @@ export const guidePageBuilders = {
     '/coupon-mcp-server': buildCouponMcpGuide,
     '/coupon-savings-tracker': buildCouponSavingsGuide,
     '/submit-coupon-code': buildCouponSubmitGuide,
+    '/request-a-store': buildStoreRequestGuide,
     '/coupons': buildCouponHub,
     '/coupons/stores': buildStoreDirectory,
 } satisfies Record<
