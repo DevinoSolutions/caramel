@@ -786,3 +786,13 @@ model McpConfirmNonce {
   @@index([expiresAt])
   @@map("mcp_confirm_nonces")
 }
+
+// When each store page (registrable domain) last met the bar for Google by itself.
+// Written and read only by src/lib/seo/storePageOpenings.ts and the store page's
+// own read in couponsRepo.ts: a page stays open for KEEP_OPEN_DAYS after it.
+model StorePageOpening {
+  base       String   @id
+  lastOpenAt DateTime @map("last_open_at") @db.Timestamptz(3)
+
+  @@map("store_page_openings")
+}

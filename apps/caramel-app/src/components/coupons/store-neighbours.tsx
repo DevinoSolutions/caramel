@@ -8,6 +8,7 @@ import {
     directoryPath,
     pickNeighbourStores,
 } from '@/lib/seo/storeDirectory'
+import { listRecentlyOpenStorePages } from '@/lib/seo/storePageOpenings'
 
 // Server component — the "More stores" section on every /coupons/[store]
 // page: the 5 indexable stores alphabetically before and after this one, plus
@@ -24,10 +25,14 @@ export default async function StoreNeighbours({ base }: { base: string }) {
     // empty state); there is no alphabetical position to link around.
     if (!base) return null
 
-    const rows = await listNeighbourStoreRows(base, NEIGHBOUR_FETCH_LIMIT)
+    const [rows, openRecently] = await Promise.all([
+        listNeighbourStoreRows(base, NEIGHBOUR_FETCH_LIMIT),
+        listRecentlyOpenStorePages(),
+    ])
     const { previous, next } = pickNeighbourStores(
         rows,
         base,
+        openRecently,
         NEIGHBOUR_STORE_COUNT,
     )
     const letter = directoryLetterOf(base)

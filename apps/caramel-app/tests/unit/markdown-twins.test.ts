@@ -57,6 +57,7 @@ const facts: StoreCouponFacts = {
     fixedAmountCodes: 0,
     provenCodes: 2,
     indexabilityCodes: 5,
+    pageWasOpen: false,
     lastUpdated: new Date('2026-10-20T00:00:00Z'),
 }
 
@@ -304,6 +305,22 @@ describe('Markdown document responses', () => {
         })
         expect((await request(['coupons', 'nike.com'])).status).toBe(404)
         expect(listStoreCoupons).toHaveBeenCalledExactlyOnceWith('nike.com', 20)
+    })
+
+    it('serves a store below the bar whose page was open recently', async () => {
+        vi.mocked(listStoreCoupons).mockResolvedValue({
+            coupons: [coupon('visible', 'PUBLIC20')],
+            total: 1,
+            facts: {
+                ...facts,
+                provenCodes: 0,
+                indexabilityCodes: 1,
+                pageWasOpen: true,
+            },
+            hasSupplierRow: true,
+            lastRealTries: new Map(),
+        })
+        expect((await request(['coupons', 'nike.com'])).status).toBe(200)
     })
 
     it('returns 404 for a thin store: 3 visible codes but none verified', async () => {

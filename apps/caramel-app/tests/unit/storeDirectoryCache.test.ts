@@ -14,6 +14,9 @@ const { repoMock } = vi.hoisted(() => ({
     repoMock: { listStoreSitemapEntries: vi.fn() },
 }))
 vi.mock('@/lib/couponsRepo', () => repoMock)
+vi.mock('@/lib/seo/storePageOpenings', () => ({
+    listRecentlyOpenStorePages: vi.fn(async () => new Set<string>()),
+}))
 
 const d = (iso: string) => new Date(iso)
 const ROWS = [

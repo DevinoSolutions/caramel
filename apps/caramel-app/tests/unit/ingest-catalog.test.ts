@@ -19,6 +19,9 @@ vi.mock('@/lib/env', () => ({ env: envMock }))
 vi.mock('@/lib/catalog/applyCatalogRows', () => ({
     applyCatalogRows: vi.fn(),
 }))
+vi.mock('@/lib/seo/storePageOpenings', () => ({
+    noteOpenStorePagesBeforeIngest: vi.fn(async () => undefined),
+}))
 
 const INGEST_KEY = 'test-ingest-key-W3b'
 

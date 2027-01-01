@@ -33,7 +33,8 @@ const SITE_SUFFIX = ' | Caramel'
 // A title calls the listed codes "Active" only while the store's list was
 // updated within this window. The count itself is always the live count the
 // page lists; "Active" is a freshness claim, and a list nobody has touched
-// since August (coursera.org, 2026-10-16) cannot back it.
+// since August (coursera.org, 2026-10-16) cannot back it. Nor can a list on
+// which no code is verified.
 const ACTIVE_CLAIM_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 
 // Brand spellings a title-cased domain label gets wrong, for stores with
@@ -480,7 +481,7 @@ export function buildStoreTitle(input: StoreMetadataInput): string {
     return fitting(
         [
             ...dated,
-            ...(updatedRecently(facts.lastUpdated, now)
+            ...(facts.provenCodes > 0 && updatedRecently(facts.lastUpdated, now)
                 ? [`${head}: ${count} Active ${codes}${SITE_SUFFIX}`]
                 : []),
             `${head}: ${count} ${codes}${SITE_SUFFIX}`,

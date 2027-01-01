@@ -191,13 +191,14 @@ export type NeighbourStores = {
 export function pickNeighbourStores(
     rows: NeighbourStoreRows,
     base: string,
+    openRecently: ReadonlySet<string>,
     count: number = NEIGHBOUR_STORE_COUNT,
 ): NeighbourStores {
-    const previous = collapseStoreRows(rows.before)
+    const previous = collapseStoreRows(rows.before, openRecently)
         .filter(entry => entry.base !== base)
         .slice(-count)
     const taken = new Set(previous.map(entry => entry.base))
-    const next = collapseStoreRows(rows.after)
+    const next = collapseStoreRows(rows.after, openRecently)
         .filter(entry => entry.base !== base && !taken.has(entry.base))
         .slice(0, count)
     return { previous, next }
