@@ -97,7 +97,8 @@ export default function SuggestionForm({
             className="border-caramel/20 from-caramel/5 to-caramel/5 dark:border-caramel/30 dark:from-caramel/10 dark:to-caramel/10 flex w-full flex-col items-center gap-6 rounded-3xl border bg-gradient-to-br via-orange-50/20 p-8 shadow-md sm:p-6 dark:via-orange-900/10"
         >
             <p className="text-center leading-relaxed text-gray-700 dark:text-gray-300">
-                We don’t support that store yet. Let us know and we’ll add it!
+                We don’t support that store yet. Let us know and we’ll look into
+                it.
             </p>
             <input
                 // Not type "url": the browser would refuse `store.com`, which
