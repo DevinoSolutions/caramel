@@ -12,4 +12,9 @@ describe('the app database connection', () => {
         >`SHOW max_parallel_workers_per_gather`
         expect(rows[0]?.max_parallel_workers_per_gather).toBe('0')
     })
+
+    it('does not compile queries before running them', async () => {
+        const rows = await prisma.$queryRaw<{ jit: string }[]>`SHOW jit`
+        expect(rows[0]?.jit).toBe('off')
+    })
 })

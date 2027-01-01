@@ -211,16 +211,50 @@ describe('store reads use the indexes (real pg, EXPLAIN)', () => {
         }
     })
 
-    it('listCoupons with a site: the list and the count are index-backed', async () => {
+    it('listCoupons with a site: the page and the count come from one index-backed read, the rows by id', async () => {
         const queries = await captureStoreQueries(() =>
-            listCoupons({ baseSite: shop(42), limit: 20, skip: 0 }),
+            listCoupons({ baseSite: shop(42), limit: 5, skip: 0 }),
         )
         expect(queries).toHaveLength(2)
-        for (const q of queries) {
-            const text = await plan(q)
+        const [page, rows] = await Promise.all(queries.map(plan))
+        expect(page).toMatch(/coupons_site_reverse_idx/)
+        expect(rows).toMatch(/coupons_pkey/)
+        for (const text of [page, rows]) {
             expect(text).not.toMatch(/Seq Scan on coupons/)
-            expect(text).toMatch(/coupons_site_reverse_idx/)
         }
+    })
+
+    it('listCoupons over every store looks an untested code up in the index instead of comparing all codes', async () => {
+        const [page] = await captureStoreQueries(() =>
+            listCoupons({ limit: 5, skip: 0 }),
+        )
+        // The live catalog's tested codes do not fit in the memory one query
+        // gets; these 20,000 would, and then no index is needed. So plan with
+        // little memory.
+        const text = await prisma.$transaction(async tx => {
+            await tx.$executeRaw`SET LOCAL work_mem = '64kB'`
+            const rows = (await tx.$queryRaw(
+                Prisma.sql`EXPLAIN ${page!}`,
+            )) as Array<{ 'QUERY PLAN': string }>
+            return rows.map(r => r['QUERY PLAN']).join('\n')
+        })
+        expect(text).toMatch(/coupons_site_code_tested_idx/)
+        expect(text).not.toMatch(/Anti Join/)
+    })
+
+    it('a page past the end is empty and still knows how many codes there are', async () => {
+        const first = await listCoupons({
+            baseSite: shop(42),
+            limit: 5,
+            skip: 0,
+        })
+        const past = await listCoupons({
+            baseSite: shop(42),
+            limit: 5,
+            skip: 10_000,
+        })
+        expect(first.total).toBeGreaterThan(0)
+        expect(past).toEqual({ coupons: [], total: first.total })
     })
 
     it('returns exactly what the old right(site, …) predicate returned, for stores with and without subdomain rows', async () => {

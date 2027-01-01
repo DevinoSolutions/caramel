@@ -59,6 +59,7 @@ import {
     CouponIdRowSchema,
     type CouponListRow,
     CouponListRowSchema,
+    CouponPageRowSchema,
     CouponSignalWriteRowSchema,
     type DiscountTypeRow,
     DiscountTypeRowSchema,
@@ -135,17 +136,24 @@ const statusVisibleSql = () =>
  *
  * `coupons` is the name the surrounding query gives the table: inside the
  * subquery a bare column would mean the tested row.
+ *
+ * The row's own conditions stand OUTSIDE the subquery on purpose. Inside it,
+ * Postgres compares every listed code with every tested one and sorts both on
+ * disk; outside, only the untested rows are looked up, each through
+ * coupons_site_code_tested_idx (whose WHERE must stay the one below).
  */
 const notOldCopySql = (coupons: 'coupons' | 'c') => {
     const row = Prisma.raw(coupons)
-    return Prisma.sql`NOT EXISTS (
-        SELECT 1 FROM coupons tested
-        WHERE tested.site = ${row}.site
-          AND LOWER(tested.code) = LOWER(${row}.code)
-          AND (tested.status <> 'pending' OR tested.expired)
-          AND ${row}.status = 'pending'
-          AND ${row}.submission_source IS NULL
-          AND ${row}.last_real_try_result IS DISTINCT FROM 'works'
+    return Prisma.sql`(
+        ${row}.status <> 'pending'
+        OR ${row}.submission_source IS NOT NULL
+        OR ${row}.last_real_try_result IS NOT DISTINCT FROM 'works'
+        OR NOT EXISTS (
+            SELECT 1 FROM coupons tested
+            WHERE tested.site = ${row}.site
+              AND LOWER(tested.code) = LOWER(${row}.code)
+              AND (tested.status <> 'pending' OR tested.expired)
+        )
     )`
 }
 
@@ -471,44 +479,45 @@ export async function listCoupons(
     const whereClause = Prisma.join(conditions, ' AND ')
     const order = Prisma.sql`${searchedStoreFirstSql(search)}${storeRankingOrderSql()}`
 
-    // Filter, then sort a few narrow columns, then read the page's own rows.
-    // In one step Postgres sorted all 105,000 rows with their texts on disk and
-    // looked every skipped row up one by one: 1.4 s for the first page of the
-    // whole list and 3.2 s for a deep one, now 0.6 s and 0.7 s (2026-12-30).
-    const [rawCoupons, rawTotalRow] = await Promise.all([
-        prisma.$queryRaw(Prisma.sql`
-            SELECT id, code, site, title, description, rating,
-                   discount_type, discount_amount, expiry, expired,
-                   times_used AS "timesUsed",
-                   status, verification_message AS "verificationMessage",
-                   (new_customers_only IS TRUE) AS "newCustomersOnly",
-                   ${minimumSpendColumnsSql()}
-            FROM coupons
-            WHERE id = ANY(ARRAY(
-                WITH listed AS MATERIALIZED (
-                    SELECT id, site, status, rating, created_at, updated_at,
-                           source_dropped_at, minimum_order, minimum_order_currency
-                    FROM coupons
-                    WHERE ${whereClause}
-                )
-                SELECT id FROM listed ORDER BY ${order} LIMIT ${limit} OFFSET ${skip}
-            ))
-            ORDER BY ${order}
+    // Filter once, sort a few narrow columns, count the same rows, then read the
+    // page's own rows. The list and its total used to filter the whole catalog
+    // separately; sorting whole rows (texts included) went to disk.
+    const [page] = parseCouponRows(
+        CouponPageRowSchema,
+        await prisma.$queryRaw(Prisma.sql`
+            WITH listed AS MATERIALIZED (
+                SELECT id, site, status, rating, created_at, updated_at,
+                       source_dropped_at, minimum_order, minimum_order_currency
+                FROM coupons
+                WHERE ${whereClause}
+            )
+            SELECT ARRAY(
+                       SELECT id FROM listed
+                       ORDER BY ${order} LIMIT ${limit} OFFSET ${skip}
+                   ) AS ids,
+                   (SELECT COUNT(*) FROM listed)::int AS total
         `),
-        prisma.$queryRaw(
-            Prisma.sql`SELECT COUNT(*)::int AS total FROM coupons WHERE ${whereClause}`,
-        ),
-    ])
+        'coupons.page',
+    )
+    if (!page || page.ids.length === 0) {
+        return { coupons: [], total: page?.total ?? 0 }
+    }
+
+    const rawCoupons = await prisma.$queryRaw(Prisma.sql`
+        SELECT id, code, site, title, description, rating,
+               discount_type, discount_amount, expiry, expired,
+               times_used AS "timesUsed",
+               status, verification_message AS "verificationMessage",
+               (new_customers_only IS TRUE) AS "newCustomersOnly",
+               ${minimumSpendColumnsSql()}
+        FROM coupons
+        WHERE id IN (${Prisma.join(page.ids)})
+        ORDER BY ${order}
+    `)
     const coupons = forShoppers(
         parseCouponRows(CouponListRowSchema, rawCoupons, 'coupons.list'),
     )
-    const totalRow = parseCouponRows(
-        TotalCountRowSchema,
-        rawTotalRow,
-        'coupons.count',
-    )
-
-    return { coupons, total: totalRow[0]?.total ?? 0 }
+    return { coupons, total: page.total }
 }
 
 /**

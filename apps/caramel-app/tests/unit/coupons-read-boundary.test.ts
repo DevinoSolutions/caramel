@@ -101,13 +101,10 @@ const couponFixture = {
     minimumOrderCurrency: null,
 }
 
-describe('GET /api/coupons — list+count (CouponListRow + TotalCountRow)', () => {
+describe('GET /api/coupons — page+rows (CouponPageRow + CouponListRow)', () => {
     it('parses a production-shaped fixture: coerces the numeric id/rating/discount_amount, returns the full envelope', async () => {
-        mockRows(
-            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            [couponFixture],
-        )
-        mockRows(sql => sql.includes('COUNT(*)'), [{ total: 1 }])
+        mockRows(sql => sql.includes('AS ids'), [{ ids: ['42'], total: 1 }])
+        mockRows(sql => sql.includes('WHERE id IN ('), [couponFixture])
 
         const res = await couponsGET(
             new NextRequest('http://localhost/api/coupons'),
@@ -135,11 +132,8 @@ describe('GET /api/coupons — list+count (CouponListRow + TotalCountRow)', () =
 
     it('a drifted row (missing required column) fails loudly: 500 + Sentry.captureException, not a silent/malformed 200', async () => {
         const { code: _drop, ...drifted } = couponFixture
-        mockRows(
-            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            [drifted],
-        )
-        mockRows(sql => sql.includes('COUNT(*)'), [{ total: 1 }])
+        mockRows(sql => sql.includes('AS ids'), [{ ids: ['42'], total: 1 }])
+        mockRows(sql => sql.includes('WHERE id IN ('), [drifted])
 
         const res = await couponsGET(
             new NextRequest('http://localhost/api/coupons'),
