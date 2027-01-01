@@ -26,9 +26,26 @@ type Code = {
 const SHOPS: Record<string, { config?: boolean; codes: Code[] }> = {
     // Shown: the pipeline's own try worked.
     'try-pipeline.test': { codes: [{ tried: [AFTER_START, 'works'] }] },
-    // Shown first: two codes worked at a shopper's checkout.
+    // Shown first, though others worked later: three codes worked at a
+    // shopper's checkout.
     'try-shoppers.test': {
-        codes: [{ worked: ago(2 * DAY) }, { worked: ago(3 * DAY) }],
+        codes: [
+            { worked: ago(2 * DAY) },
+            { worked: ago(3 * DAY) },
+            { worked: ago(3 * DAY) },
+        ],
+    },
+    // Shown second: two codes, though the newest of them is five days old.
+    'try-two-codes.test': {
+        codes: [{ worked: ago(5 * DAY) }, { worked: ago(6 * DAY) }],
+    },
+    // Everything fits, but nobody knows the name.
+    'nobody-knows-it.test': {
+        codes: [
+            { worked: ago(HOUR) },
+            { worked: ago(HOUR) },
+            { worked: ago(HOUR) },
+        ],
     },
     // Shown: it was refused once, and worked again since.
     'try-recovered.test': {
@@ -64,6 +81,9 @@ const SHOPS: Record<string, { config?: boolean; codes: Code[] }> = {
     'never-tried.test': { codes: [{}] },
 }
 const SITES = Object.keys(SHOPS)
+const KNOWN = SITES.map(site => site.split('.')[0]!).filter(
+    label => label !== 'nobody-knows-it',
+)
 const FIRST_ID = 988292000
 
 async function cleanup() {
@@ -128,12 +148,11 @@ afterAll(async () => {
 })
 
 describe('listShopsToTry (real pg)', () => {
-    it('shows only shops with a config where a valid code worked at the last try, most codes first', async () => {
-        const rows = (await listShopsToTry(10_000)).filter(r =>
-            SITES.includes(r.site),
-        )
+    it('shows only known shops with a config where a valid code worked at the last try: most codes first, then the newest', async () => {
+        const rows = await listShopsToTry(10_000, KNOWN)
         expect(rows.map(r => r.site)).toEqual([
             'try-shoppers.test',
+            'try-two-codes.test',
             'try-pipeline.test',
             'try-recovered.test',
         ])
@@ -144,6 +163,10 @@ describe('listShopsToTry (real pg)', () => {
     })
 
     it('honours the LIMIT', async () => {
-        expect(await listShopsToTry(1)).toHaveLength(1)
+        expect(await listShopsToTry(1, KNOWN)).toHaveLength(1)
+    })
+
+    it('shows nothing when no shop is known', async () => {
+        expect(await listShopsToTry(10, [])).toEqual([])
     })
 })

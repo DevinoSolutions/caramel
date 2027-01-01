@@ -1076,6 +1076,10 @@ export async function listRecentlyWorkedCoupons(
  * last time it was tried there, within SHOPS_TO_TRY_WINDOW_DAYS. Shops with the
  * most such codes come first, so a visitor's own cart has the best chance.
  *
+ * - `labels` are the shops people may know (shopsToTryCache.ts): the part of the
+ *   domain in front of the first dot. The caller keeps registrable domains only,
+ *   so that part is the brand. It is filtered here, before the LIMIT, because most
+ *   qualifying shops are ones hardly anybody has heard of.
  * - The join is the condition GET /api/extension/supported-stores serves a store
  *   under (listSupportedStoreConfigs), on the exact host the link opens. The rest
  *   of that rule is TypeScript and lives with the caller.
@@ -1083,7 +1087,10 @@ export async function listRecentlyWorkedCoupons(
  *   try (coupons.last_real_try_*). The newest of all of them has to be a "works".
  * - A pipeline "works" counts from REAL_TRIES_COUNT_SINCE on; a "refused" always.
  */
-export async function listShopsToTry(limit: number): Promise<ShopToTryRow[]> {
+export async function listShopsToTry(
+    limit: number,
+    labels: readonly string[],
+): Promise<ShopToTryRow[]> {
     const rawRows = await prisma.$queryRaw(Prisma.sql`
         SELECT c.site,
                store_configs.coupon_input_xpath AS "couponInput",
@@ -1105,6 +1112,7 @@ export async function listShopsToTry(limit: number): Promise<ShopToTryRow[]> {
                    ) AS refused_at
         ) tried
         WHERE c.status = 'valid'
+          AND split_part(c.site, '.', 1) = ANY(${[...labels]}::text[])
           AND ${visibleCouponsWhere('c')}
           AND store_configs.coupon_input_xpath IS NOT NULL
           AND store_configs.apply_button_xpath IS NOT NULL

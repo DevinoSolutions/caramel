@@ -9,8 +9,13 @@ import { couponInputNamesOtherField } from '@/lib/catalog/storeConfigSanity'
 import { isCodesOnlyStore } from '@/lib/codesOnlyStores'
 import { listShopsToTry } from '@/lib/couponsRepo'
 import { requiredCapabilityFor } from '@/lib/extensionCapabilityGates'
-import { storeDisplayName } from '@/lib/seo/storeMetadata'
-import { SHOPS_TO_TRY_LIMIT, type ShopToTry } from '@/lib/shopsToTry'
+import { SPELLED_STORE_LABELS, storeDisplayName } from '@/lib/seo/storeMetadata'
+import {
+    KNOWN_SHOP_LABELS,
+    NOT_A_FIRST_SUGGESTION,
+    SHOPS_TO_TRY_LIMIT,
+    type ShopToTry,
+} from '@/lib/shopsToTry'
 import { resolveStoreDomain } from '@/lib/storeDomain'
 import { shopperStatus } from '@/lib/unprovenStores'
 import * as Sentry from '@sentry/nextjs'
@@ -24,7 +29,12 @@ let cached: { shops: ShopToTry[]; builtAt: number } | null = null
 let inFlight: Promise<ShopToTry[]> | null = null
 
 async function build(): Promise<ShopToTry[]> {
-    const rows = await listShopsToTry(CANDIDATES)
+    const rows = await listShopsToTry(
+        CANDIDATES,
+        [...SPELLED_STORE_LABELS, ...KNOWN_SHOP_LABELS].filter(
+            label => !NOT_A_FIRST_SUGGESTION.has(label),
+        ),
+    )
     return rows
         .filter(
             row =>

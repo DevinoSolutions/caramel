@@ -49,6 +49,20 @@ describe('getShopsToTry', () => {
         ])
     })
 
+    it('asks only for shops people may know, before the limit', async () => {
+        repoMock.listShopsToTry.mockResolvedValue([])
+        await getShopsToTry()
+        const [limit, labels] = repoMock.listShopsToTry.mock.calls[0]!
+        expect(limit).toBeGreaterThan(3)
+        // One with a spelling of its own, one whose domain already is the name.
+        expect(labels).toEqual(
+            expect.arrayContaining(['worldmarket', 'bombas']),
+        )
+        expect(labels).not.toContain('getfurlife')
+        // Spelled, and still no first suggestion for a new user.
+        expect(labels).not.toContain('thecbdistillery')
+    })
+
     it('leaves out every shop where the extension would not fill in a code', async () => {
         repoMock.listShopsToTry.mockResolvedValue([
             // Its "coupon box" is a ZIP field: the config is not served.
