@@ -160,6 +160,9 @@ async function _caramelMountFinalModal(
     message,
     isSignIn = false,
     couponList = [],
+    // Given when nothing has been tried yet and the shopper decides (the card
+    // that says no code is confirmed): its button runs this.
+    onTry = null,
 ) {
     // Login state drives the manual-list teaser cap below — same gate as the
     // popup's coupon list. Signed-out ⇒ 6-code teaser + sign-in nudge.
@@ -273,7 +276,7 @@ async function _caramelMountFinalModal(
           ? '✓ Coupon Applied'
           : isSignIn
             ? 'Sign in to continue'
-            : hasManual
+            : hasManual && !onTry
               ? 'Grab a code'
               : 'Heads up'
 
@@ -308,9 +311,11 @@ ${
 
     // Graceful escape hatch when auto-apply didn't land: a quiet link to the
     // prod support/feedback form so a shopper can report a broken store or code.
-    const feedbackHtml = hasManual
-        ? `<a id="caramel-manual-feedback" class="caramel-manual-feedback" href="${esc(CARAMEL_ENV.baseUrl)}/support" target="_blank" rel="noopener noreferrer">Report a problem</a>`
-        : ''
+    // Not before a try: there is nothing to report yet.
+    const feedbackHtml =
+        hasManual && !onTry
+            ? `<a id="caramel-manual-feedback" class="caramel-manual-feedback" href="${esc(CARAMEL_ENV.baseUrl)}/support" target="_blank" rel="noopener noreferrer">Report a problem</a>`
+            : ''
 
     // Success states group the outcome into ONE panel so the amount reads as
     // the headline and the code sits under it as a ticket. `.caramel-final-code`
@@ -342,12 +347,14 @@ ${savedMoney ? '' : `<p class="caramel-final-hint">Discount visible in your cart
         ? 'Sign In'
         : isSuccess
           ? 'Proceed to Checkout'
-          : 'Got it'
+          : onTry
+            ? 'Try them anyway'
+            : 'Got it'
     // The manual "Grab a code" card carries its own actions (copy buttons, the
     // unlock nudge, the report link) and three ways out (×, scrim, Esc) — a
     // generic "Done" button under all that is just clutter, so drop it. Sign-in
     // and success states still need their promise-button.
-    const showPrimary = isSignIn || isSuccess || !hasManual
+    const showPrimary = isSignIn || isSuccess || !hasManual || !!onTry
 
     modal.innerHTML = `
 <button id="caramel-final-close" class="cm-close-fab" title="Close" aria-label="Close">${CARAMEL_X_ICON}</button>
@@ -431,6 +438,7 @@ ${showPrimary ? `<button id="caramel-final-ok-btn">${primaryLabel}</button>` : '
             'click',
             caramelShopperOnly(() => {
                 closeFinal()
+                onTry?.()
                 if (isSignIn) {
                     //show popup.html
                     currentBrowser.runtime.sendMessage({ action: 'openPopup' })

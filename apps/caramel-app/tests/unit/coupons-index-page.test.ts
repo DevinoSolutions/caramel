@@ -55,11 +55,11 @@ const couponFixture = {
 
 describe('CouponsPage (/coupons index) — server-rendered first page', () => {
     it('passes the first catalog page into CouponsSection and mirrors it in ItemList JSON-LD', async () => {
+        mockRows(sql => sql.includes('AS ids'), [{ ids: ['42'], total: 9 }])
         mockRows(
-            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
+            sql => sql.includes('FROM coupons') && sql.includes('WHERE id IN'),
             [couponFixture],
         )
-        mockRows(sql => sql.includes('COUNT(*)::int AS total'), [{ total: 9 }])
 
         const mainEl = (await CouponsPage()) as ReactElement<{
             children: ReactElement[]

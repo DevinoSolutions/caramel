@@ -27,7 +27,11 @@ function createPrismaClient(): PrismaClient {
         // Parallel workers share the database container's 64 MB /dev/shm. A few
         // whole-catalog reads at once filled it and store pages answered 500
         // (2026-12-27, T-29415). One process per query keeps every read out of it.
-        options: '-c max_parallel_workers_per_gather=0',
+        //
+        // jit=off: Postgres compiles a query it expects to be expensive before
+        // running it. For the coupon list that took as long as the reading
+        // itself (measured 2026-12-31) and saved nothing.
+        options: '-c max_parallel_workers_per_gather=0 -c jit=off',
     })
     return new PrismaClient({ adapter })
 }

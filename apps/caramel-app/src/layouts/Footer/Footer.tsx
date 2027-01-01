@@ -193,7 +193,11 @@ export default function Footer() {
                     className="mt-6 flex items-center justify-between gap-4 border-t border-white/25 pt-6 sm:flex-col sm:text-center dark:border-white/10"
                 >
                     <p className="text-sm text-white dark:text-gray-300">
-                        © {currentYear} Caramel. All Rights Reserved.
+                        ©{' '}
+                        {/* The page is built ahead of time: after New Year the
+                            browser's year differs from the built one. */}
+                        <span suppressHydrationWarning>{currentYear}</span>{' '}
+                        Caramel. All Rights Reserved.
                     </p>
                     <div className="flex items-center gap-2">
                         <span className="text-sm text-white dark:text-gray-300">

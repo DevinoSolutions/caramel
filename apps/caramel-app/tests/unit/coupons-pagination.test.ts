@@ -22,15 +22,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 type Captured = { sql: string; values: unknown[] }
 let capturedQueries: Captured[] = []
 let catalogRows: unknown[] = []
-let totalRows: unknown[] = []
+let pageRows: unknown[] = []
 
 vi.mock('@/lib/prisma', () => ({
     default: {
         $queryRaw: (arg: { sql: string; values: unknown[] }) => {
             capturedQueries.push({ sql: arg.sql, values: arg.values })
-            const isCount =
-                arg.sql.includes('COUNT(*)') && !arg.sql.includes('LIMIT')
-            return Promise.resolve(isCount ? totalRows : catalogRows)
+            // Two reads: the page (its ids + the total), then those rows.
+            const isPage = arg.sql.includes('AS ids')
+            return Promise.resolve(isPage ? pageRows : catalogRows)
         },
         couponSignal: { findMany: vi.fn(async () => []) },
     },
@@ -72,7 +72,7 @@ const CATALOG_TOTAL = 96
 
 function serve(rows: number[], total = CATALOG_TOTAL) {
     catalogRows = rows.map(row)
-    totalRows = [{ total }]
+    pageRows = [{ ids: rows.map(String), total }]
 }
 
 async function call(query: string) {

@@ -1,0 +1,12 @@
+-- Index for the "is there a tested row of this code in the same store" check in
+-- couponsRepo.notOldCopySql, part of every coupon listing. Partial: only tested
+-- rows are ever looked up, so its WHERE must stay equal to that check's.
+--
+-- NO column change: Prisma cannot model an expression index, so schema.prisma
+-- carries nothing for it (the same arrangement as coupons_site_reverse_idx).
+--
+-- Plain CREATE INDEX, not CONCURRENTLY, for the reasons written down in
+-- 20261010120000_coupons_site_reverse_idx: it blocks only writes, for a few
+-- seconds, and is atomic.
+-- CreateIndex
+CREATE INDEX "coupons_site_code_tested_idx" ON "public"."coupons" ("site", lower("code")) WHERE ("status" <> 'pending' OR "expired");

@@ -167,7 +167,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     return (
         // suppressHydrationWarning: the script above mutates <html>'s class
         // list before React hydrates.
-        <html lang="en" suppressHydrationWarning>
+        <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
             <head>
                 <script
                     dangerouslySetInnerHTML={{
