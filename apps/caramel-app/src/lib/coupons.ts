@@ -256,6 +256,34 @@ export const STATUS_META: Readonly<
 )
 
 /**
+ * From this percentage on, a catalog figure is not stated anywhere. Live
+ * catalog, 2027-01-01: of 1,275 proven codes that promise 90 % or more and
+ * whose basket was read when the store accepted them, none took off anything
+ * near it (the middle one: 15 %). Below 30 % the promise is mostly right.
+ */
+export const IMPLAUSIBLE_PERCENT_OFF = 90
+
+/** "99% off", "save up to 95 %": words that promise IMPLAUSIBLE_PERCENT_OFF or more. */
+const IMPLAUSIBLE_PERCENT_WORDS =
+    /(?<![\d.,])(?:9\d|\d{3,})(?:[.,]\d+)?\s?%\s*(?:off|discount|savings?)\b|\bsave\s+(?:up\s+to\s+)?(?:9\d|\d{3,})(?:[.,]\d+)?\s?%/i
+
+export function promisesImplausiblePercent(text: string): boolean {
+    return IMPLAUSIBLE_PERCENT_WORDS.test(text)
+}
+
+/** The row's amount, or null where it is a percentage no store was seen to give. */
+export function statedDiscountAmount(row: {
+    discount_type: string | null
+    discount_amount: number | null
+}): number | null {
+    return row.discount_type?.toUpperCase() === 'PERCENTAGE' &&
+        row.discount_amount !== null &&
+        row.discount_amount >= IMPLAUSIBLE_PERCENT_OFF
+        ? null
+        : row.discount_amount
+}
+
+/**
  * The discount badge text a coupon card shows: "15%" for a PERCENTAGE amount,
  * "$20" for any other type with an amount, and null when the catalog has no
  * amount — the caller then renders a number-free "DEAL", and must NEVER invent

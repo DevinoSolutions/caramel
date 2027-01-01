@@ -22,7 +22,7 @@ import {
     log,
 } from './caramel-base.js'
 import { CARAMEL_ENV } from './caramel-env.js'
-import { CaramelCoupons } from './coupon-constants.generated.js'
+import { workedAgeMs } from './coupon-badge.js'
 import { fetchCouponsPage } from './coupon-fetch.js'
 import { installAttributionFields } from './install-attribution.js'
 import { resolvePermissionState } from './permission-state.js'
@@ -32,6 +32,10 @@ import { resolvePermissionState } from './permission-state.js'
 // re-exported here because signInStrategy() below is its other caller and the
 // Safari OAuth pins address it through this module.
 export { isSafariExtensionRuntime }
+
+// The badge rule lives in coupon-badge.js, a leaf the content bundle can import
+// too; re-exported so every importer of this module keeps its path.
+export { couponBadgeMeta } from './coupon-badge.js'
 
 // Base URL from the build-time environment stamp (caramel-env.js, the first
 // module the popup realm evaluates). This used to call a shared
@@ -45,8 +49,8 @@ export const caramelUrl = path =>
 const siteHost = url => new URL(url).hostname.replace(/^www\./, '')
 const isCaramelSite = url => siteHost(url) === siteHost(CARAMEL_ENV.baseUrl)
 
-// Twins of the app's proof-by-use rule — src/lib/coupons.ts (workedAgeMs,
-// couponBadge) and src/lib/relativeTime.ts (formatWorkedAgo). The app and the
+// Twin of the app's src/lib/relativeTime.ts (formatWorkedAgo); the badge half of
+// the proof-by-use rule is coupon-badge.js. The app and the
 // extension are separate packages and can't share a module, so the LOGIC is a
 // deliberate small duplicate kept in step by hand, while the TIMING (the 24h
 // proof window, the clock-skew tolerance) and the badge labels come from
@@ -55,17 +59,6 @@ const isCaramelSite = url => siteHost(url) === siteHost(CARAMEL_ENV.baseUrl)
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 const WORKED_AGO_CEILING_MS = 7 * DAY_MS
-
-/** ms since lastWorkedAt (clamped to 0 within the clock-skew tolerance), or
- *  null when absent, unparseable, or too far in the future. */
-const workedAgeMs = (iso, now) => {
-    if (!iso) return null
-    const then = Date.parse(iso)
-    if (Number.isNaN(then)) return null
-    const age = now - then
-    if (age < -CaramelCoupons.WORKED_AT_CLOCK_SKEW_TOLERANCE_MS) return null
-    return Math.max(0, age)
-}
 
 /**
  * The trust line for a lastWorkedAt ISO string: "Just worked" under an hour
@@ -79,26 +72,6 @@ export const formatWorkedAgo = (iso, now = Date.now()) => {
     if (age < HOUR_MS) return 'Just worked'
     if (age < DAY_MS) return `Worked ${Math.floor(age / HOUR_MS)}h ago`
     return `Worked ${Math.floor(age / DAY_MS)}d ago`
-}
-
-/**
- * The badge {label, tier} to show for a coupon: its catalog status's
- * STATUS_META entry, upgraded to the Verified badge when the status is
- * unverified (grey tier) or absent AND a shopper's apply succeeded within
- * WORKED_VERIFIED_WINDOW_MS. Amber (restricted) and red (dead) are never
- * upgraded — see the app's coupons.ts for why. undefined = no badge.
- */
-export const couponBadgeMeta = (status, lastWorkedAt, now = Date.now()) => {
-    const meta = Object.hasOwn(CaramelCoupons.STATUS_META, status ?? '')
-        ? CaramelCoupons.STATUS_META[status]
-        : undefined
-    const age = workedAgeMs(lastWorkedAt, now)
-    const recentlyWorked =
-        age !== null && age <= CaramelCoupons.WORKED_VERIFIED_WINDOW_MS
-    if (recentlyWorked && (!meta || meta.tier === 'grey')) {
-        return CaramelCoupons.STATUS_META.valid
-    }
-    return meta
 }
 
 /* ------------------------------------------------------------ */

@@ -601,8 +601,18 @@ async function main() {
             const applyDeadline = Date.now() + applyWaitMs
             let lastCount = -1
             let stablePolls = 0
+            // Where no code is proven the run asks first and tries nothing until
+            // the shopper agrees; agree, as the prompt click above does.
+            const tryAnyway = page.locator('#caramel-final-ok-btn', {
+                hasText: 'Try them anyway',
+            })
             while (Date.now() < applyDeadline && stablePolls < 3) {
                 await page.waitForTimeout(2000)
+                if (await tryAnyway.isVisible().catch(() => false))
+                    await tryAnyway
+                        .click({ timeout: 5000 })
+                        .then(() => note('agreed to try unproven codes'))
+                        .catch(e => note(`  (could not agree: ${e.message})`))
                 const read = await swEval(
                     ctx,
                     sw,

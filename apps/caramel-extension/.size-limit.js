@@ -335,7 +335,11 @@ module.exports = [
         // their label). Measured 134.63 kB (+7.65 kB). Same date, 135 ->
         // 136 kB: a fourth review, more names for the total that is paid.
         // Measured 135.54 kB (+0.91 kB).
-        limit: '136 KB',
+        // 2027-01-01, raised 136 -> 137 kB: where none of a store's codes is
+        // proven, a run says so and waits for the shopper before trying any
+        // (coupon-runner.js sayNoneProven); the popup's badge rule moved to
+        // coupon-badge.js so both read one rule. Measured 136.69 kB (+0.84 kB).
+        limit: '137 KB',
         brotli: false,
     },
     {

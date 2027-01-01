@@ -194,7 +194,11 @@ describe('the runner', () => {
             code('F3', { keepsFailing: true }),
             code('F4', { keepsFailing: true }),
         ]
-        await startApplyingCoupons({ domain: 'shop.example' })
+        // The shopper said yes to trying unproven codes.
+        await startApplyingCoupons(
+            { domain: 'shop.example' },
+            { unprovenAgreed: true },
+        )
         expect(linkCalls).toEqual(['GOOD1', 'GOOD2', 'F1', 'F2'])
     })
 

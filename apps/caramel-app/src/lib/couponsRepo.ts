@@ -44,6 +44,7 @@ import { couponPlainText } from '@/lib/couponPlainText'
 import {
     FAILING_MIN_FAIL_WEIGHT,
     FAILING_WINDOW_DAYS,
+    IMPLAUSIBLE_PERCENT_OFF,
     KEEPS_FAILING_MIN_FAIL_WEIGHT,
     MINIMUM_SPEND_STATUS,
     PROVEN_COUPON_STATUSES,
@@ -52,6 +53,8 @@ import {
     RESTRICTED_COUPON_STATUSES,
     SOURCE_DROPPED_MIN_DAYS,
     VISIBLE_COUPON_STATUSES,
+    promisesImplausiblePercent,
+    statedDiscountAmount,
 } from '@/lib/coupons'
 import {
     CatalogCodeRowSchema,
@@ -358,13 +361,13 @@ const provenCountSql = () =>
  * The store FAQ's coupon kinds (storeFaq.ts), close to coupon-card.tsx's
  * badge rule. Percent-off: discount_type PERCENTAGE (the read boundary
  * upper-cases the producer's open vocabulary, so the SQL does too) with an
- * amount above 0 and below 100. The card badges any PERCENTAGE amount "N%",
- * but "100% off" is a producer error, not a claim to repeat, so those rows
- * fall into the FAQ's "other offers". Fixed amount: any other type WITH an
+ * amount above 0 and below IMPLAUSIBLE_PERCENT_OFF. The card states no number
+ * from there on (statedDiscountAmount), so those rows fall into the FAQ's
+ * "other offers". Fixed amount: any other type WITH an
  * amount, which the card badges "$N".
  */
 const percentOffSql = () =>
-    Prisma.sql`UPPER(discount_type) = 'PERCENTAGE' AND discount_amount > 0 AND discount_amount < 100`
+    Prisma.sql`UPPER(discount_type) = 'PERCENTAGE' AND discount_amount > 0 AND discount_amount < ${IMPLAUSIBLE_PERCENT_OFF}`
 const fixedAmountOffSql = () =>
     Prisma.sql`UPPER(discount_type) IS DISTINCT FROM 'PERCENTAGE' AND discount_amount > 0`
 
@@ -715,6 +718,12 @@ export async function countStoreCodesWorkedWithinDays(
     return row?.worked ?? 0
 }
 
+/** The description, or nothing where it promises a saving no store was seen to give (coupons.ts IMPLAUSIBLE_PERCENT_OFF). */
+function descriptionForShoppers(raw: string): string {
+    const text = couponPlainText(raw)
+    return promisesImplausiblePercent(text) ? '' : text
+}
+
 /**
  * The coupon rows a shopper-facing surface may render: the verifier's
  * `verification_message` is replaced by what a shopper may read of it, which
@@ -735,7 +744,8 @@ function forShoppers(rows: CouponListRow[]): CouponListRow[] {
             ...row,
             title: couponPlainText(row.title),
         }),
-        description: couponPlainText(row.description),
+        discount_amount: statedDiscountAmount(row),
+        description: descriptionForShoppers(row.description),
         status: shopperStatus(row.site, row.status),
         verificationMessage: shopperVerificationText(
             row.status,
@@ -1066,6 +1076,7 @@ export async function listRecentlyWorkedCoupons(
         'coupons.recently-worked',
     ).map(row => ({
         ...row,
+        discount_amount: statedDiscountAmount(row),
         title: shopperCouponTitle({
             ...row,
             title: couponPlainText(row.title),
