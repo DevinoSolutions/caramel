@@ -13,6 +13,11 @@
 // (deliberate, see the report route), so every figure is signed-in only, and
 // the wire says so in its key.
 //
+// A TRY (T-30170) is one shopper at one shop on one UTC day, however many codes
+// were tried there: that is what the shopper experiences. It counts as a win when
+// at least one code worked. Per-code counts cannot say this: nine refused codes
+// and then a working one is a good try, not ten percent.
+//
 // AGGREGATES ONLY: counts, never a user id, coupon id or code.
 import { Prisma } from '@/generated/prisma/client'
 import prisma from '@/lib/prisma'
@@ -32,6 +37,8 @@ const ShopperOutcomesRowSchema = z.object({
     failed: count,
     shoppers_with_a_win: count,
     shoppers_reporting: count,
+    tries: count,
+    tries_with_a_win: count,
 })
 
 export type ShopperOutcomesWire = {
@@ -41,6 +48,8 @@ export type ShopperOutcomesWire = {
         failed: number
         shoppersWithAWin: number
         shoppersReporting: number
+        tries: number
+        triesWithAWin: number
     }
 }
 
@@ -49,14 +58,27 @@ export async function readShopperOutcomes(
 ): Promise<ShopperOutcomesWire> {
     const since = new Date(Date.now() - query.days * 24 * 60 * 60 * 1000)
     const rows = await prisma.$queryRaw<unknown[]>(Prisma.sql`
+        WITH reports AS (
+            SELECT r.user_id, r.outcome, c.site,
+                   date_trunc('day', r.created_at) AS day
+              FROM coupon_reports r
+              JOIN coupons c ON c.id = r.coupon_id
+             WHERE r.created_at > ${since}
+               AND r.user_id IS NOT NULL
+        ), tries AS (
+            SELECT bool_or(outcome = 'worked') AS won
+              FROM reports
+             GROUP BY user_id, site, day
+        )
         SELECT COUNT(*) FILTER (WHERE outcome = 'worked') AS worked,
                COUNT(*) FILTER (WHERE outcome = 'failed') AS failed,
                COUNT(DISTINCT user_id) FILTER (WHERE outcome = 'worked')
                    AS shoppers_with_a_win,
-               COUNT(DISTINCT user_id) AS shoppers_reporting
-          FROM coupon_reports
-         WHERE created_at > ${since}
-           AND user_id IS NOT NULL
+               COUNT(DISTINCT user_id) AS shoppers_reporting,
+               (SELECT COUNT(*) FROM tries) AS tries,
+               (SELECT COUNT(*) FILTER (WHERE won) FROM tries)
+                   AS tries_with_a_win
+          FROM reports
     `)
     const [row] = z.array(ShopperOutcomesRowSchema).length(1).parse(rows)
     return {
@@ -66,6 +88,8 @@ export async function readShopperOutcomes(
             failed: row.failed,
             shoppersWithAWin: row.shoppers_with_a_win,
             shoppersReporting: row.shoppers_reporting,
+            tries: row.tries,
+            triesWithAWin: row.tries_with_a_win,
         },
     }
 }

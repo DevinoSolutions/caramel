@@ -66,10 +66,18 @@ async function seed() {
             }),
         ),
     )
-    const at = (ageMs: number) => new Date(Date.now() - ageMs)
+    const now = Date.now()
+    const at = (ageMs: number) => new Date(now - ageMs)
     await prisma.couponReport.createMany({
         data: [
-            // A: one win and one failure inside 7 days.
+            // A: a failure and a win at the same shop on the same day (ONE try,
+            // won), then a failure on another day (a second try, lost).
+            {
+                couponId: IDS[1],
+                userId: a.id,
+                outcome: 'failed',
+                createdAt: at(DAY),
+            },
             {
                 couponId: IDS[0],
                 userId: a.id,
@@ -130,6 +138,9 @@ function delta(
         shoppersReporting:
             after.signedIn.shoppersReporting -
             before.signedIn.shoppersReporting,
+        tries: after.signedIn.tries - before.signedIn.tries,
+        triesWithAWin:
+            after.signedIn.triesWithAWin - before.signedIn.triesWithAWin,
     }
 }
 
@@ -141,9 +152,12 @@ describe('readShopperOutcomes against real Postgres', () => {
         expect(after.days).toBe(7)
         expect(delta(after, before)).toEqual({
             worked: 1,
-            failed: 3,
+            failed: 4,
             shoppersWithAWin: 1,
             shoppersReporting: 2,
+            // A on two days, B on two days; only A's first day had a win.
+            tries: 4,
+            triesWithAWin: 1,
         })
     })
 
@@ -153,9 +167,11 @@ describe('readShopperOutcomes against real Postgres', () => {
         const after = await readShopperOutcomes({ days: 30 })
         expect(delta(after, before)).toEqual({
             worked: 2,
-            failed: 3,
+            failed: 4,
             shoppersWithAWin: 2,
             shoppersReporting: 2,
+            tries: 5,
+            triesWithAWin: 2,
         })
     })
 })

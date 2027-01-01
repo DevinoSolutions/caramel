@@ -35,6 +35,8 @@ beforeEach(() => {
             failed: '885',
             shoppers_with_a_win: 15,
             shoppers_reporting: BigInt(131),
+            tries: BigInt(160),
+            tries_with_a_win: '16',
         },
     ])
 })
@@ -72,6 +74,8 @@ describe('GET /api/ingest/shopper-outcomes', () => {
                 failed: 885,
                 shoppersWithAWin: 15,
                 shoppersReporting: 131,
+                tries: 160,
+                triesWithAWin: 16,
             },
         })
     })
