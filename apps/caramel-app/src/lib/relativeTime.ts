@@ -130,3 +130,21 @@ export function formatRealTry(
     const outcome = lastTry.result === 'works' ? 'it worked' : 'refused'
     return `Tried in the shop ${when}: ${outcome}`
 }
+
+/**
+ * The code a store page opens with (T-30031): the first listed one whose last real
+ * try in the shop worked. Null when there is none: the page then opens as before,
+ * because only a code with a date behind it may stand above the others.
+ */
+export function provenLead(
+    coupons: readonly Coupon[],
+    now: number = Date.now(),
+): Coupon | null {
+    return (
+        coupons.find(
+            coupon =>
+                !coupon.keepsFailing &&
+                currentRealTry(coupon, now)?.result === 'works',
+        ) ?? null
+    )
+}

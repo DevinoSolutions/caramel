@@ -5,6 +5,7 @@ import Loader from '@/components/Loader'
 import { trackGrowthEvent } from '@/lib/analytics/growthEvents'
 import { isCodesOnlyStore } from '@/lib/codesOnlyStores'
 import { promptSupportOnFailure } from '@/lib/feedback/promptSupportOnFailure'
+import { provenLead } from '@/lib/relativeTime'
 import { COUPONS_BODY } from '@/lib/seo/guidePageCopy'
 import { storeLogoUrl } from '@/lib/storeLogo'
 import type { Coupon, CouponFilters } from '@/types/coupon'
@@ -58,6 +59,10 @@ interface CouponsSectionProps {
      *  how to add a code and links to `href` (the form's `#add-code` anchor).
      *  Omitted (/coupons, unknown stores) -> the generic "No coupons found". */
     addCode?: { storeName: string; href: string }
+    /** Store page: show the code that last worked in the shop above the install
+     *  strip and the filters, so it is on the first screen (T-30031). It leaves
+     *  the list below, so no code stands on the page twice. */
+    leadWithProven?: boolean
 }
 
 // How often the relative-time lines move on while the page stays open.
@@ -77,6 +82,7 @@ export default function CouponsSection({
     pageSize = DEFAULT_PAGE_SIZE,
     renderedAt,
     addCode,
+    leadWithProven = false,
 }: CouponsSectionProps) {
     // The server's render time until the page has hydrated, so the first
     // client render matches the server HTML exactly. After that it keeps
@@ -358,6 +364,19 @@ export default function CouponsSection({
         return () => observer.disconnect()
     }, [loadMore])
 
+    // Only on the untouched list: once the shopper searches or filters, the
+    // results are what they asked for, and nothing else stands above them.
+    const lead =
+        leadWithProven &&
+        filters.search === '' &&
+        filters.type === 'all' &&
+        filters.site === (defaultFilters?.site ?? '')
+            ? provenLead(mainCoupons, now)
+            : null
+    const listedCoupons = lead
+        ? mainCoupons.filter(coupon => coupon.id !== lead.id)
+        : mainCoupons
+
     return (
         <div className="mx-auto w-full max-w-7xl">
             {/* globals.css .hero-enter: a framer-motion
@@ -382,6 +401,25 @@ export default function CouponsSection({
                 {/* Main Content */}
                 <div className="flex-1">
                     {/* Tabs removed until we have distinct categories backed by data */}
+
+                    {lead && (
+                        <section
+                            aria-label="Latest proven code"
+                            data-testid="proven-lead"
+                            className="mb-6"
+                        >
+                            {/* initial={false}: the server sends the card visible,
+                                never with opacity 0 until the scripts run. */}
+                            <AnimatePresence initial={false}>
+                                <CouponCard
+                                    key={lead.id}
+                                    coupon={lead}
+                                    index={0}
+                                    now={now}
+                                />
+                            </AnimatePresence>
+                        </section>
+                    )}
 
                     <CouponsInstallStrip codesOnly={codesOnly} />
 
@@ -471,7 +509,7 @@ export default function CouponsSection({
                                     mode="popLayout"
                                     initial={false}
                                 >
-                                    {mainCoupons.map((coupon, index) => (
+                                    {listedCoupons.map((coupon, index) => (
                                         <CouponCard
                                             key={`${coupon.id}-${index}`}
                                             coupon={coupon}
