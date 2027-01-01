@@ -30,6 +30,7 @@ const SHIPPED_TO_STRANGERS = [
     // caramel-env.js is define-fed, contains no console call, and is not read
     // from disk here — the environment pins own it (env-stamp.test.mjs)
     'coupon-constants.generated.js',
+    'coupon-badge.js',
     'cart-signals.js',
     'extension-capabilities.js',
     'caramel-base.js',

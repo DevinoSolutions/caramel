@@ -36,6 +36,7 @@ import {
     removeAppliedCoupon,
     setInputValue,
 } from './coupon-apply.js'
+import { caramelNoneProven } from './coupon-badge.js'
 import {
     caramelCouponBoxDiscoveryOn,
     caramelLoadedFinder,
@@ -398,6 +399,10 @@ async function _giveBackEarly(rec) {
     return true
 }
 
+/* Said before a run whose codes are all unproven: the shopper decides whether to
+ * spend the time, or copies one. */
+const NO_PROVEN_CODE_MESSAGE = 'None of these codes are confirmed to work.'
+
 export async function startApplyingCoupons(rec, options) {
     log('=== Starting coupon flow ===')
     // The page this run looks at; a no-box card is about this page only.
@@ -538,6 +543,29 @@ export async function startApplyingCoupons(rec, options) {
     // this one, so the counter carries on from them ("2 of 8", not "1 of 7"
     // again after every reload).
     const priorTries = resumed ? coupons.length - _untried.length : 0
+
+    // None of these codes is proven (the popup's badge rule): say so and let the
+    // shopper decide before anything is tried. Asked once: not on a run carrying
+    // on after a reload, and not where this tab already tried codes here.
+    const askFirst =
+        !resumed &&
+        !options?.unprovenAgreed &&
+        _untried.length === coupons.length &&
+        caramelNoneProven(coupons)
+    const sayNoneProven = () => {
+        log('AUTO_INSERT_STOP', {
+            result: 'none-proven',
+            heldCodes: coupons.length,
+            t: performance.now(),
+        })
+        showFinalModal(0, null, NO_PROVEN_CODE_MESSAGE, false, coupons, () => {
+            startApplyingCoupons(rec, { unprovenAgreed: true }).catch(err => {
+                // A throw mid-flow must never leave the overlay trapping the page.
+                logError('apply flow error', err)
+                hideTestingModal()
+            })
+        })
+    }
     coupons = _untried
 
     // Discount-link strategy first when the platform capability is present
@@ -557,6 +585,7 @@ export async function startApplyingCoupons(rec, options) {
             : null
     const _cart0 = carry ? { ..._cartNow, total_price: carry.base } : _cartNow
     if (_cart0 && _cart0.item_count > 0) {
+        if (askFirst) return sayNoneProven()
         try {
             log('AUTO_INSERT_STRATEGY', {
                 via: 'discount-link',
@@ -1102,6 +1131,7 @@ export async function startApplyingCoupons(rec, options) {
         )
         return
     }
+    if (askFirst) return sayNoneProven()
 
     // Before pretending to "try" codes, confirm the promo box is actually
     // reachable on this page. If the config's selectors don't match (stale
