@@ -93,6 +93,7 @@ const NO_FACTS: StoreCouponFacts = {
     fixedAmountCodes: 0,
     provenCodes: 0,
     indexabilityCodes: 0,
+    pageWasOpen: false,
     lastUpdated: null,
 }
 
@@ -156,6 +157,8 @@ export async function generateMetadata({
         base,
         visibleCouponCount: facts.indexabilityCodes,
         provenCouponCount: facts.provenCodes,
+        shownCouponCount: total,
+        wasOpenRecently: facts.pageWasOpen,
     })
     // `follow` stays on in every noindex case: the links off the page (popular
     // stores, header, footer) are still worth crawling.
@@ -490,7 +493,7 @@ export default async function StoreCouponsPage({
                 </h2>
                 <p className="mb-4 leading-relaxed text-gray-600 dark:text-gray-400">
                     {total > 0
-                        ? `Caramel's catalog currently lists ${total.toLocaleString('en-US')} active ${codeNoun} ${total === 1 ? 'code' : 'codes'} for ${base}.`
+                        ? `Caramel's catalog currently lists ${total.toLocaleString('en-US')} ${facts.provenCodes > 0 ? 'active ' : ''}${codeNoun} ${total === 1 ? 'code' : 'codes'} for ${base}.`
                         : `Caramel's catalog has no active ${codeNoun} codes for ${base} right now — new codes are added automatically as they are found.`}{' '}
                     The Caramel coupon extension is free, open source, and
                     available for Chrome, Firefox, Edge, and Safari.

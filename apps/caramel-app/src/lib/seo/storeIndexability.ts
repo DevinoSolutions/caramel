@@ -43,6 +43,14 @@ export type StoreIndexabilityInput = {
      * query that counts `visibleCouponCount`, never derived from a page of rows.
      */
     provenCouponCount: number
+    /**
+     * The codes a visitor sees on the page, without the old copies the count
+     * above includes. Only the "stays open" part reads it. Left out, the count
+     * above stands in.
+     */
+    shownCouponCount?: number
+    /** The page met the bar within KEEP_OPEN_DAYS (storePageOpenings.ts). */
+    wasOpenRecently?: boolean
 }
 
 /**
@@ -61,17 +69,39 @@ export type StoreIndexabilityInput = {
 export const MIN_INDEXABLE_COUPONS = 3
 export const MIN_INDEXABLE_PROVEN_COUPONS = 1
 
+/**
+ * The bar decides when a page OPENS. A page that met it within this many days
+ * stays open while it shows at least one code: marks and codes come and go with
+ * every check, and a page must not leave Google and return with them.
+ */
+export const KEEP_OPEN_DAYS = 90
+
 export type StoreIndexability = {
     indexable: boolean
     reason: StoreIndexabilityReason
+}
+
+/** The bar alone: enough codes, one of them verified. */
+export function meetsStorePageBar(
+    input: Pick<
+        StoreIndexabilityInput,
+        'visibleCouponCount' | 'provenCouponCount'
+    >,
+): boolean {
+    return (
+        Number.isFinite(input.provenCouponCount) &&
+        input.provenCouponCount >= MIN_INDEXABLE_PROVEN_COUPONS &&
+        input.visibleCouponCount >= MIN_INDEXABLE_COUPONS
+    )
 }
 
 /**
  * A store page is indexable exactly when it names a real store AND lists at
  * least MIN_INDEXABLE_COUPONS visible coupons, MIN_INDEXABLE_PROVEN_COUPONS of
  * them verified. Everything else is `noindex, follow` on the page and absent
- * from the sitemap. The one exception is the named list in storesKeptOpen.ts:
- * those stores need one visible coupon.
+ * from the sitemap. Two exceptions: a page that met the bar within
+ * KEEP_OPEN_DAYS needs one coupon that is shown, and the named list in
+ * storesKeptOpen.ts needs one visible coupon.
  *
  * HISTORY: until 2026-12-03 ONE visible coupon was enough ("a page with a
  * single live code is still a real answer"), to avoid churning URLs in and out
@@ -91,13 +121,12 @@ export function evaluateStorePageIndexability(
     ) {
         return { indexable: false, reason: 'no-coupons' }
     }
-    const provenEnough =
-        Number.isFinite(input.provenCouponCount) &&
-        input.provenCouponCount >= MIN_INDEXABLE_PROVEN_COUPONS
-    const pastTheBar =
-        provenEnough && input.visibleCouponCount >= MIN_INDEXABLE_COUPONS
-    if (!pastTheBar && !STORES_KEPT_OPEN.has(base.toLowerCase())) {
-        return { indexable: false, reason: 'thin' }
-    }
-    return { indexable: true, reason: null }
+    if (meetsStorePageBar(input)) return { indexable: true, reason: null }
+    const shown = input.shownCouponCount ?? input.visibleCouponCount
+    const staysOpen =
+        STORES_KEPT_OPEN.has(base.toLowerCase()) ||
+        (input.wasOpenRecently === true && shown >= 1)
+    return staysOpen
+        ? { indexable: true, reason: null }
+        : { indexable: false, reason: 'thin' }
 }

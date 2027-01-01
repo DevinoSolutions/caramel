@@ -20,6 +20,7 @@ function facts(overrides: Partial<StoreCouponFacts> = {}): StoreCouponFacts {
         fixedAmountCodes: 0,
         provenCodes: 0,
         indexabilityCodes: 0,
+        pageWasOpen: false,
         lastUpdated: new Date('2026-08-04T09:00:00Z'),
         ...overrides,
     }

@@ -50,6 +50,8 @@ export function buildStoreFaq(input: StoreFaqInput): StoreFaqItem[] {
 
     const noun = uk ? 'discount code' : 'coupon code'
     const nouns = `${noun}s`
+    // "Active" is a claim: only where the verifier proved one of them.
+    const active = facts.provenCodes > 0 ? 'active ' : ''
     const codesOnly = isCodesOnlyStore(base)
     const otherOffers = total - facts.percentOffCodes - facts.fixedAmountCodes
 
@@ -64,16 +66,16 @@ export function buildStoreFaq(input: StoreFaqInput): StoreFaqItem[] {
     const bestParts: string[] = []
     if (facts.bestPercentOff !== null) {
         bestParts.push(
-            `The biggest percent-off discount among the ${plural(total, `active ${base} ${noun}`, `active ${base} ${nouns}`)} Caramel lists is ${formatPercent(facts.bestPercentOff)} off.`,
+            `The biggest percent-off discount among the ${plural(total, `${active}${base} ${noun}`, `${active}${base} ${nouns}`)} Caramel lists is ${formatPercent(facts.bestPercentOff)} off.`,
         )
     } else if (facts.fixedAmountCodes > 0) {
         const fixed = facts.fixedAmountCodes
         bestParts.push(
-            `Caramel lists ${plural(total, `active ${base} ${noun}`, `active ${base} ${nouns}`)}, and ${total === 1 ? 'it takes' : `${fixed.toLocaleString('en-US')} of them ${fixed === 1 ? 'takes' : 'take'}`} a fixed amount off rather than a percentage.`,
+            `Caramel lists ${plural(total, `${active}${base} ${noun}`, `${active}${base} ${nouns}`)}, and ${total === 1 ? 'it takes' : `${fixed.toLocaleString('en-US')} of them ${fixed === 1 ? 'takes' : 'take'}`} a fixed amount off rather than a percentage.`,
         )
     } else {
         bestParts.push(
-            `Caramel lists ${plural(total, `active ${base} ${noun}`, `active ${base} ${nouns}`)}; none of them states a usable discount amount up front.`,
+            `Caramel lists ${plural(total, `${active}${base} ${noun}`, `${active}${base} ${nouns}`)}; none of them states a usable discount amount up front.`,
         )
     }
     if (topCoupon) {
@@ -117,7 +119,7 @@ export function buildStoreFaq(input: StoreFaqInput): StoreFaqItem[] {
         )
     }
     const lastPart = breakdown.pop()
-    let countAnswer = `Caramel's catalog lists ${plural(total, `active ${noun}`, `active ${nouns}`)} for ${base}`
+    let countAnswer = `Caramel's catalog lists ${plural(total, `${active}${noun}`, `${active}${nouns}`)} for ${base}`
     if (lastPart === undefined) countAnswer += '.'
     else if (breakdown.length === 0) countAnswer += `: ${lastPart}.`
     else countAnswer += `: ${breakdown.join(', ')} and ${lastPart}.`

@@ -97,6 +97,7 @@ import { shopperCouponTitle } from '@/lib/couponTitleText'
 import { shopperVerificationText } from '@/lib/couponVerificationText'
 import { likeLiteral } from '@/lib/likeLiteral'
 import prisma from '@/lib/prisma'
+import { KEEP_OPEN_DAYS } from '@/lib/seo/storeIndexability'
 import {
     SHOPPER_COUPON_DESCRIPTION,
     SHOPPER_DAILY_SUBMISSION_CAP,
@@ -561,6 +562,8 @@ export type StoreCouponFacts = {
     lastUpdated: Date | null
     /** Only for the robots rule, never shown: see indexabilityCountSql. */
     indexabilityCodes: number
+    /** Only for the robots rule: the page met the bar within KEEP_OPEN_DAYS. */
+    pageWasOpen: boolean
 }
 
 /** The last time a code was really tried in the shop: the shop took it, or the
@@ -629,7 +632,12 @@ export async function listStoreCoupons(
                    MAX(updated_at) AS last_updated,
                    (SELECT ${indexabilityCountSql()} FROM coupons
                     WHERE ${statusVisibleSql()} AND ${onStoreSql(base)}
-                   ) AS indexability_count
+                   ) AS indexability_count,
+                   EXISTS (
+                       SELECT 1 FROM store_page_openings
+                       WHERE base = ${base}
+                         AND last_open_at > now() - make_interval(days => ${KEEP_OPEN_DAYS}::int)
+                   ) AS was_open_recently
             FROM coupons
             WHERE ${visible}
               AND ${onStoreSql(base)}
@@ -680,6 +688,7 @@ export async function listStoreCoupons(
             provenCodes: aggregate?.proven_codes ?? 0,
             lastUpdated: aggregate?.last_updated ?? null,
             indexabilityCodes: aggregate?.indexability_count ?? 0,
+            pageWasOpen: aggregate?.was_open_recently ?? false,
         },
         hasSupplierRow,
         lastRealTries,

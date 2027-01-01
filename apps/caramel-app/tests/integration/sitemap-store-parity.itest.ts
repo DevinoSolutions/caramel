@@ -4,6 +4,7 @@ import {
     collapseStoreRows,
 } from '@/lib/seo/sitemapStores'
 import { evaluateStorePageIndexability } from '@/lib/seo/storeIndexability'
+import { listRecentlyOpenStorePages } from '@/lib/seo/storePageOpenings'
 import { resolveStoreDomain } from '@/lib/storeDomain'
 import { describe, expect, it } from 'vitest'
 
@@ -21,7 +22,11 @@ describe('sitemap / store page indexability parity (real pg :28005)', () => {
         expect(rows.length, 'the sitemap read hit its row cap').toBeLessThan(
             STORE_SITEMAP_ROW_LIMIT,
         )
-        const inSitemap = new Set(collapseStoreRows(rows).map(e => e.base))
+        const inSitemap = new Set(
+            collapseStoreRows(rows, await listRecentlyOpenStorePages()).map(
+                e => e.base,
+            ),
+        )
         const bases = new Set<string>()
         for (const row of rows) {
             const base = resolveStoreDomain(row.site)
@@ -31,11 +36,13 @@ describe('sitemap / store page indexability parity (real pg :28005)', () => {
 
         const disagreements: string[] = []
         for (const base of bases) {
-            const { facts } = await listStoreCoupons(base, 1)
+            const { facts, total } = await listStoreCoupons(base, 1)
             const indexable = evaluateStorePageIndexability({
                 base,
                 visibleCouponCount: facts.indexabilityCodes,
                 provenCouponCount: facts.provenCodes,
+                shownCouponCount: total,
+                wasOpenRecently: facts.pageWasOpen,
             }).indexable
             if (indexable !== inSitemap.has(base)) {
                 disagreements.push(

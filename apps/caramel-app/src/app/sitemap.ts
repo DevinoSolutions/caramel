@@ -19,6 +19,7 @@ import {
     storeLastModified,
 } from '@/lib/seo/sitemapStores'
 import { bucketStoresByLetter, directoryPath } from '@/lib/seo/storeDirectory'
+import { listRecentlyOpenStorePages } from '@/lib/seo/storePageOpenings'
 import { STORE_REQUEST_PATH } from '@/lib/seo/storeRequestGuide'
 import { SYRUP_GUIDE_PATH } from '@/lib/seo/syrupArchivedGuide'
 import * as Sentry from '@sentry/nextjs'
@@ -91,9 +92,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // newest `coupons.updated_at` folded into that base, or the store page's
     // own last revision (STORE_PAGE_REVISED_AT) when that is newer: both are
     // real changes to the page, the freshness signal Google needs to recrawl.
-    const [storeRows, activeSources] = await Promise.all([
+    const [storeRows, activeSources, openRecently] = await Promise.all([
         listStoreSitemapEntries(STORE_SITEMAP_ROW_LIMIT),
         listActiveSources(),
+        listRecentlyOpenStorePages(),
     ])
     // The read is capped (STORE_SITEMAP_ROW_LIMIT grouped `site` rows, ordered
     // by site). Hitting the cap means every store sorted after the last row is
@@ -106,7 +108,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             ),
         )
     }
-    const stores = collapseStoreRows(storeRows)
+    const stores = collapseStoreRows(storeRows, openRecently)
 
     const staticRoutes: StaticRoute[] =
         activeSources.length > 0
