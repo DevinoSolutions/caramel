@@ -160,6 +160,14 @@ export type RecentlyWorkedCouponRow = z.infer<
     typeof RecentlyWorkedCouponRowSchema
 >
 
+/** One shop of the welcome page's "Try it now" block — couponsRepo.listShopsToTry. */
+export const ShopToTryRowSchema = z.object({
+    site: z.string(),
+    couponInput: z.string(),
+    lastWorkedAt: z.coerce.date(),
+})
+export type ShopToTryRow = z.infer<typeof ShopToTryRowSchema>
+
 /** `SELECT id` / `... RETURNING id` — couponsRepo.submitShopperCoupon's dedupe
  *  lookup and its INSERT's returned id. */
 export const CouponIdRowSchema = z.object({

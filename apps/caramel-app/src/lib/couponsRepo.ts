@@ -68,6 +68,8 @@ import {
     type RecentlyWorkedCouponRow,
     RecentlyWorkedCouponRowSchema,
     ServedStoreConfigRowSchema,
+    type ShopToTryRow,
+    ShopToTryRowSchema,
     ShopperDedupeRowSchema,
     type SiteAggregateRow,
     SiteAggregateRowSchema,
@@ -101,6 +103,10 @@ import {
     UnknownStoreError,
     normalizeShopperCode,
 } from '@/lib/shopperCoupons'
+import {
+    REAL_TRIES_COUNT_SINCE,
+    SHOPS_TO_TRY_WINDOW_DAYS,
+} from '@/lib/shopsToTry'
 import { storeNameDomains, storeSearchTerm } from '@/lib/storeDomain'
 import { shopperStatus } from '@/lib/unprovenStores'
 import { randomUUID } from 'node:crypto'
@@ -1062,6 +1068,54 @@ export async function listRecentlyWorkedCoupons(
             title: couponPlainText(row.title),
         }),
     }))
+}
+
+/**
+ * The welcome page's "Try it now" block (shopsToTryCache.ts): shops where the
+ * extension fills in the code itself AND a code that is `valid` now worked the
+ * last time it was tried there, within SHOPS_TO_TRY_WINDOW_DAYS. Shops with the
+ * most such codes come first, so a visitor's own cart has the best chance.
+ *
+ * - The join is the condition GET /api/extension/supported-stores serves a store
+ *   under (listSupportedStoreConfigs), on the exact host the link opens. The rest
+ *   of that rule is TypeScript and lives with the caller.
+ * - "Tried" is either a shopper's checkout (coupon_signals) or the pipeline's own
+ *   try (coupons.last_real_try_*). The newest of all of them has to be a "works".
+ * - A pipeline "works" counts from REAL_TRIES_COUNT_SINCE on; a "refused" always.
+ */
+export async function listShopsToTry(limit: number): Promise<ShopToTryRow[]> {
+    const rawRows = await prisma.$queryRaw(Prisma.sql`
+        SELECT c.site,
+               store_configs.coupon_input_xpath AS "couponInput",
+               MAX(tried.worked_at) AS "lastWorkedAt"
+        FROM coupons c
+        JOIN store_configs ON store_configs.store_name = c.site
+        LEFT JOIN coupon_signals s ON s.coupon_id = c.id
+        CROSS JOIN LATERAL (
+            SELECT GREATEST(
+                       s.last_worked_at,
+                       CASE WHEN c.last_real_try_result = 'works'
+                             AND c.last_real_try_at >= (${REAL_TRIES_COUNT_SINCE.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+                            THEN c.last_real_try_at END
+                   ) AS worked_at,
+                   GREATEST(
+                       s.last_failed_at,
+                       CASE WHEN c.last_real_try_result = 'refused'
+                            THEN c.last_real_try_at END
+                   ) AS refused_at
+        ) tried
+        WHERE c.status = 'valid'
+          AND ${visibleCouponsWhere('c')}
+          AND store_configs.coupon_input_xpath IS NOT NULL
+          AND store_configs.apply_button_xpath IS NOT NULL
+          AND ${STORE_CONFIG_STILL_SERVED_SQL}
+          AND tried.worked_at > (NOW() AT TIME ZONE 'UTC') - (${SHOPS_TO_TRY_WINDOW_DAYS}::int * INTERVAL '1 day')
+          AND (tried.refused_at IS NULL OR tried.refused_at < tried.worked_at)
+        GROUP BY c.site, store_configs.coupon_input_xpath
+        ORDER BY COUNT(*) DESC, MAX(tried.worked_at) DESC, c.site
+        LIMIT ${limit}
+    `)
+    return parseCouponRows(ShopToTryRowSchema, rawRows, 'welcome.shops-to-try')
 }
 
 /** api/sites/search-supported/route.ts POST — fixed LIMIT 20. The route's empty-query early return (`{sites:[]}` without querying) stays there; this fn assumes a non-empty `q`. */
