@@ -149,6 +149,7 @@ function storeAggregateRow(total: number) {
         proven_codes: total,
         was_open_recently: false,
         indexability_count: total,
+        open_checks: 0,
         last_updated: total > 0 ? new Date('2026-09-24T12:00:00Z') : null,
     }
 }

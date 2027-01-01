@@ -113,6 +113,10 @@ import {
     SHOPS_TO_TRY_WINDOW_DAYS,
 } from '@/lib/shopsToTry'
 import { storeNameDomains, storeSearchTerm } from '@/lib/storeDomain'
+import {
+    CHECK_DATES_SINCE,
+    STORES_WITH_OLDER_CHECK_DATES,
+} from '@/lib/storesWithOlderCheckDates'
 import { shopperStatus } from '@/lib/unprovenStores'
 import { randomUUID } from 'node:crypto'
 
@@ -364,6 +368,15 @@ const verifiedCensusSql = () => Prisma.sql`status = 'valid'`
 const provenCountSql = () =>
     Prisma.sql`COUNT(*) FILTER (WHERE ${provenSql()})::int`
 
+/** Valid codes whose own try in the shop is still open: the last real try is not
+ *  "works", or it is an older one at a store on the older-dates list. */
+const openChecksSql = () =>
+    Prisma.sql`COUNT(*) FILTER (WHERE status = 'valid' AND (
+        last_real_try_result IS DISTINCT FROM 'works'
+        OR (last_real_try_at < ${CHECK_DATES_SINCE}
+            AND site IN (${Prisma.join([...STORES_WITH_OLDER_CHECK_DATES])}))
+    ))::int`
+
 /**
  * The store FAQ's coupon kinds (storeFaq.ts), close to coupon-card.tsx's
  * badge rule. Percent-off: discount_type PERCENTAGE (the read boundary
@@ -590,7 +603,11 @@ type LastRealTry = {
  *
  *  `lastRealTries`: coupon id -> its last real try, for the returned rows that
  *  have one (T-28514). Beside the rows, not on them: CouponListRow is also what
- *  GET /api/coupons (the extension), the MCP tools and the card get. */
+ *  GET /api/coupons (the extension), the MCP tools and the card get.
+ *
+ *  `openChecks`: valid codes of the WHOLE store (not only the returned rows)
+ *  whose own try is still open (openChecksSql). Above 0, the page says "it
+ *  worked" about no code (withLastRealTries.ts). */
 export async function listStoreCoupons(
     baseSite: string,
     limit: number,
@@ -600,6 +617,7 @@ export async function listStoreCoupons(
     facts: StoreCouponFacts
     hasSupplierRow: boolean
     lastRealTries: Map<string, LastRealTry>
+    openChecks: number
 }> {
     // Match /api/coupons: same visibility predicate, so SSR HTML and the
     // client fetch agree (no hydration flash) — see lib/coupons.ts's
@@ -635,6 +653,7 @@ export async function listStoreCoupons(
                    MAX(discount_amount) FILTER (WHERE ${percentOffSql()}) AS best_percent_off,
                    COUNT(*) FILTER (WHERE ${fixedAmountOffSql()})::int AS fixed_amount_codes,
                    ${provenCountSql()} AS proven_codes,
+                   ${openChecksSql()} AS open_checks,
                    MAX(updated_at) AS last_updated,
                    (SELECT ${indexabilityCountSql()} FROM coupons
                     WHERE ${statusVisibleSql()} AND ${onStoreSql(base)}
@@ -698,6 +717,7 @@ export async function listStoreCoupons(
         },
         hasSupplierRow,
         lastRealTries,
+        openChecks: aggregate?.open_checks ?? 0,
     }
 }
 

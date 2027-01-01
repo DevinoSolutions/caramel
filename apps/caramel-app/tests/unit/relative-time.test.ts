@@ -1,4 +1,9 @@
-import { formatWorkedAgo, formatWorkedLabel } from '@/lib/relativeTime'
+import {
+    currentRealTry,
+    formatRealTry,
+    formatWorkedAgo,
+    formatWorkedLabel,
+} from '@/lib/relativeTime'
 import { describe, expect, it } from 'vitest'
 
 // Boundary pins for the trust-line formatter: "Just worked" under an hour
@@ -83,5 +88,63 @@ describe('formatWorkedLabel (landing strip: never ages out)', () => {
         expect(formatWorkedLabel(null, NOW)).toBeNull()
         expect(formatWorkedLabel('not-a-date', NOW)).toBeNull()
         expect(formatWorkedLabel(ago(-HOUR), NOW)).toBeNull()
+    })
+})
+
+describe('our own last try in the shop (T-29179)', () => {
+    const tried = (ms: number, result: 'works' | 'refused') => ({
+        at: ago(ms),
+        result,
+    })
+
+    it('says when and how it ended: hours, days, then the date', () => {
+        const line = (ms: number, result: 'works' | 'refused') =>
+            formatRealTry(tried(ms, result), NOW)
+        expect(line(5 * MINUTE, 'works')).toBe(
+            'Tried in the shop just now: it worked',
+        )
+        expect(line(3 * HOUR, 'works')).toBe(
+            'Tried in the shop 3h ago: it worked',
+        )
+        expect(line(2 * DAY, 'refused')).toBe(
+            'Tried in the shop 2d ago: refused',
+        )
+        expect(line(18 * DAY, 'refused')).toBe(
+            'Tried in the shop on Sep 12: refused',
+        )
+    })
+
+    it('says nothing without a try, or for one older than 90 days', () => {
+        expect(currentRealTry({}, NOW)).toBeNull()
+        expect(
+            currentRealTry({ lastRealTry: tried(91 * DAY, 'works') }, NOW),
+        ).toBeNull()
+        expect(
+            currentRealTry({ lastRealTry: tried(89 * DAY, 'works') }, NOW),
+        ).not.toBeNull()
+    })
+
+    it('gives way to a newer shopper report that says the opposite, never to an older one', () => {
+        const refused = { lastRealTry: tried(2 * DAY, 'refused') }
+        expect(
+            currentRealTry({ ...refused, lastWorkedAt: ago(HOUR) }, NOW),
+        ).toBeNull()
+        expect(
+            currentRealTry({ ...refused, lastWorkedAt: ago(3 * DAY) }, NOW),
+        ).toEqual(refused.lastRealTry)
+
+        const works = { lastRealTry: tried(2 * DAY, 'works') }
+        expect(
+            currentRealTry(
+                { ...works, lastFailedAt: ago(HOUR), failWeight: 100 },
+                NOW,
+            ),
+        ).toBeNull()
+        expect(
+            currentRealTry(
+                { ...works, lastFailedAt: ago(3 * DAY), failWeight: 100 },
+                NOW,
+            ),
+        ).toEqual(works.lastRealTry)
     })
 })

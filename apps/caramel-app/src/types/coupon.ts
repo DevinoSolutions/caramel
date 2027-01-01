@@ -2,7 +2,7 @@
 // lib/coupons.ts (imported by both this 'use client'-safe type module and
 // server-only couponsDb.ts). Re-exported here so existing importers
 // (`import type { CouponStatus } from '@/types/coupon'`) keep resolving.
-import type { CouponStatus } from '@/lib/coupons'
+import type { CouponStatus, REAL_TRY_RESULTS } from '@/lib/coupons'
 
 export type { CouponStatus }
 
@@ -54,6 +54,14 @@ export interface Coupon {
     // website and the extension popup collapse the same codes. false/absent when
     // there is no signal. Presentation only: never a status or a deletion.
     keepsFailing?: boolean
+    // The last time WE really tried this code in the shop (couponsRepo.ts
+    // listStoreCoupons `lastRealTries`, T-29179): only the server-rendered store
+    // page and its Markdown twin attach it. Absent everywhere else, and on a
+    // code that was never really tried.
+    lastRealTry?: {
+        at: string
+        result: (typeof REAL_TRY_RESULTS)[number]
+    }
     // coupons.ts isRecentlyFailing() / isRecentlyRefused(), computed by
     // attachSignals: the groups the store's list order puts this code in, so
     // the extension keeps the app's order when it ranks by value (T-13810).

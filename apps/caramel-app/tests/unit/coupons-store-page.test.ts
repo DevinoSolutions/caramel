@@ -45,6 +45,8 @@ const redirect = vi.hoisted(() =>
     }),
 )
 vi.mock('next/navigation', () => ({ redirect, notFound: vi.fn() }))
+// A plain tag, so the element tree can be printed (the real module is circular).
+vi.mock('next/link', () => ({ default: 'a' }))
 
 const captureException = vi.hoisted(() => vi.fn())
 vi.mock('@sentry/nextjs', () => ({ captureException }))
@@ -83,6 +85,7 @@ function storeAggregateRow(total: number, proven: number = total) {
         proven_codes: proven,
         was_open_recently: false,
         indexability_count: total,
+        open_checks: 0,
         last_updated: total > 0 ? new Date('2026-09-24T12:00:00Z') : null,
     }
 }
@@ -165,19 +168,21 @@ describe('StoreCouponsPage — CouponListRow + TotalCountRow', () => {
         ])
         expect(couponsSectionEl.props.initialTotal).toBe(1)
 
-        // AEO prose (2026-07-28): the page also server-renders a visible
-        // "How Caramel finds …" section whose count is the SAME `total` the
-        // list uses — assert it exists, states the live count, and renders no
-        // fabricated freshness date (no verification timestamp exists in the
-        // row data, so none may appear).
+        // The page also server-renders one short "Using … codes at <store>"
+        // paragraph that links to /faq for what is the same at every store,
+        // and its questions state the SAME `total` the list uses. No
+        // fabricated freshness date: no verification timestamp exists in the
+        // row data, so none may appear.
         const proseEl = children.find(
             c => (c as ReactElement)?.type === 'section',
         )
         expect(proseEl).toBeTruthy()
         const proseJson = JSON.stringify(proseEl)
-        expect(proseJson).toContain('How Caramel finds ')
-        expect(proseJson).toContain('1 active coupon code')
-        expect(proseJson).not.toMatch(/last verified|verified on/i)
+        expect(proseJson).toContain('Using ')
+        expect(proseJson).toContain('"/faq"')
+        const pageJson = JSON.stringify(children)
+        expect(pageJson).toContain('1 active example.com coupon code')
+        expect(pageJson).not.toMatch(/last verified|verified on/i)
 
         // oxlint-disable-next-line no-underscore-dangle -- React's own prop name
         const structuredData = JSON.parse(
@@ -324,7 +329,7 @@ describe('StoreCouponsPage — CouponListRow + TotalCountRow', () => {
             scripts[2]!.props.dangerouslySetInnerHTML.__html,
         )
         expect(faq['@type']).toBe('FAQPage')
-        expect(faq.mainEntity).toHaveLength(4)
+        expect(faq.mainEntity).toHaveLength(2)
         expect(faq.mainEntity[1].acceptedAnswer.text).toContain(
             'lists 1 active coupon code for example.com: 1 percent-off code (up to 10% off).',
         )
@@ -464,7 +469,7 @@ describe('StoreCouponsPage — "Add a code" form is offered for known stores onl
 
         expect(pageHasAddCodeForm(mainEl)).toBe(false)
         // The rest of the page still rendered.
-        expect(JSON.stringify(mainEl)).toContain('How Caramel finds ')
+        expect(JSON.stringify(mainEl)).toContain('Using ')
         expect(captureException).toHaveBeenCalledWith(probeError, {
             tags: { area: 'storePage.isKnownStore' },
         })
@@ -811,6 +816,7 @@ describe('StoreCouponsPage — no code on the page is proven', () => {
                 total: 0,
                 proven_codes: 0,
                 indexability_count: 0,
+                open_checks: 0,
             }),
         ).toBeUndefined()
     })
@@ -932,7 +938,9 @@ describe('StoreCouponsPage — a store whose codes the extension never tries', (
 
     it('says at Amazon that it shows the codes and does not try them', async () => {
         const text = await pageText('amazon.com')
-        expect(text).toContain("Caramel shows you its codes but doesn't try")
+        expect(text).toContain(
+            "extension shows you the same codes on amazon.com but doesn't try them",
+        )
         expect(text).not.toMatch(/tries up to|automatically at checkout/)
     })
 

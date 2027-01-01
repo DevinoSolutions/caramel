@@ -17,7 +17,7 @@ import {
 } from '@/lib/couponsRepo'
 import { BASE_URL } from '@/lib/env.client'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
-import { HOW_CARAMEL_PICKS } from '@/lib/marketing/howCaramelPicks'
+import { HOW_CARAMEL_TRIES } from '@/lib/marketing/howCaramelPicks'
 import {
     COUPONS_OG_CARD_ID,
     ogCardMeta,
@@ -36,9 +36,11 @@ import {
     storeDisplayName,
 } from '@/lib/seo/storeMetadata'
 import { isUkStoreDomain, resolveStoreDomain } from '@/lib/storeDomain'
+import { withLastRealTries } from '@/lib/withLastRealTries'
 import type { Coupon } from '@/types/coupon'
 import * as Sentry from '@sentry/nextjs'
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { cache } from 'react'
 
@@ -124,11 +126,13 @@ const fetchStoreCoupons = cache(async (storeParam: string) => {
     // OUR Postgres) onto each row so the SSR HTML and the client fetch agree —
     // the store page must attach it too, or its server-rendered cards would
     // never show "worked Xh ago". Empty signals → lastWorkedAt:null (unshown).
-    const { coupons, total, facts, hasSupplierRow } = await listStoreCoupons(
-        base,
-        STORE_PAGE_SIZE,
+    const { coupons, total, facts, hasSupplierRow, lastRealTries, openChecks } =
+        await listStoreCoupons(base, STORE_PAGE_SIZE)
+    const couponsWithSignals = withLastRealTries(
+        await attachSignals(coupons),
+        lastRealTries,
+        openChecks,
     )
-    const couponsWithSignals = await attachSignals(coupons)
     return {
         coupons: couponsWithSignals as Coupon[],
         total,
@@ -474,46 +478,33 @@ export default async function StoreCouponsPage({
                     <SuggestionForm initialValue={`https://${base}`} />
                 </section>
             )}
-            {/* AEO citable prose — server-rendered visible copy (AI engines
-                extract visible HTML, not JSON-LD). The count is the same
-                server-side `total` the list uses; the mechanics paragraph is
-                generic and truthful (no per-store invented facts). The FAQ
-                below states the store's newest updated_at as "last updated"
-                (storeFaq.ts), never a "last verified" date: no verification
-                timestamp exists in the row data. */}
+            {/* How to use a code here, in one paragraph. What is the same on every
+                store page lives on /faq; what differs per store is in the questions
+                below. */}
             <section
-                aria-labelledby="how-caramel-works-heading"
-                className="mx-auto max-w-4xl pb-24 pt-16"
+                aria-labelledby="use-codes-heading"
+                className="mx-auto max-w-4xl pb-16 pt-16"
             >
                 <h2
-                    id="how-caramel-works-heading"
+                    id="use-codes-heading"
                     className="mb-4 text-2xl font-bold tracking-tight text-gray-900 dark:text-white"
                 >
-                    How Caramel finds {base} {codeNoun} codes
+                    Using {codeNoun} codes at {base}
                 </h2>
-                <p className="mb-4 leading-relaxed text-gray-600 dark:text-gray-400">
-                    {total > 0
-                        ? `Caramel's catalog currently lists ${total.toLocaleString('en-US')} ${facts.provenCodes > 0 ? 'active ' : ''}${codeNoun} ${total === 1 ? 'code' : 'codes'} for ${base}.`
-                        : `Caramel's catalog has no active ${codeNoun} codes for ${base} right now — new codes are added automatically as they are found.`}{' '}
-                    The Caramel coupon extension is free, open source, and
-                    available for Chrome, Firefox, Edge, and Safari.
+                <p className="leading-relaxed text-gray-600 dark:text-gray-400">
+                    {total === 0
+                        ? `Caramel's catalog has no active ${codeNoun} codes for ${base} right now. New codes are added automatically as they are found.`
+                        : codesOnly
+                          ? `Copy a code that matches your item and paste it at checkout. The free Caramel extension shows you the same codes on ${base} but doesn't try them, because they only work for specific products.`
+                          : `Copy a code and paste it at checkout, or let the free Caramel extension do it. ${HOW_CARAMEL_TRIES}`}{' '}
+                    It never replaces affiliate links.{' '}
+                    <Link
+                        href="/faq"
+                        className="text-caramel font-medium hover:underline"
+                    >
+                        How Caramel works and what it sends
+                    </Link>
                 </p>
-                {codesOnly ? (
-                    <p className="leading-relaxed text-gray-600 dark:text-gray-400">
-                        On {base}, Caramel shows you its codes but doesn&apos;t
-                        try them, because they only work for specific products.
-                        Copy one if it matches your item. Caramel never replaces
-                        affiliate links.
-                    </p>
-                ) : (
-                    <p className="leading-relaxed text-gray-600 dark:text-gray-400">
-                        When you tap Caramel&apos;s prompt at checkout on {base}
-                        , {HOW_CARAMEL_PICKS} It never replaces affiliate links,
-                        and it reports back whether a code worked (linked to
-                        your account only when you're signed in) so code
-                        rankings stay accurate for every shopper.
-                    </p>
-                )}
             </section>
             {faqItems.length > 0 && (
                 // Visible questions and answers, not a collapsed accordion:

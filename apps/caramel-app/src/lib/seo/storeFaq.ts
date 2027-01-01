@@ -12,9 +12,7 @@
 // or from the top-ranked coupon row the page lists first. Nothing about the
 // store itself (shipping, returns, loyalty) is stated: the catalog holds no
 // such facts. Fixed amounts get no currency symbol because the catalog has no
-// currency column. The extension answers repeat claims already verified for
-// the landing FAQ (src/lib/faqItems.ts: browsers, affiliate links, open
-// source).
+// currency column.
 import { isCodesOnlyStore } from '@/lib/codesOnlyStores'
 import type { StoreCouponFacts } from '@/lib/couponsRepo'
 
@@ -85,11 +83,11 @@ export function buildStoreFaq(input: StoreFaqInput): StoreFaqItem[] {
         const withCode = code && !title.includes(code) ? ` (code ${code})` : ''
         bestParts.push(`The one Caramel ranks first is "${title}"${withCode}.`)
     }
-    bestParts.push(
-        codesOnly
-            ? `Codes for ${base} only work for specific products and can stop working without notice, so copy one that matches your item.`
-            : 'Codes can stop working without notice, so the Caramel extension can try them for you at checkout.',
-    )
+    if (codesOnly) {
+        bestParts.push(
+            `Codes for ${base} only work for specific products and can stop working without notice, so copy one that matches your item.`,
+        )
+    }
     items.push({
         question: `What is the best ${base} ${noun} right now?`,
         answer: bestParts.join(' '),
@@ -135,21 +133,8 @@ export function buildStoreFaq(input: StoreFaqInput): StoreFaqItem[] {
         answer: countAnswer,
     })
 
-    // 3. How to use one: the copy button on each card, or the extension.
-    items.push({
-        question: `How do I use a ${base} ${noun}?`,
-        answer: `Choose a code on this page and select "Get Coupon Code" to copy it, then paste it into the promo code box at checkout on ${base}. ${
-            codesOnly
-                ? `The free Caramel extension for Chrome, Firefox, Edge or Safari shows you the same codes there. It doesn't try them on ${base}, because they only work for specific products.`
-                : `With the free Caramel extension for Chrome, Firefox, Edge or Safari you can skip the copying: at checkout it can try the ${base} codes for you.`
-        }`,
-    })
-
-    // 4. The trust question (claims verified for the landing FAQ).
-    items.push({
-        question: `Does Caramel change affiliate links when I shop at ${base}?`,
-        answer: 'No. The Caramel extension contains no affiliate code: it never adds, replaces or removes affiliate links, so whoever referred you to the store keeps the credit. The extension and the website are open source under the AGPL-3.0 license, so anyone can check this.',
-    })
-
+    // Only questions whose answer differs per store. "How do I use one" and "does
+    // Caramel change affiliate links" had the same answer on all 1,400 store
+    // pages: the page says it once in a short paragraph and links to /faq.
     return items
 }

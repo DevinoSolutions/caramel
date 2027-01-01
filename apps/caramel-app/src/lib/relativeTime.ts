@@ -7,7 +7,8 @@
 // across the app/extension package boundary and can't share a module, so they
 // are kept in step by hand; the shared time constants (clock-skew tolerance)
 // reach the popup through coupon-constants.generated.js.
-import { workedAgeMs } from '@/lib/coupons'
+import { isRecentlyFailing, workedAgeMs } from '@/lib/coupons'
+import type { Coupon } from '@/types/coupon'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -76,4 +77,56 @@ export function formatFailedAgo(
     if (age < DAY_MS)
         return `Reported not working ${Math.floor(age / HOUR_MS)}h ago`
     return `Reported not working ${Math.floor(age / DAY_MS)}d ago`
+}
+
+/** Older than this, our own try says nothing about the code any more. */
+const REAL_TRY_CEILING_MS = 90 * DAY_MS
+
+/**
+ * Our own last real try of a code in the shop (T-29179), or null when there is
+ * nothing to say: never tried, tried over 90 days ago, or superseded. A shopper
+ * report newer than the try that says the opposite wins, as a later failure
+ * already wins over an earlier success on the card.
+ */
+export function currentRealTry(
+    coupon: Pick<
+        Coupon,
+        'lastRealTry' | 'lastWorkedAt' | 'lastFailedAt' | 'failWeight'
+    >,
+    now: number = Date.now(),
+): Coupon['lastRealTry'] | null {
+    const lastTry = coupon.lastRealTry
+    const tryAge = workedAgeMs(lastTry?.at, now)
+    if (!lastTry || tryAge === null || tryAge > REAL_TRY_CEILING_MS) return null
+    const opposite =
+        lastTry.result === 'refused'
+            ? workedAgeMs(coupon.lastWorkedAt, now)
+            : isRecentlyFailing(coupon, now)
+              ? workedAgeMs(coupon.lastFailedAt, now)
+              : null
+    return opposite !== null && opposite < tryAge ? null : lastTry
+}
+
+/**
+ * The line for a currentRealTry():
+ *   "Tried in the shop 3h ago: it worked"
+ *   "Tried in the shop 2d ago: refused"
+ *   "Tried in the shop on Dec 12: refused" (older than 7 days)
+ */
+export function formatRealTry(
+    lastTry: NonNullable<Coupon['lastRealTry']>,
+    now: number = Date.now(),
+): string | null {
+    const age = workedAgeMs(lastTry.at, now)
+    if (age === null) return null
+    const when =
+        age < HOUR_MS
+            ? 'just now'
+            : age < DAY_MS
+              ? `${Math.floor(age / HOUR_MS)}h ago`
+              : age <= WORKED_AGO_CEILING_MS
+                ? `${Math.floor(age / DAY_MS)}d ago`
+                : `on ${WORKED_ON_DATE.format(new Date(lastTry.at))}`
+    const outcome = lastTry.result === 'works' ? 'it worked' : 'refused'
+    return `Tried in the shop ${when}: ${outcome}`
 }

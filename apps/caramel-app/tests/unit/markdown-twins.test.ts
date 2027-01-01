@@ -102,6 +102,7 @@ beforeEach(() => {
             facts,
             hasSupplierRow: true,
             lastRealTries: new Map(),
+            openChecks: 0,
         })
 })
 afterEach(() => vi.useRealTimers())
@@ -302,6 +303,7 @@ describe('Markdown document responses', () => {
             facts: { ...facts, provenCodes: 0, indexabilityCodes: 0 },
             hasSupplierRow: false,
             lastRealTries: new Map(),
+            openChecks: 0,
         })
         expect((await request(['coupons', 'nike.com'])).status).toBe(404)
         expect(listStoreCoupons).toHaveBeenCalledExactlyOnceWith('nike.com', 20)
@@ -319,6 +321,7 @@ describe('Markdown document responses', () => {
             },
             hasSupplierRow: true,
             lastRealTries: new Map(),
+            openChecks: 0,
         })
         expect((await request(['coupons', 'nike.com'])).status).toBe(200)
     })
@@ -330,8 +333,27 @@ describe('Markdown document responses', () => {
             facts: { ...facts, provenCodes: 0, indexabilityCodes: 3 },
             hasSupplierRow: true,
             lastRealTries: new Map(),
+            openChecks: 0,
         })
         expect((await request(['coupons', 'nike.com'])).status).toBe(404)
+    })
+
+    it("says when a code was last tried in the shop, as the page's card does", async () => {
+        vi.mocked(listStoreCoupons).mockResolvedValue({
+            coupons: [coupon('visible', 'PUBLIC20')],
+            total: 3,
+            facts,
+            hasSupplierRow: true,
+            openChecks: 0,
+            lastRealTries: new Map([
+                [
+                    'visible',
+                    { at: new Date('2026-10-20T12:00:00Z'), result: 'works' },
+                ],
+            ]),
+        })
+        const text = await (await request(['coupons', 'nike.com'])).text()
+        expect(text).toContain('Tried in the shop 2d ago: it worked')
     })
 
     it('uses one catalog read, normalized canonical, visible codes, shared FAQ and public worked label', async () => {
@@ -383,6 +405,7 @@ describe('Markdown document responses', () => {
             facts,
             hasSupplierRow: true,
             lastRealTries: new Map(),
+            openChecks: 0,
         })
         const response = await request(['coupons', 'nike.com'])
         expect(response.status).toBe(200) // Same catalog-count indexability as HTML.

@@ -1,5 +1,10 @@
 import { discountBadgeText, isRecentlyFailing } from '@/lib/coupons'
-import { formatFailedAgo, formatWorkedAgo } from '@/lib/relativeTime'
+import {
+    currentRealTry,
+    formatFailedAgo,
+    formatRealTry,
+    formatWorkedAgo,
+} from '@/lib/relativeTime'
 import type { Coupon } from '@/types/coupon'
 
 export type MarkdownPageContent = {
@@ -50,6 +55,7 @@ export function couponMarkdown(
         | 'lastWorkedAt'
         | 'lastFailedAt'
         | 'failWeight'
+        | 'lastRealTry'
     >,
 ): string {
     const discount = discountBadgeText(
@@ -59,12 +65,14 @@ export function couponMarkdown(
     const failing = isRecentlyFailing(coupon)
     const worked = formatWorkedAgo(failing ? null : coupon.lastWorkedAt)
     const failed = failing ? formatFailedAgo(coupon.lastFailedAt) : null
+    const realTry = currentRealTry(coupon)
     return [
         `### ${markdownText(coupon.title)}`,
         `Code: ${markdownCode(coupon.code)}`,
         discount ? `${markdownText(discount)} off` : 'DEAL',
         coupon.description ? markdownText(coupon.description) : '',
         worked ?? failed ?? '',
+        realTry ? (formatRealTry(realTry) ?? '') : '',
     ]
         .filter(Boolean)
         .join('\n\n')
