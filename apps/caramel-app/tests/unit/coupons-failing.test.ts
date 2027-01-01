@@ -475,8 +475,11 @@ describe('failing codes sink in SQL on store-scoped reads (sink, never hide)', (
     it('the extension store listing leaves out ONLY a code both dropped at every source AND refused, in the list and its count alike', async () => {
         await listCoupons({ baseSite: 'example.com', limit: 20, skip: 0 })
 
-        expect(capturedQueries).toHaveLength(2)
+        // The list and its count come from the same rows of one read.
+        expect(capturedQueries).toHaveLength(1)
         for (const q of capturedQueries) {
+            expect(q.sql).toMatch(/SELECT id FROM listed/)
+            expect(q.sql).toMatch(/SELECT COUNT\(\*\) FROM listed/)
             const where = beforeOrderBy(q.sql)
             // One filter, and it is the conjunction: neither half alone removes a code.
             expect(where.match(/FROM coupon_signals s/g)).toHaveLength(1)

@@ -12,7 +12,10 @@
 // listed under several slugs at once (gap.com ×4, shein.com ×4, att.com ×3),
 // 38 canonical targets (mattel.com, nfl.com, enasco.com, w3schools.com …) were
 // missing entirely, and 1 slug (dhl.com-us-en-home.html) is not a domain.
-import { evaluateStorePageIndexability } from '@/lib/seo/storeIndexability'
+import {
+    evaluateStorePageIndexability,
+    meetsStorePageBar,
+} from '@/lib/seo/storeIndexability'
 import { resolveStoreDomain } from '@/lib/storeDomain'
 
 /**
@@ -81,10 +84,45 @@ function newerOf(a: Date | null, b: Date | null): Date | null {
  * Rows whose `site` resolves to no store (null, '', a bare public suffix, a
  * non-domain string) are dropped — the page would `noindex` them anyway.
  * Output is sorted by base for a stable, diffable sitemap.
+ *
+ * `openRecently` holds the bases that stay open below the bar
+ * (storePageOpenings.ts); the store page reads the same table for itself.
  */
 export function collapseStoreRows(
     rows: ReadonlyArray<StoreSitemapRow>,
+    openRecently: ReadonlySet<string>,
 ): StoreSitemapEntry[] {
+    const { byBase, provenByBase, indexabilityByBase } = groupStoreRows(rows)
+    return Array.from(byBase.values())
+        .filter(
+            entry =>
+                evaluateStorePageIndexability({
+                    base: entry.base,
+                    visibleCouponCount: indexabilityByBase.get(entry.base) ?? 0,
+                    provenCouponCount: provenByBase.get(entry.base) ?? 0,
+                    shownCouponCount: entry.couponCount,
+                    wasOpenRecently: openRecently.has(entry.base),
+                }).indexable,
+        )
+        .sort((a, b) => (a.base < b.base ? -1 : a.base > b.base ? 1 : 0))
+}
+
+/** The bases whose page meets the bar by itself right now, sorted. */
+export function storesMeetingTheBar(
+    rows: ReadonlyArray<StoreSitemapRow>,
+): string[] {
+    const { byBase, provenByBase, indexabilityByBase } = groupStoreRows(rows)
+    return Array.from(byBase.keys())
+        .filter(base =>
+            meetsStorePageBar({
+                visibleCouponCount: indexabilityByBase.get(base) ?? 0,
+                provenCouponCount: provenByBase.get(base) ?? 0,
+            }),
+        )
+        .sort()
+}
+
+function groupStoreRows(rows: ReadonlyArray<StoreSitemapRow>) {
     const byBase = new Map<string, StoreSitemapEntry>()
     const provenByBase = new Map<string, number>()
     const indexabilityByBase = new Map<string, number>()
@@ -122,14 +160,5 @@ export function collapseStoreRows(
         }
     }
 
-    return Array.from(byBase.values())
-        .filter(
-            entry =>
-                evaluateStorePageIndexability({
-                    base: entry.base,
-                    visibleCouponCount: indexabilityByBase.get(entry.base) ?? 0,
-                    provenCouponCount: provenByBase.get(entry.base) ?? 0,
-                }).indexable,
-        )
-        .sort((a, b) => (a.base < b.base ? -1 : a.base > b.base ? 1 : 0))
+    return { byBase, provenByBase, indexabilityByBase }
 }

@@ -60,10 +60,23 @@ import {
     formatComparisonDate,
 } from '@/lib/seo/extensionComparison'
 import {
+    FIREFOX_GUIDE_BODY,
+    FIREFOX_GUIDE_FAQ,
+    FIREFOX_GUIDE_PATH,
+    FIREFOX_GUIDE_SECTIONS,
+} from '@/lib/seo/firefoxExtensionGuide'
+import {
     HONEY_GUIDE_FAQ,
     HONEY_GUIDE_PATH,
     HONEY_GUIDE_SUMMARY,
 } from '@/lib/seo/honeyExtensionGuide'
+import {
+    STORE_REQUEST_BODY,
+    STORE_REQUEST_CHECKS,
+    STORE_REQUEST_FAQ,
+    STORE_REQUEST_PATH,
+    STORE_REQUEST_SECTIONS,
+} from '@/lib/seo/storeRequestGuide'
 
 // The long-form companion of /llms.txt (same family as robots.ts and
 // sitemap.ts: a static public text asset, deliberately NOT a `withRoute`
@@ -97,6 +110,15 @@ const comparisonFaq = COMPARISON_FAQ.map(
 // Every source the Honey answers cite is already in the comparison's source
 // list above (honeyExtensionGuide.ts states nothing extensionComparison.ts
 // does not), so this section adds no second list.
+const firefoxGuideSections = FIREFOX_GUIDE_SECTIONS.map(
+    section =>
+        `### ${section.heading}\n\n${section.points.map(point => `- ${point.text}`).join('\n')}`,
+).join('\n\n')
+
+const firefoxGuideFaq = FIREFOX_GUIDE_FAQ.map(
+    item => `### ${item.question}\n\n${item.answer}`,
+).join('\n\n')
+
 const honeyGuideFaq = HONEY_GUIDE_FAQ.map(
     item => `### ${item.question}\n\n${item.answer}`,
 ).join('\n\n')
@@ -166,6 +188,18 @@ const couponSubmitChecks = COUPON_SUBMIT_CHECKS.map(
 ).join('\n')
 
 const couponSubmitFaq = COUPON_SUBMIT_FAQ.map(
+    item => `### ${item.question}\n\n${item.answer}`,
+).join('\n\n')
+
+const storeRequestSections = STORE_REQUEST_SECTIONS.map(
+    section => `### ${section.heading}\n\n${section.paragraphs.join('\n\n')}`,
+).join('\n\n')
+
+const storeRequestChecks = STORE_REQUEST_CHECKS.map(
+    row => `- ${row.name}: ${row.meaning}`,
+).join('\n')
+
+const storeRequestFaq = STORE_REQUEST_FAQ.map(
     item => `### ${item.question}\n\n${item.answer}`,
 ).join('\n\n')
 
@@ -244,6 +278,18 @@ ${HONEY_GUIDE_SUMMARY}
 
 ${honeyGuideFaq}
 
+## ${FIREFOX_GUIDE_BODY.heading}
+
+The page, with numbered sources: ${origin}${FIREFOX_GUIDE_PATH}
+
+${FIREFOX_GUIDE_BODY.summaryHoney} ${FIREFOX_GUIDE_BODY.summaryCaramel}
+
+${FIREFOX_GUIDE_BODY.installNote}
+
+${firefoxGuideSections}
+
+${firefoxGuideFaq}
+
 ## ${CODE_REFUSED_BODY.heading}
 
 The page, with its sources: ${origin}${CODE_REFUSED_PATH}
@@ -320,6 +366,20 @@ ${couponSubmitSections}
 
 ${couponSubmitFaq}
 
+## ${STORE_REQUEST_BODY.heading}
+
+The page: ${origin}${STORE_REQUEST_PATH}
+
+${STORE_REQUEST_BODY.summary}
+
+### ${STORE_REQUEST_BODY.checksHeading}
+
+${storeRequestChecks}
+
+${storeRequestSections}
+
+${storeRequestFaq}
+
 ## Key pages
 
 - [Home](${origin}/): what Caramel is and how it works.
@@ -331,6 +391,9 @@ ${couponSubmitFaq}
 - [The Honey extension, explained](${origin}${HONEY_GUIDE_PATH}): what PayPal
   Honey does, how it makes money, the controversy and lawsuit, and how Caramel
   differs.
+- [Coupon extension for Firefox](${origin}${FIREFOX_GUIDE_PATH}): Caramel in
+  Firefox on a computer and on Android, for people who used Honey there, which
+  PayPal ended on December 30, 2026.
 - [Coupon code not working?](${origin}${CODE_REFUSED_PATH}): what the exact
   message at a checkout means when it refuses a code, and what to change.
 - [Coupon code API](${origin}${COUPON_API_PATH}): the public coupon API for
@@ -342,6 +405,8 @@ ${couponSubmitFaq}
 - [Submit a coupon code](${origin}${COUPON_SUBMIT_PATH}): add a code you know
   to a store's page: the form's checks, the code format, the daily limit and
   what Unverified means.
+- [Request a store](${origin}${STORE_REQUEST_PATH}): ask Caramel to support a
+  store it does not cover: where the form is, what it checks and saves.
 - [Coupons](${origin}/coupons): browse the full coupon catalog.
 - [Store coupon pages](${origin}/coupons/amazon.com): per-store codes, one page
   per store domain, e.g. /coupons/amazon.com or /coupons/nike.com.

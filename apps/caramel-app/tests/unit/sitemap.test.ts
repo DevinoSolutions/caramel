@@ -25,6 +25,9 @@ const { repoMock } = vi.hoisted(() => ({
     },
 }))
 vi.mock('@/lib/couponsRepo', () => repoMock)
+vi.mock('@/lib/seo/storePageOpenings', () => ({
+    listRecentlyOpenStorePages: vi.fn(async () => new Set<string>()),
+}))
 vi.mock('@/lib/env.client', () => ({ BASE_URL: 'https://grabcaramel.com' }))
 const { sentryMock } = vi.hoisted(() => ({
     sentryMock: { captureException: vi.fn() },
@@ -289,16 +292,18 @@ describe('sitemap.ts — store entries are canonical, lowercase, deduped, policy
             urlsOf(entries).some(u => u.startsWith(`${ORIGIN}/coupons/`)),
         ).toBe(false)
         // 8 marketing routes (incl. /terms) + /faq + /docs +
-        // /compare/coupon-extensions + /honey-extension + /syrup-archived +
-        // /coupon-code-not-working + /coupon-api + /coupon-mcp-server + /coupon-savings-tracker + /submit-coupon-code + /agent-setup + one page per agent guide
-        expect(entries.length).toBe(19 + AGENT_GUIDES.length)
+        // /compare/coupon-extensions + /honey-extension + /firefox-coupon-extension + /syrup-archived +
+        // /coupon-code-not-working + /coupon-api + /coupon-mcp-server + /coupon-savings-tracker + /submit-coupon-code + /request-a-store + /agent-setup + one page per agent guide
+        expect(entries.length).toBe(21 + AGENT_GUIDES.length)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/compare/coupon-extensions`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/honey-extension`)
+        expect(urlsOf(entries)).toContain(`${ORIGIN}/firefox-coupon-extension`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/coupon-code-not-working`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/coupon-api`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/coupon-mcp-server`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/coupon-savings-tracker`)
         expect(urlsOf(entries)).toContain(`${ORIGIN}/submit-coupon-code`)
+        expect(urlsOf(entries)).toContain(`${ORIGIN}/request-a-store`)
     })
 })
 

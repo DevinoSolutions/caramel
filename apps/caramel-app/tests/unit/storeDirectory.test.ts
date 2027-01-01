@@ -205,6 +205,7 @@ describe('pickNeighbourStores', () => {
         const { previous, next } = pickNeighbourStores(
             { before, after },
             'gap.com',
+            new Set(),
             5,
         )
         expect(previous.map(e => e.base)).toEqual([
@@ -237,6 +238,7 @@ describe('pickNeighbourStores', () => {
                 after: [row('us.roborock.com'), row('rockauto.com')],
             },
             'robot-store.com',
+            new Set(),
             5,
         )
         expect(previous.map(e => e.base)).toEqual(['roborock.com'])
@@ -255,6 +257,7 @@ describe('pickNeighbourStores', () => {
                 ],
             },
             'fye.com',
+            new Set(),
             5,
         )
         expect(next).toEqual([
@@ -268,7 +271,11 @@ describe('pickNeighbourStores', () => {
 
     it('both windows empty (a one-store catalog) → no neighbours, no throw', () => {
         expect(
-            pickNeighbourStores({ before: [], after: [] }, 'only.com'),
+            pickNeighbourStores(
+                { before: [], after: [] },
+                'only.com',
+                new Set(),
+            ),
         ).toEqual({ previous: [], next: [] })
     })
 })

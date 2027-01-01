@@ -14,7 +14,9 @@ import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
+import { FIREFOX_GUIDE_PATH } from '@/lib/seo/firefoxExtensionGuide'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
+import { STORE_REQUEST_PATH } from '@/lib/seo/storeRequestGuide'
 import { SYRUP_GUIDE_PATH } from '@/lib/seo/syrupArchivedGuide'
 
 // Deliberately NOT a `withRoute` handler: withRoute owns the /api surface
@@ -60,6 +62,9 @@ const LLMS_TXT = `# Caramel
 - [The Honey extension, explained](${origin}${HONEY_GUIDE_PATH}): what PayPal
   Honey does, how it makes money, the affiliate-link controversy and
   lawsuit, and how Caramel differs, every claim sourced.
+- [Coupon extension for Firefox](${origin}${FIREFOX_GUIDE_PATH}): Caramel in
+  Firefox on a computer and on Android, for people who used Honey there, which
+  PayPal ended on December 30, 2026.
 - [The Syrup extension, archived](${origin}${SYRUP_GUIDE_PATH}): what still
   works in Syrup and what its users can do now.
 - [Coupon code not working?](${origin}${CODE_REFUSED_PATH}): what the exact
@@ -75,6 +80,8 @@ const LLMS_TXT = `# Caramel
 - [Submit a coupon code](${origin}${COUPON_SUBMIT_PATH}): add a code you know
   to a store's page: the form's checks, the code format, the daily limit and
   what Unverified means.
+- [Request a store](${origin}${STORE_REQUEST_PATH}): ask Caramel to support a
+  store it does not cover: where the form is, what it checks and saves.
 - [Agent setup](${origin}/agent-setup): onboard an AI coding agent; the
   machine-readable instructions are at ${origin}/agent-setup/prompt.md.
 - [Coupon API](${origin}/api/coupons): public, read-only JSON; query with

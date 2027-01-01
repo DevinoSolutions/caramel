@@ -4,6 +4,7 @@ import {
     INGEST_CATALOG_MAX_BODY_BYTES,
     IngestCatalogPayloadSchema,
 } from '@/lib/catalog/ingestSchemas'
+import { noteOpenStorePagesBeforeIngest } from '@/lib/seo/storePageOpenings'
 import { resetSupportedStoresCache } from '@/lib/supportedStoresCache'
 import { NextResponse } from 'next/server'
 
@@ -51,6 +52,7 @@ export const POST = withRoute(
         maxBodyBytes: INGEST_CATALOG_MAX_BODY_BYTES,
     },
     async ({ body }) => {
+        if (body.dryRun !== true) await noteOpenStorePagesBeforeIngest()
         const result = await applyCatalogRows(body)
         if (result.gated) {
             // 409 Conflict — the sanity gate refused this push. `result.gate` is

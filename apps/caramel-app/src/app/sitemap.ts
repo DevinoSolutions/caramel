@@ -11,6 +11,7 @@ import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
+import { FIREFOX_GUIDE_PATH } from '@/lib/seo/firefoxExtensionGuide'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import {
     STORE_SITEMAP_ROW_LIMIT,
@@ -18,6 +19,8 @@ import {
     storeLastModified,
 } from '@/lib/seo/sitemapStores'
 import { bucketStoresByLetter, directoryPath } from '@/lib/seo/storeDirectory'
+import { listRecentlyOpenStorePages } from '@/lib/seo/storePageOpenings'
+import { STORE_REQUEST_PATH } from '@/lib/seo/storeRequestGuide'
 import { SYRUP_GUIDE_PATH } from '@/lib/seo/syrupArchivedGuide'
 import * as Sentry from '@sentry/nextjs'
 import type { MetadataRoute } from 'next'
@@ -50,12 +53,14 @@ const STATIC_ROUTES: ReadonlyArray<StaticRoute> = [
     { path: DOCS_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: COMPARISON_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: HONEY_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.7 },
+    { path: FIREFOX_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: SYRUP_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.5 },
     { path: CODE_REFUSED_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: COUPON_API_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: COUPON_MCP_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: COUPON_SAVINGS_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: COUPON_SUBMIT_PATH, changeFrequency: 'monthly', priority: 0.6 },
+    { path: STORE_REQUEST_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: AGENT_SETUP_PATH, changeFrequency: 'monthly', priority: 0.6 },
     ...AGENT_GUIDES.map(guide => ({
         path: `${AGENT_SETUP_PATH}/${guide.id}`,
@@ -87,9 +92,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // newest `coupons.updated_at` folded into that base, or the store page's
     // own last revision (STORE_PAGE_REVISED_AT) when that is newer: both are
     // real changes to the page, the freshness signal Google needs to recrawl.
-    const [storeRows, activeSources] = await Promise.all([
+    const [storeRows, activeSources, openRecently] = await Promise.all([
         listStoreSitemapEntries(STORE_SITEMAP_ROW_LIMIT),
         listActiveSources(),
+        listRecentlyOpenStorePages(),
     ])
     // The read is capped (STORE_SITEMAP_ROW_LIMIT grouped `site` rows, ordered
     // by site). Hitting the cap means every store sorted after the last row is
@@ -102,7 +108,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             ),
         )
     }
-    const stores = collapseStoreRows(storeRows)
+    const stores = collapseStoreRows(storeRows, openRecently)
 
     const staticRoutes: StaticRoute[] =
         activeSources.length > 0

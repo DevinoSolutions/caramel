@@ -11,8 +11,9 @@ const facts = (over: Partial<StoreCouponFacts> = {}): StoreCouponFacts => ({
     percentOffCodes: 12,
     bestPercentOff: 20,
     fixedAmountCodes: 3,
-    provenCodes: 0,
+    provenCodes: 1,
     indexabilityCodes: 0,
+    pageWasOpen: false,
     lastUpdated: new Date('2026-09-24T23:30:00Z'),
     ...over,
 })
@@ -21,6 +22,22 @@ const answerTo = (items: { question: string; answer: string }[], q: RegExp) =>
     items.find(item => q.test(item.question))?.answer ?? ''
 
 describe('buildStoreFaq', () => {
+    it('calls the codes active only where one of them is verified', () => {
+        const text = (provenCodes: number) =>
+            buildStoreFaq({
+                base: 'tradeinn.com',
+                total: 15,
+                facts: facts({ provenCodes }),
+                topCoupon: null,
+                uk: false,
+            })
+                .map(item => item.answer)
+                .join(' ')
+        expect(text(1)).toMatch(/15 active/)
+        expect(text(0)).not.toMatch(/\bactive\b/i)
+        expect(text(0)).toContain('15 coupon codes')
+    })
+
     it('states the catalog numbers: best percent off, the breakdown, the update date', () => {
         const items = buildStoreFaq({
             base: 'tradeinn.com',
@@ -68,8 +85,9 @@ describe('buildStoreFaq', () => {
                 percentOffCodes: 1,
                 bestPercentOff: 12.5,
                 fixedAmountCodes: 0,
-                provenCodes: 0,
+                provenCodes: 1,
                 indexabilityCodes: 0,
+                pageWasOpen: false,
                 lastUpdated: new Date('2026-09-24T23:30:00Z'),
             }),
             topCoupon: null,
@@ -97,7 +115,7 @@ describe('buildStoreFaq', () => {
                 percentOffCodes: 0,
                 bestPercentOff: null,
                 fixedAmountCodes: 4,
-                provenCodes: 0,
+                provenCodes: 1,
             }),
             topCoupon: null,
             uk: false,
@@ -118,8 +136,9 @@ describe('buildStoreFaq', () => {
                 percentOffCodes: 0,
                 bestPercentOff: null,
                 fixedAmountCodes: 0,
-                provenCodes: 0,
+                provenCodes: 1,
                 indexabilityCodes: 0,
+                pageWasOpen: false,
                 lastUpdated: null,
             }),
             topCoupon: null,

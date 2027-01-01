@@ -51,6 +51,8 @@ async function buildStore(
             base,
             visibleCouponCount: facts.indexabilityCodes,
             provenCouponCount: facts.provenCodes,
+            shownCouponCount: total,
+            wasOpenRecently: facts.pageWasOpen,
         }).indexable
     ) {
         return null

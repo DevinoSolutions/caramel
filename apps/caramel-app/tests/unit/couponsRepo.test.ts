@@ -66,6 +66,15 @@ function mockRows(match: (sql: string) => boolean, rows: unknown[]) {
     rules.push({ match, rows })
 }
 
+/** listCoupons' two reads: the page (its ids + the total), then those rows. */
+function mockListPage(rows: { id: number }[], total = rows.length) {
+    mockRows(
+        sql => sql.includes('AS ids'),
+        [{ ids: rows.map(row => String(row.id)), total }],
+    )
+    mockRows(sql => sql.includes('WHERE id IN ('), rows)
+}
+
 // The composed text of couponsRepo's onStoreSql for `column` (two bound
 // placeholders: the equality arm and the reversed-suffix arm). The suffix arm
 // is a LIKE prefix match on reverse(column), so coupons_site_reverse_idx can
@@ -138,6 +147,7 @@ function storeAggregateRow(total: number) {
         best_percent_off: total > 0 ? 10 : null,
         fixed_amount_codes: 0,
         proven_codes: total,
+        was_open_recently: false,
         indexability_count: total,
         open_checks: 0,
         last_updated: total > 0 ? new Date('2026-09-24T12:00:00Z') : null,
@@ -172,17 +182,19 @@ function asStoreRow<T extends object>(row: T) {
 
 describe('listCoupons', () => {
     it('parses a production-shaped fixture and derives total from the TotalCountRow', async () => {
-        mockRows(
-            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            [couponFixture],
-        )
-        mockRows(sql => sql.includes('COUNT(*)'), [{ total: 1 }])
+        mockListPage([couponFixture], 31)
 
         const result = await listCoupons({ limit: 10, skip: 0 })
         expect(result.coupons).toEqual([
             { ...couponFixture, id: '42', rating: 4.5, discount_amount: 10 },
         ])
-        expect(result.total).toBe(1)
+        expect(result.total).toBe(31)
+        // The rows are read by id, so they must be put back in the page's order.
+        const order = capturedQueries.map(
+            q => /ORDER BY ([\s\S]*?)(?: LIMIT|\s*$)/.exec(q)?.[1],
+        )
+        expect(order).toHaveLength(2)
+        expect(order[1]).toBe(order[0])
     })
 
     it('both listing reads hand shoppers the store sentence of a restricted coupon and never the verifier log', async () => {
@@ -213,6 +225,7 @@ describe('listCoupons', () => {
                 verificationMessage: 'Your cart contains ineligible products.',
             },
         ]
+        mockListPage(rows)
         mockRows(
             sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
             rows.map(asStoreRow),
@@ -243,6 +256,7 @@ describe('listCoupons', () => {
             },
             { ...couponFixture, id: 3 },
         ]
+        mockListPage(rows)
         mockRows(
             sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
             rows.map(asStoreRow),
@@ -272,6 +286,7 @@ describe('listCoupons', () => {
                     'Prices are shown with discounts applied.&lt;br&gt; &lt;br&gt; *Free Bypass Kit',
             },
         ]
+        mockListPage(rows)
         mockRows(
             sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
             rows.map(asStoreRow),
@@ -291,11 +306,7 @@ describe('listCoupons', () => {
     })
 
     it('an empty total row falls back to 0 (no coupons is legitimate, not drift)', async () => {
-        mockRows(
-            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            [],
-        )
-        mockRows(sql => sql.includes('COUNT(*)'), [])
+        mockRows(sql => sql.includes('AS ids'), [])
 
         const result = await listCoupons({ limit: 10, skip: 0 })
         expect(result).toEqual({ coupons: [], total: 0 })
@@ -304,11 +315,7 @@ describe('listCoupons', () => {
 
 describe('listCoupons discount_type filter (case-insensitive)', () => {
     it('generates a casing-tolerant predicate so lowercase producer rows are not dropped', async () => {
-        mockRows(
-            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            [],
-        )
-        mockRows(sql => sql.includes('COUNT(*)'), [{ total: 0 }])
+        mockListPage([])
 
         await listCoupons({ type: 'PERCENTAGE', limit: 10, skip: 0 })
 
@@ -327,11 +334,7 @@ describe('listCoupons discount_type filter (case-insensitive)', () => {
     })
 
     it('adds no discount_type filter predicate when type is "all"', async () => {
-        mockRows(
-            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            [],
-        )
-        mockRows(sql => sql.includes('COUNT(*)'), [{ total: 0 }])
+        mockListPage([])
 
         await listCoupons({ type: 'all', limit: 10, skip: 0 })
 
@@ -516,7 +519,7 @@ describe('listStoreSitemapEntries (app/sitemap.ts read)', () => {
         // Shown count without old untested copies; the plain one is for
         // the index decision only (T-29375).
         expect(q).toMatch(
-            /COUNT\(\*\) FILTER \(WHERE NOT EXISTS \([^`]*?\)\)::int AS coupon_count/,
+            /COUNT\(\*\) FILTER \(WHERE \(\s*coupons\.status <> 'pending'[^`]*?OR NOT EXISTS \([^`]*?\)\s*\)\)::int AS coupon_count/,
         )
         expect(q).toContain('COUNT(*)::int AS indexability_count')
         expect(q).toContain('COUNT(*) FILTER (WHERE (status IN')
@@ -640,15 +643,11 @@ describe('store-matching reads bind the LOWERCASE base (site column is stored lo
     })
 
     it('listCoupons({ baseSite: "Brooklinen.com" }) binds brooklinen.com', async () => {
-        mockRows(
-            sql => sql.includes('FROM coupons') && sql.includes('LIMIT'),
-            [],
-        )
-        mockRows(sql => sql.includes('COUNT(*)'), [{ total: 0 }])
+        mockListPage([])
 
         await listCoupons({ baseSite: 'Brooklinen.com', limit: 10, skip: 0 })
 
-        expect(capturedValues).toHaveLength(2)
+        expect(capturedValues).toHaveLength(1)
         for (const values of capturedValues) {
             expect(values).toContain('brooklinen.com')
             expect(values).not.toContain('Brooklinen.com')

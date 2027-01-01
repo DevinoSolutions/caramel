@@ -214,6 +214,13 @@ export const ServedStoreConfigRowSchema = z.object({
     served: z.boolean(),
 })
 
+/** One page of the coupon list: its ids in order, and how many codes match in
+ *  all (still right when the page lies past the end) — couponsRepo.listCoupons. */
+export const CouponPageRowSchema = z.object({
+    ids: z.array(z.string()),
+    total: z.number(),
+})
+
 /** `SELECT COUNT(*)::int AS total` — coupons/route.ts + [store]/page.tsx. */
 export const TotalCountRowSchema = z.object({
     total: z.number(),
@@ -235,6 +242,7 @@ export const StoreCouponAggregateRowSchema = z.object({
     last_updated: z.date().nullable(),
     indexability_count: z.number(),
     open_checks: z.number(),
+    was_open_recently: z.boolean(),
 })
 
 /** `SELECT COUNT(*)::int AS worked` — couponsRepo.countStoreCodesWorkedWithinDays. */

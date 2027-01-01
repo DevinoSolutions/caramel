@@ -30,6 +30,8 @@
 import {
     discountBadgeText,
     minimumSpendText,
+    promisesImplausiblePercent,
+    statedDiscountAmount,
     type ProvenMinimumSpend,
 } from '@/lib/coupons'
 
@@ -91,8 +93,9 @@ function withoutStoreName(text: string, site: string): string {
  * Only a percentage is stated. A fixed amount has no currency in the catalog
  * (storeFaq.ts states none for the same reason), and this title is repeated
  * in JSON-LD and the FAQ answer, so "$10 off at boots.co.uk" would be a
- * claim the row cannot back. Percent-off amounts of 100 or more are producer
- * errors (couponsRepo.ts percentOffSql); both fall back to the code.
+ * claim the row cannot back. A title or an amount that promises 90 % or more
+ * is not repeated either (coupons.ts IMPLAUSIBLE_PERCENT_OFF); both fall back
+ * to the code.
  *
  * A code proven to work from a minimum spend always names it: "5% off from
  * £30". The title is the one text every surface prints in full (the released
@@ -109,16 +112,16 @@ export function shopperCouponTitle(row: CouponTitleSource): string {
 }
 
 function titleWithoutMinimum(row: CouponTitleSource): string {
-    if (!isUnusableCouponTitle(row.title, row.site)) {
+    if (
+        !isUnusableCouponTitle(row.title, row.site) &&
+        !promisesImplausiblePercent(row.title)
+    ) {
         return row.title.replace(/\s+/g, ' ').trim()
     }
     const site = row.site.trim()
-    const amount = row.discount_amount
+    const amount = statedDiscountAmount(row)
     const usablePercent =
-        row.discount_type === 'PERCENTAGE' &&
-        amount !== null &&
-        amount > 0 &&
-        amount < 100
+        row.discount_type === 'PERCENTAGE' && amount !== null && amount > 0
     const badge = usablePercent
         ? discountBadgeText(row.discount_type, amount)
         : null

@@ -27,6 +27,7 @@ import {
     STORE_SITEMAP_ROW_LIMIT,
     collapseStoreRows,
 } from '@/lib/seo/sitemapStores'
+import { listRecentlyOpenStorePages } from '@/lib/seo/storePageOpenings'
 
 export const STORE_DIRECTORY_TTL_MS = 5 * 60 * 1000
 
@@ -39,8 +40,14 @@ let cached: CachedDirectory | null = null
 let inFlight: Promise<CachedDirectory> | null = null
 
 async function build(): Promise<CachedDirectory> {
-    const rows = await listStoreSitemapEntries(STORE_SITEMAP_ROW_LIMIT)
-    return { entries: collapseStoreRows(rows), builtAt: Date.now() }
+    const [rows, openRecently] = await Promise.all([
+        listStoreSitemapEntries(STORE_SITEMAP_ROW_LIMIT),
+        listRecentlyOpenStorePages(),
+    ])
+    return {
+        entries: collapseStoreRows(rows, openRecently),
+        builtAt: Date.now(),
+    }
 }
 
 /**

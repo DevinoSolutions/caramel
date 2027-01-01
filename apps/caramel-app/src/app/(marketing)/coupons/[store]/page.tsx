@@ -95,6 +95,7 @@ const NO_FACTS: StoreCouponFacts = {
     fixedAmountCodes: 0,
     provenCodes: 0,
     indexabilityCodes: 0,
+    pageWasOpen: false,
     lastUpdated: null,
 }
 
@@ -160,6 +161,8 @@ export async function generateMetadata({
         base,
         visibleCouponCount: facts.indexabilityCodes,
         provenCouponCount: facts.provenCodes,
+        shownCouponCount: total,
+        wasOpenRecently: facts.pageWasOpen,
     })
     // `follow` stays on in every noindex case: the links off the page (popular
     // stores, header, footer) are still worth crawling.

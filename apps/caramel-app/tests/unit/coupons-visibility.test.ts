@@ -48,7 +48,7 @@ const RANKING_ORDER_TEXT = 'rating DESC, created_at DESC'
 const VERIFIED_CENSUS_TEXT = "status = 'valid'"
 
 describe('coupon visibility predicates (composed Prisma SQL, F-006 unified)', () => {
-    it('coupons/route.ts: the list + count queries both compose visibleCouponsWhere(), and the list adds rankingOrderSql()', async () => {
+    it('coupons/route.ts: the list and its total are read from the same visibleCouponsWhere() rows, and the list adds rankingOrderSql()', async () => {
         const res = await couponsGET(
             new NextRequest('http://localhost/api/coupons'),
         )
@@ -61,11 +61,11 @@ describe('coupon visibility predicates (composed Prisma SQL, F-006 unified)', ()
         expect(listQuery).toMatch(VISIBLE_WHERE_RE)
         expect(listQuery).toContain(RANKING_ORDER_TEXT)
 
-        const countQuery = capturedQueries.find(
-            q => q.includes('COUNT(*)') && !q.includes('LIMIT'),
-        )
-        expect(countQuery).toBeDefined()
-        expect(countQuery).toMatch(VISIBLE_WHERE_RE)
+        // The total counts the very rows the list is cut from, so the two can
+        // never disagree about what is visible.
+        expect(listQuery).toMatch(/SELECT id FROM listed/)
+        expect(listQuery).toMatch(/SELECT COUNT\(\*\) FROM listed/)
+        expect(listQuery!.match(/FROM coupons\s+WHERE/g)).toHaveLength(1)
     })
 
     it("filters/route.ts: UNIFIED to visibleCouponsWhere() — deliberate behavior change (was 'valid'-only, now the full visible set; F-006, flagged), built once per query", async () => {

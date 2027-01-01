@@ -2,9 +2,11 @@
 
 import InstallCallout from '@/components/growth/InstallCallout'
 import Loader from '@/components/Loader'
+import { STORE_REQUEST_PATH } from '@/lib/seo/storeRequestGuide'
 import { isValidUrl } from '@/lib/urlHelper'
 import { AnimatePresence, motion } from 'framer-motion'
 import debounce from 'lodash.debounce'
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import RecentlyAddedSection, {
     type RecentlyAddedStore,
@@ -112,7 +114,14 @@ export default function SearchSection({
                     "Request a Store" links here, so this line says how. */}
                 <p className="mt-3 text-center text-sm text-gray-600 dark:text-gray-300">
                     Not on the list? Search for the store first, then you can
-                    ask us to add it.
+                    ask us to add it.{' '}
+                    <Link
+                        href={STORE_REQUEST_PATH}
+                        className="text-caramel font-semibold hover:underline"
+                    >
+                        How store requests work
+                    </Link>
+                    .
                 </p>
 
                 <InstallCallout

@@ -44,6 +44,7 @@ import { couponPlainText } from '@/lib/couponPlainText'
 import {
     FAILING_MIN_FAIL_WEIGHT,
     FAILING_WINDOW_DAYS,
+    IMPLAUSIBLE_PERCENT_OFF,
     KEEPS_FAILING_MIN_FAIL_WEIGHT,
     MINIMUM_SPEND_STATUS,
     PROVEN_COUPON_STATUSES,
@@ -52,6 +53,8 @@ import {
     RESTRICTED_COUPON_STATUSES,
     SOURCE_DROPPED_MIN_DAYS,
     VISIBLE_COUPON_STATUSES,
+    promisesImplausiblePercent,
+    statedDiscountAmount,
 } from '@/lib/coupons'
 import {
     CatalogCodeRowSchema,
@@ -59,6 +62,7 @@ import {
     CouponIdRowSchema,
     type CouponListRow,
     CouponListRowSchema,
+    CouponPageRowSchema,
     CouponSignalWriteRowSchema,
     type DiscountTypeRow,
     DiscountTypeRowSchema,
@@ -93,6 +97,7 @@ import { shopperCouponTitle } from '@/lib/couponTitleText'
 import { shopperVerificationText } from '@/lib/couponVerificationText'
 import { likeLiteral } from '@/lib/likeLiteral'
 import prisma from '@/lib/prisma'
+import { KEEP_OPEN_DAYS } from '@/lib/seo/storeIndexability'
 import {
     SHOPPER_COUPON_DESCRIPTION,
     SHOPPER_DAILY_SUBMISSION_CAP,
@@ -139,17 +144,24 @@ const statusVisibleSql = () =>
  *
  * `coupons` is the name the surrounding query gives the table: inside the
  * subquery a bare column would mean the tested row.
+ *
+ * The row's own conditions stand OUTSIDE the subquery on purpose. Inside it,
+ * Postgres compares every listed code with every tested one and sorts both on
+ * disk; outside, only the untested rows are looked up, each through
+ * coupons_site_code_tested_idx (whose WHERE must stay the one below).
  */
 const notOldCopySql = (coupons: 'coupons' | 'c') => {
     const row = Prisma.raw(coupons)
-    return Prisma.sql`NOT EXISTS (
-        SELECT 1 FROM coupons tested
-        WHERE tested.site = ${row}.site
-          AND LOWER(tested.code) = LOWER(${row}.code)
-          AND (tested.status <> 'pending' OR tested.expired)
-          AND ${row}.status = 'pending'
-          AND ${row}.submission_source IS NULL
-          AND ${row}.last_real_try_result IS DISTINCT FROM 'works'
+    return Prisma.sql`(
+        ${row}.status <> 'pending'
+        OR ${row}.submission_source IS NOT NULL
+        OR ${row}.last_real_try_result IS NOT DISTINCT FROM 'works'
+        OR NOT EXISTS (
+            SELECT 1 FROM coupons tested
+            WHERE tested.site = ${row}.site
+              AND LOWER(tested.code) = LOWER(${row}.code)
+              AND (tested.status <> 'pending' OR tested.expired)
+        )
     )`
 }
 
@@ -363,13 +375,13 @@ const openChecksSql = () =>
  * The store FAQ's coupon kinds (storeFaq.ts), close to coupon-card.tsx's
  * badge rule. Percent-off: discount_type PERCENTAGE (the read boundary
  * upper-cases the producer's open vocabulary, so the SQL does too) with an
- * amount above 0 and below 100. The card badges any PERCENTAGE amount "N%",
- * but "100% off" is a producer error, not a claim to repeat, so those rows
- * fall into the FAQ's "other offers". Fixed amount: any other type WITH an
+ * amount above 0 and below IMPLAUSIBLE_PERCENT_OFF. The card states no number
+ * from there on (statedDiscountAmount), so those rows fall into the FAQ's
+ * "other offers". Fixed amount: any other type WITH an
  * amount, which the card badges "$N".
  */
 const percentOffSql = () =>
-    Prisma.sql`UPPER(discount_type) = 'PERCENTAGE' AND discount_amount > 0 AND discount_amount < 100`
+    Prisma.sql`UPPER(discount_type) = 'PERCENTAGE' AND discount_amount > 0 AND discount_amount < ${IMPLAUSIBLE_PERCENT_OFF}`
 const fixedAmountOffSql = () =>
     Prisma.sql`UPPER(discount_type) IS DISTINCT FROM 'PERCENTAGE' AND discount_amount > 0`
 
@@ -484,44 +496,45 @@ export async function listCoupons(
     const whereClause = Prisma.join(conditions, ' AND ')
     const order = Prisma.sql`${searchedStoreFirstSql(search)}${storeRankingOrderSql()}`
 
-    // Filter, then sort a few narrow columns, then read the page's own rows.
-    // In one step Postgres sorted all 105,000 rows with their texts on disk and
-    // looked every skipped row up one by one: 1.4 s for the first page of the
-    // whole list and 3.2 s for a deep one, now 0.6 s and 0.7 s (2026-12-30).
-    const [rawCoupons, rawTotalRow] = await Promise.all([
-        prisma.$queryRaw(Prisma.sql`
-            SELECT id, code, site, title, description, rating,
-                   discount_type, discount_amount, expiry, expired,
-                   times_used AS "timesUsed",
-                   status, verification_message AS "verificationMessage",
-                   (new_customers_only IS TRUE) AS "newCustomersOnly",
-                   ${minimumSpendColumnsSql()}
-            FROM coupons
-            WHERE id = ANY(ARRAY(
-                WITH listed AS MATERIALIZED (
-                    SELECT id, site, status, rating, created_at, updated_at,
-                           source_dropped_at, minimum_order, minimum_order_currency
-                    FROM coupons
-                    WHERE ${whereClause}
-                )
-                SELECT id FROM listed ORDER BY ${order} LIMIT ${limit} OFFSET ${skip}
-            ))
-            ORDER BY ${order}
+    // Filter once, sort a few narrow columns, count the same rows, then read the
+    // page's own rows. The list and its total used to filter the whole catalog
+    // separately; sorting whole rows (texts included) went to disk.
+    const [page] = parseCouponRows(
+        CouponPageRowSchema,
+        await prisma.$queryRaw(Prisma.sql`
+            WITH listed AS MATERIALIZED (
+                SELECT id, site, status, rating, created_at, updated_at,
+                       source_dropped_at, minimum_order, minimum_order_currency
+                FROM coupons
+                WHERE ${whereClause}
+            )
+            SELECT ARRAY(
+                       SELECT id FROM listed
+                       ORDER BY ${order} LIMIT ${limit} OFFSET ${skip}
+                   ) AS ids,
+                   (SELECT COUNT(*) FROM listed)::int AS total
         `),
-        prisma.$queryRaw(
-            Prisma.sql`SELECT COUNT(*)::int AS total FROM coupons WHERE ${whereClause}`,
-        ),
-    ])
+        'coupons.page',
+    )
+    if (!page || page.ids.length === 0) {
+        return { coupons: [], total: page?.total ?? 0 }
+    }
+
+    const rawCoupons = await prisma.$queryRaw(Prisma.sql`
+        SELECT id, code, site, title, description, rating,
+               discount_type, discount_amount, expiry, expired,
+               times_used AS "timesUsed",
+               status, verification_message AS "verificationMessage",
+               (new_customers_only IS TRUE) AS "newCustomersOnly",
+               ${minimumSpendColumnsSql()}
+        FROM coupons
+        WHERE id IN (${Prisma.join(page.ids)})
+        ORDER BY ${order}
+    `)
     const coupons = forShoppers(
         parseCouponRows(CouponListRowSchema, rawCoupons, 'coupons.list'),
     )
-    const totalRow = parseCouponRows(
-        TotalCountRowSchema,
-        rawTotalRow,
-        'coupons.count',
-    )
-
-    return { coupons, total: totalRow[0]?.total ?? 0 }
+    return { coupons, total: page.total }
 }
 
 /**
@@ -562,6 +575,8 @@ export type StoreCouponFacts = {
     lastUpdated: Date | null
     /** Only for the robots rule, never shown: see indexabilityCountSql. */
     indexabilityCodes: number
+    /** Only for the robots rule: the page met the bar within KEEP_OPEN_DAYS. */
+    pageWasOpen: boolean
 }
 
 /** The last time a code was really tried in the shop: the shop took it, or the
@@ -636,7 +651,12 @@ export async function listStoreCoupons(
                    MAX(updated_at) AS last_updated,
                    (SELECT ${indexabilityCountSql()} FROM coupons
                     WHERE ${statusVisibleSql()} AND ${onStoreSql(base)}
-                   ) AS indexability_count
+                   ) AS indexability_count,
+                   EXISTS (
+                       SELECT 1 FROM store_page_openings
+                       WHERE base = ${base}
+                         AND last_open_at > now() - make_interval(days => ${KEEP_OPEN_DAYS}::int)
+                   ) AS was_open_recently
             FROM coupons
             WHERE ${visible}
               AND ${onStoreSql(base)}
@@ -687,6 +707,7 @@ export async function listStoreCoupons(
             provenCodes: aggregate?.proven_codes ?? 0,
             lastUpdated: aggregate?.last_updated ?? null,
             indexabilityCodes: aggregate?.indexability_count ?? 0,
+            pageWasOpen: aggregate?.was_open_recently ?? false,
         },
         hasSupplierRow,
         lastRealTries,
@@ -726,6 +747,12 @@ export async function countStoreCodesWorkedWithinDays(
     return row?.worked ?? 0
 }
 
+/** The description, or nothing where it promises a saving no store was seen to give (coupons.ts IMPLAUSIBLE_PERCENT_OFF). */
+function descriptionForShoppers(raw: string): string {
+    const text = couponPlainText(raw)
+    return promisesImplausiblePercent(text) ? '' : text
+}
+
 /**
  * The coupon rows a shopper-facing surface may render: the verifier's
  * `verification_message` is replaced by what a shopper may read of it, which
@@ -746,7 +773,8 @@ function forShoppers(rows: CouponListRow[]): CouponListRow[] {
             ...row,
             title: couponPlainText(row.title),
         }),
-        description: couponPlainText(row.description),
+        discount_amount: statedDiscountAmount(row),
+        description: descriptionForShoppers(row.description),
         status: shopperStatus(row.site, row.status),
         verificationMessage: shopperVerificationText(
             row.status,
@@ -1077,6 +1105,7 @@ export async function listRecentlyWorkedCoupons(
         'coupons.recently-worked',
     ).map(row => ({
         ...row,
+        discount_amount: statedDiscountAmount(row),
         title: shopperCouponTitle({
             ...row,
             title: couponPlainText(row.title),

@@ -169,7 +169,12 @@ describe('the runner', () => {
             ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9'].map(c =>
                 code(c),
             )
-        await startApplyingCoupons({ domain: 'shop.example' })
+        // The shopper said yes to trying unproven codes (see
+        // no-proven-code-asks-before-trying.test.mjs for the question).
+        await startApplyingCoupons(
+            { domain: 'shop.example' },
+            { unprovenAgreed: true },
+        )
         expect(linkCalls).toHaveLength(8)
     })
 

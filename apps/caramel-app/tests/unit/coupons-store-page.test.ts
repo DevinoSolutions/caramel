@@ -83,6 +83,7 @@ function storeAggregateRow(total: number, proven: number = total) {
         best_percent_off: total > 0 ? 10 : null,
         fixed_amount_codes: 0,
         proven_codes: proven,
+        was_open_recently: false,
         indexability_count: total,
         open_checks: 0,
         last_updated: total > 0 ? new Date('2026-09-24T12:00:00Z') : null,

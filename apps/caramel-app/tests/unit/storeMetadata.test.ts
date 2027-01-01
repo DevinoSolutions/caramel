@@ -14,8 +14,9 @@ function facts(overrides: Partial<StoreCouponFacts> = {}): StoreCouponFacts {
         percentOffCodes: 18,
         bestPercentOff: 50,
         fixedAmountCodes: 0,
-        provenCodes: 0,
+        provenCodes: 1,
         indexabilityCodes: 0,
+        pageWasOpen: false,
         lastUpdated: new Date('2026-08-04T09:00:00Z'),
         ...overrides,
     }
@@ -444,6 +445,24 @@ describe('storeDisplayName', () => {
 })
 
 describe('buildStoreTitle', () => {
+    it('never says "Active" for a list without a verified code', () => {
+        const title = (provenCodes: number) =>
+            buildStoreTitle({
+                base: 'lacoste.com',
+                total: 81,
+                facts: facts({
+                    provenCodes,
+                    lastUpdated: new Date('2026-09-30T00:00:00Z'),
+                }),
+                uk: false,
+                now: NOW,
+            })
+        expect(title(1)).toContain('81 Active Codes')
+        expect(title(0)).toBe(
+            'Lacoste Promo Codes & Coupons: 81 Codes | Caramel',
+        )
+    })
+
     it('coursera.org (catalog last updated in August): brand first, the live count, no month, and not "Active"', () => {
         // 73 days without an update: the count is what the page lists, but a
         // headline calling those codes "active" would claim a freshness the
