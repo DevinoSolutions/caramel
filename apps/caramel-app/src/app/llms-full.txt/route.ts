@@ -70,6 +70,13 @@ import {
     HONEY_GUIDE_PATH,
     HONEY_GUIDE_SUMMARY,
 } from '@/lib/seo/honeyExtensionGuide'
+import {
+    STORE_REQUEST_BODY,
+    STORE_REQUEST_CHECKS,
+    STORE_REQUEST_FAQ,
+    STORE_REQUEST_PATH,
+    STORE_REQUEST_SECTIONS,
+} from '@/lib/seo/storeRequestGuide'
 
 // The long-form companion of /llms.txt (same family as robots.ts and
 // sitemap.ts: a static public text asset, deliberately NOT a `withRoute`
@@ -181,6 +188,18 @@ const couponSubmitChecks = COUPON_SUBMIT_CHECKS.map(
 ).join('\n')
 
 const couponSubmitFaq = COUPON_SUBMIT_FAQ.map(
+    item => `### ${item.question}\n\n${item.answer}`,
+).join('\n\n')
+
+const storeRequestSections = STORE_REQUEST_SECTIONS.map(
+    section => `### ${section.heading}\n\n${section.paragraphs.join('\n\n')}`,
+).join('\n\n')
+
+const storeRequestChecks = STORE_REQUEST_CHECKS.map(
+    row => `- ${row.name}: ${row.meaning}`,
+).join('\n')
+
+const storeRequestFaq = STORE_REQUEST_FAQ.map(
     item => `### ${item.question}\n\n${item.answer}`,
 ).join('\n\n')
 
@@ -347,6 +366,20 @@ ${couponSubmitSections}
 
 ${couponSubmitFaq}
 
+## ${STORE_REQUEST_BODY.heading}
+
+The page: ${origin}${STORE_REQUEST_PATH}
+
+${STORE_REQUEST_BODY.summary}
+
+### ${STORE_REQUEST_BODY.checksHeading}
+
+${storeRequestChecks}
+
+${storeRequestSections}
+
+${storeRequestFaq}
+
 ## Key pages
 
 - [Home](${origin}/): what Caramel is and how it works.
@@ -372,6 +405,8 @@ ${couponSubmitFaq}
 - [Submit a coupon code](${origin}${COUPON_SUBMIT_PATH}): add a code you know
   to a store's page: the form's checks, the code format, the daily limit and
   what Unverified means.
+- [Request a store](${origin}${STORE_REQUEST_PATH}): ask Caramel to support a
+  store it does not cover: where the form is, what it checks and saves.
 - [Coupons](${origin}/coupons): browse the full coupon catalog.
 - [Store coupon pages](${origin}/coupons/amazon.com): per-store codes, one page
   per store domain, e.g. /coupons/amazon.com or /coupons/nike.com.
