@@ -132,6 +132,11 @@ const PAGE_CARDS = {
         support: 'What changed, every claim sourced',
         icon: 'brand:honey',
     },
+    'firefox-coupon-extension': {
+        type: 'compare',
+        headline: 'Coupon extension for Firefox',
+        support: 'Free, on your computer and Android',
+    },
     'syrup-archived': {
         type: 'help',
         headline: 'Does Syrup still work?',
@@ -161,6 +166,11 @@ const PAGE_CARDS = {
         type: 'help',
         headline: 'Submit a coupon code',
         support: 'Add one to a store on Caramel',
+    },
+    'request-a-store': {
+        type: 'help',
+        headline: 'Request a store',
+        support: 'Ask Caramel to support a store',
     },
     // The index of the agent guides names no single agent: general icon.
     'agent-setup': {

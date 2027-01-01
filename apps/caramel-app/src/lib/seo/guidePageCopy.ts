@@ -13,6 +13,8 @@ export const GUIDE_BODY = {
     sourcesHeading: 'Sources',
     installBody:
         'Caramel finds and applies coupon codes at checkout. Free, no account, open source.',
+    firefoxBefore: 'Using Firefox? See ',
+    firefoxLink: 'the Caramel coupon extension for Firefox',
 } as const
 
 export const HONEY_GUIDE_BODY = {

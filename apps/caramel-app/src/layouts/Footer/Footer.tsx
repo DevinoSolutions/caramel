@@ -7,7 +7,9 @@ import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
+import { FIREFOX_GUIDE_PATH } from '@/lib/seo/firefoxExtensionGuide'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
+import { STORE_REQUEST_PATH } from '@/lib/seo/storeRequestGuide'
 import { canAdvertiseInstall } from '@/lib/surface/detectSurface'
 import { useSurface } from '@/lib/surface/SurfaceProvider'
 import { m } from 'framer-motion'
@@ -31,11 +33,13 @@ const productLinks = [
     { name: 'FAQ', url: '/faq' },
     { name: 'Compare extensions', url: COMPARISON_PATH },
     { name: 'Honey extension, explained', url: HONEY_GUIDE_PATH },
+    { name: 'Coupon extension for Firefox', url: FIREFOX_GUIDE_PATH },
     { name: 'Coupon code not working?', url: CODE_REFUSED_PATH },
     { name: 'Coupon code API', url: COUPON_API_PATH },
     { name: 'Coupon MCP server', url: COUPON_MCP_PATH },
     { name: 'Coupon savings tracker', url: COUPON_SAVINGS_PATH },
     { name: 'Submit a coupon code', url: COUPON_SUBMIT_PATH },
+    { name: 'Request a store', url: STORE_REQUEST_PATH },
     { name: 'For AI agents', url: '/agent-setup' },
 ]
 

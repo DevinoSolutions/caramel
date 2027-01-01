@@ -11,6 +11,7 @@ import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
+import { FIREFOX_GUIDE_PATH } from '@/lib/seo/firefoxExtensionGuide'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import {
     STORE_SITEMAP_ROW_LIMIT,
@@ -18,6 +19,7 @@ import {
     storeLastModified,
 } from '@/lib/seo/sitemapStores'
 import { bucketStoresByLetter, directoryPath } from '@/lib/seo/storeDirectory'
+import { STORE_REQUEST_PATH } from '@/lib/seo/storeRequestGuide'
 import { SYRUP_GUIDE_PATH } from '@/lib/seo/syrupArchivedGuide'
 import * as Sentry from '@sentry/nextjs'
 import type { MetadataRoute } from 'next'
@@ -50,12 +52,14 @@ const STATIC_ROUTES: ReadonlyArray<StaticRoute> = [
     { path: DOCS_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: COMPARISON_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: HONEY_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.7 },
+    { path: FIREFOX_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: SYRUP_GUIDE_PATH, changeFrequency: 'monthly', priority: 0.5 },
     { path: CODE_REFUSED_PATH, changeFrequency: 'monthly', priority: 0.7 },
     { path: COUPON_API_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: COUPON_MCP_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: COUPON_SAVINGS_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: COUPON_SUBMIT_PATH, changeFrequency: 'monthly', priority: 0.6 },
+    { path: STORE_REQUEST_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: AGENT_SETUP_PATH, changeFrequency: 'monthly', priority: 0.6 },
     ...AGENT_GUIDES.map(guide => ({
         path: `${AGENT_SETUP_PATH}/${guide.id}`,

@@ -3,6 +3,7 @@ import { faqItems } from '@/lib/faqItems'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
 import { FAQ_COPY } from '@/lib/marketing/faqContent'
 import { COMPARISON_PATH } from '@/lib/seo/extensionComparison'
+import { FIREFOX_GUIDE_PATH } from '@/lib/seo/firefoxExtensionGuide'
 import { HONEY_GUIDE_PATH } from '@/lib/seo/honeyExtensionGuide'
 import Link from 'next/link'
 import { FaChevronDown, FaDiscord } from 'react-icons/fa'
@@ -76,6 +77,13 @@ export default function FaqSection(): React.JSX.Element {
                             className="text-caramel font-semibold hover:underline"
                         >
                             what changed with the Honey extension
+                        </Link>
+                        . Using Firefox? See the{' '}
+                        <Link
+                            href={FIREFOX_GUIDE_PATH}
+                            className="text-caramel font-semibold hover:underline"
+                        >
+                            coupon extension for Firefox
                         </Link>
                         .
                     </p>

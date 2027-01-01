@@ -40,6 +40,7 @@ import { expect, test } from './support/test'
 //   /coupon-mcp-server 12060 (page body, jsdom render, 2026-12-29)   -> min 8400
 //   /coupon-savings-tracker 10151 (page body, jsdom render, 2026-12-30) -> min 7000
 //   /submit-coupon-code 10325 (page body, jsdom render, 2026-12-30) -> min 7000
+//   /request-a-store 11729 (page body, jsdom render, 2027-01-01) -> min 8200
 //   /docs              4616 (page body alone, renderToStaticMarkup,
 //                       2026-10-24; header+footer only add)  -> min 3200
 // (/coupons is thin on purpose: the card grid is a client fetch; its server
@@ -60,12 +61,14 @@ const ROUTES: ReadonlyArray<{ path: string; minVisibleChars: number }> = [
     { path: '/support', minVisibleChars: 380 },
     { path: '/compare/coupon-extensions', minVisibleChars: 5600 },
     { path: '/honey-extension', minVisibleChars: 5100 },
+    { path: '/firefox-coupon-extension', minVisibleChars: 2100 },
     { path: '/syrup-archived', minVisibleChars: 900 },
     { path: '/coupon-code-not-working', minVisibleChars: 5600 },
     { path: '/coupon-api', minVisibleChars: 6300 },
     { path: '/coupon-mcp-server', minVisibleChars: 8400 },
     { path: '/coupon-savings-tracker', minVisibleChars: 7000 },
     { path: '/submit-coupon-code', minVisibleChars: 7000 },
+    { path: '/request-a-store', minVisibleChars: 8200 },
 ]
 
 // Same production-origin set as src/app/robots.ts (and next.config.mjs's
