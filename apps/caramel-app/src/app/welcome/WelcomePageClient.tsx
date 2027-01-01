@@ -9,7 +9,7 @@ import {
 } from '@/lib/brandLinks'
 import type { ExtensionStore, WelcomeParams } from '@/lib/extensionInstall'
 import Link from 'next/link'
-import { useEffect } from 'react'
+import { type ReactNode, useEffect } from 'react'
 
 // One tip per browser: where the pin lives differs, and the pin is the whole
 // point of this page (an unpinned extension is one the user forgets).
@@ -34,8 +34,11 @@ const OTHER_BROWSERS: ReadonlyArray<{
 
 export default function WelcomePageClient({
     install,
+    shopsToTry,
 }: {
     install: WelcomeParams | null
+    /** The server-rendered "Try it now" block; renders nothing without a shop. */
+    shopsToTry?: ReactNode
 }) {
     // Primitive deps: the `install` object is a fresh reference on each render
     // of the server component, and the effect must run once per install id.
@@ -73,6 +76,8 @@ export default function WelcomePageClient({
                     </p>
                 )}
             </div>
+
+            {shopsToTry}
 
             <section
                 aria-labelledby="pin-heading"

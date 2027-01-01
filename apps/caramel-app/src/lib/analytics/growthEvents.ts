@@ -23,6 +23,8 @@ export type GrowthEventName =
     | 'store_badge_click'
     | 'install_cta_click'
     | 'crossapp_click'
+    | 'welcome_shops_shown'
+    | 'welcome_shop_opened'
 
 /** Which page an in-content install CTA sat on (`install_cta_click`). */
 export type InstallCtaPlacement =
@@ -52,6 +54,11 @@ export type GrowthEventProperties = {
     store?: string
     target_app?: string
     placement?: InstallCtaPlacement
+    /** `welcome_shop_opened`: the shop's domain and its place in the row (1 = first). */
+    shop?: string
+    position?: number
+    /** `welcome_shops_shown`: how many shops the block showed. */
+    shop_count?: number
     /** `install_cta_click`: the page the CTA sat on (filled by trackGrowthEvent). */
     path?: string
 }

@@ -19,6 +19,8 @@
  *
  * On 2027-01-01 the pages that had closed since 22 December joined. From that day
  * on storePageOpenings.ts keeps a page open by itself: add no name here again.
+ * abt.com and whirlpool.com are the last two: they closed in the hours before it
+ * went live.
  *
  * TODO(T-28514): for now. Take a store out once it has proven codes again.
  */
@@ -31,6 +33,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     '4allpromos.com',
     '4wheelonline.com',
     '800bear.com',
+    'abt.com',
     'acmetools.com',
     'adrenaline.com',
     'adriannapapell.com',
@@ -399,6 +402,7 @@ export const STORES_KEPT_OPEN: ReadonlySet<string> = new Set([
     'vistaprint.co.uk',
     'wearfigs.com',
     'westernunion.com',
+    'whirlpool.com',
     'whitemountainpuzzles.com',
     'wilsonsleather.com',
     'worldmarket.com',

@@ -58,6 +58,9 @@ const ACTIVE_CLAIM_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 // could not be read were left out. The 2026-12-23 sweep did the same for the
 // indexable store pages Google still shows (28 days to 2026-12-21): "westmore
 // beauty coupon code" had 13 impressions on a page titled "Westmorebeauty".
+// The welcome page's "Try it now" block shows only shops spelled here or listed
+// in lib/shopsToTry.ts; BloomChic, NOBULL Project and Stride Rite came with it
+// (each read on the store's own site, 2027-01-01).
 // tests/unit/storeMetadata.test.ts pins every entry.
 const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     '1800contacts': '1-800 Contacts',
@@ -110,6 +113,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     birchlane: 'Birch Lane',
     bjs: "BJ's",
     blenderseyewear: 'Blenders Eyewear',
+    bloomchic: 'BloomChic',
     bodenusa: 'Boden USA',
     boscovs: "Boscov's",
     bostonproper: 'Boston Proper',
@@ -272,6 +276,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     neimanmarcus: 'Neiman Marcus',
     newyorkpass: 'New York Pass',
     nfl: 'NFL',
+    nobullproject: 'NOBULL Project',
     oakfurnitureland: 'Oak Furnitureland',
     officedepot: 'Office Depot',
     onetravel: 'OneTravel',
@@ -329,6 +334,7 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     steelseries: 'SteelSeries',
     stickermule: 'Sticker Mule',
     stockx: 'StockX',
+    striderite: 'Stride Rite',
     stuckonyou: 'Stuck On You',
     suitdirect: 'Suit Direct',
     swansonvitamins: 'Swanson Vitamins',
@@ -377,6 +383,10 @@ const BRAND_SPELLINGS: Readonly<Record<string, string>> = {
     worldmarket: 'World Market',
     xfinitymobile: 'Xfinity Mobile',
 }
+
+/** The labels above: stores whose name we spell the way they do. */
+export const SPELLED_STORE_LABELS: readonly string[] =
+    Object.keys(BRAND_SPELLINGS)
 
 /** The name a shopper searches a store by: "Coursera" for coursera.org,
  *  "Philips Hue" for philips-hue.com. Falls back to the domain itself when it
