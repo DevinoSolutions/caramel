@@ -3,6 +3,7 @@ import { BASE_URL } from '@/lib/env.client'
 import { faqPageJsonLd, jsonLdString } from '@/lib/jsonLd'
 import { ogCardMeta } from '@/lib/og/ogCards'
 import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
+import { COUPON_BADGE_PATH } from '@/lib/seo/couponBadgeGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import {
     COUPON_SUBMIT_BODY,
@@ -197,6 +198,11 @@ export default function SubmitCouponCodePage() {
                             {COUPON_SUBMIT_BODY.savingsLink}
                         </Link>
                         {COUPON_SUBMIT_BODY.onwardAfter}
+                        {COUPON_SUBMIT_BODY.badgeBefore}
+                        <Link href={COUPON_BADGE_PATH} className={inlineLink}>
+                            {COUPON_SUBMIT_BODY.badgeLink}
+                        </Link>
+                        {COUPON_SUBMIT_BODY.badgeAfter}
                     </p>
                     <p className="mt-6 text-sm text-gray-600 dark:text-gray-400">
                         {GUIDE_BODY.checkedOn}{' '}

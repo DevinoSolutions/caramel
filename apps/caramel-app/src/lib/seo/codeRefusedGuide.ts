@@ -292,6 +292,9 @@ export const CODE_REFUSED_BODY = {
     onwardBetween: '. Have a code to share? See ',
     submitLink: 'how to submit a coupon code',
     onwardAfter: " to a store's page.",
+    badgeBefore: ' To read what the labels on a code mean, see ',
+    badgeLink: 'what Verified means on a coupon code',
+    badgeAfter: '.',
 } as const
 
 export const CODE_REFUSED_FAQ: ReadonlyArray<{

@@ -16,6 +16,7 @@ export const MARKDOWN_TWIN_PATHS = [
     '/coupon-savings-tracker',
     '/submit-coupon-code',
     '/request-a-store',
+    '/verified-coupon-codes',
     '/coupons',
     '/coupons/stores',
     '/coupons/:store',

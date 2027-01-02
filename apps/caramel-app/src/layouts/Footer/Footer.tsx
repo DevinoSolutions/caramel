@@ -3,6 +3,7 @@
 import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from '@/lib/brandLinks'
 import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
 import { COUPON_API_PATH } from '@/lib/seo/couponApiGuide'
+import { COUPON_BADGE_PATH } from '@/lib/seo/couponBadgeGuide'
 import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
@@ -40,6 +41,7 @@ const productLinks = [
     { name: 'Coupon savings tracker', url: COUPON_SAVINGS_PATH },
     { name: 'Submit a coupon code', url: COUPON_SUBMIT_PATH },
     { name: 'Request a store', url: STORE_REQUEST_PATH },
+    { name: 'What Verified means', url: COUPON_BADGE_PATH },
     { name: 'For AI agents', url: '/agent-setup' },
 ]
 

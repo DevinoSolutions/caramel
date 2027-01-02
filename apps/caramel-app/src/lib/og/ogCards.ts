@@ -167,6 +167,11 @@ const PAGE_CARDS = {
         headline: 'Submit a coupon code',
         support: 'Add one to a store on Caramel',
     },
+    'verified-coupon-codes': {
+        type: 'help',
+        headline: 'What Verified means',
+        support: 'The labels on a coupon code',
+    },
     'request-a-store': {
         type: 'help',
         headline: 'Request a store',

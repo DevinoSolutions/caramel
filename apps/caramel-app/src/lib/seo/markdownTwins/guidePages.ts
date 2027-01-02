@@ -19,6 +19,13 @@ import {
     COUPON_API_SECTIONS,
 } from '@/lib/seo/couponApiGuide'
 import {
+    COUPON_BADGE_BODY,
+    COUPON_BADGE_CHECKED_ON,
+    COUPON_BADGE_FAQ,
+    COUPON_BADGE_LABELS,
+    COUPON_BADGE_SECTIONS,
+} from '@/lib/seo/couponBadgeGuide'
+import {
     COUPON_MCP_BODY,
     COUPON_MCP_CHECKED_ON,
     COUPON_MCP_FAQ,
@@ -234,7 +241,7 @@ function buildCodeRefusedGuide(): MarkdownPageContent {
                 item =>
                     `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
             ),
-            `${markdownText(CODE_REFUSED_BODY.onwardBefore)}${markdownLink(CODE_REFUSED_BODY.directoryLink, `${origin}${directoryPath()}`)}${markdownText(CODE_REFUSED_BODY.onwardBetween)}${markdownLink(CODE_REFUSED_BODY.submitLink, `${origin}/submit-coupon-code`)}${markdownText(CODE_REFUSED_BODY.onwardAfter)}`,
+            `${markdownText(CODE_REFUSED_BODY.onwardBefore)}${markdownLink(CODE_REFUSED_BODY.directoryLink, `${origin}${directoryPath()}`)}${markdownText(CODE_REFUSED_BODY.onwardBetween)}${markdownLink(CODE_REFUSED_BODY.submitLink, `${origin}/submit-coupon-code`)}${markdownText(CODE_REFUSED_BODY.onwardAfter)}${markdownText(CODE_REFUSED_BODY.badgeBefore)}${markdownLink(CODE_REFUSED_BODY.badgeLink, `${origin}/verified-coupon-codes`)}${markdownText(CODE_REFUSED_BODY.badgeAfter)}`,
             `## ${GUIDE_BODY.sourcesHeading}`,
             markdownText(
                 `${GUIDE_BODY.checkedOn} ${formatComparisonDate(CODE_REFUSED_CHECKED_ON)}${CODE_REFUSED_BODY.sourceNote}`,
@@ -332,9 +339,37 @@ function buildCouponSubmitGuide(): MarkdownPageContent {
                 item =>
                     `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
             ),
-            `${markdownText(COUPON_SUBMIT_BODY.onwardBefore)}${markdownLink(COUPON_SUBMIT_BODY.refusedLink, `${origin}/coupon-code-not-working`)}${markdownText(COUPON_SUBMIT_BODY.onwardBetween)}${markdownLink(COUPON_SUBMIT_BODY.savingsLink, `${origin}/coupon-savings-tracker`)}${markdownText(COUPON_SUBMIT_BODY.onwardAfter)}`,
+            `${markdownText(COUPON_SUBMIT_BODY.onwardBefore)}${markdownLink(COUPON_SUBMIT_BODY.refusedLink, `${origin}/coupon-code-not-working`)}${markdownText(COUPON_SUBMIT_BODY.onwardBetween)}${markdownLink(COUPON_SUBMIT_BODY.savingsLink, `${origin}/coupon-savings-tracker`)}${markdownText(COUPON_SUBMIT_BODY.onwardAfter)}${markdownText(COUPON_SUBMIT_BODY.badgeBefore)}${markdownLink(COUPON_SUBMIT_BODY.badgeLink, `${origin}/verified-coupon-codes`)}${markdownText(COUPON_SUBMIT_BODY.badgeAfter)}`,
             markdownText(
                 `${GUIDE_BODY.checkedOn} ${formatComparisonDate(COUPON_SUBMIT_CHECKED_ON)}${COUPON_SUBMIT_BODY.checkedNote}`,
+            ),
+        ].join('\n\n'),
+    }
+}
+
+function buildCouponBadgeGuide(): MarkdownPageContent {
+    return {
+        title: COUPON_BADGE_BODY.heading,
+        summary: COUPON_BADGE_BODY.summary,
+        body: [
+            `## ${COUPON_BADGE_BODY.labelsHeading}`,
+            COUPON_BADGE_LABELS.map(
+                row =>
+                    `- ${markdownText(row.name)}: ${markdownText(row.meaning)}`,
+            ).join('\n'),
+            ...COUPON_BADGE_SECTIONS.flatMap(section => [
+                `## ${markdownText(section.heading)}`,
+                ...section.paragraphs.map(markdownText),
+            ]),
+            `${markdownLink(COUPON_BADGE_BODY.installLead, `${origin}/apps`)} ${markdownText(COUPON_BADGE_BODY.installBody)}`,
+            `## ${COUPON_BADGE_BODY.faqHeading}`,
+            ...COUPON_BADGE_FAQ.map(
+                item =>
+                    `### ${markdownText(item.question)}\n\n${markdownText(item.answer)}`,
+            ),
+            `${markdownText(COUPON_BADGE_BODY.onwardBefore)}${markdownLink(COUPON_BADGE_BODY.refusedLink, `${origin}/coupon-code-not-working`)}${markdownText(COUPON_BADGE_BODY.onwardBetween)}${markdownLink(COUPON_BADGE_BODY.apiLink, `${origin}/coupon-api`)}${markdownText(COUPON_BADGE_BODY.onwardAfter)}`,
+            markdownText(
+                `${GUIDE_BODY.checkedOn} ${formatComparisonDate(COUPON_BADGE_CHECKED_ON)}${COUPON_BADGE_BODY.checkedNote}`,
             ),
         ].join('\n\n'),
     }
@@ -579,6 +614,7 @@ export const guidePageBuilders = {
     '/coupon-savings-tracker': buildCouponSavingsGuide,
     '/submit-coupon-code': buildCouponSubmitGuide,
     '/request-a-store': buildStoreRequestGuide,
+    '/verified-coupon-codes': buildCouponBadgeGuide,
     '/coupons': buildCouponHub,
     '/coupons/stores': buildStoreDirectory,
 } satisfies Record<

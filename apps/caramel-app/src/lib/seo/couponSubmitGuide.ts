@@ -83,6 +83,9 @@ export const COUPON_SUBMIT_BODY = {
         '. To see how Caramel adds up what its codes saved you, read the ',
     savingsLink: 'coupon savings tracker guide',
     onwardAfter: '.',
+    badgeBefore: ' To read what the labels on a code mean, see ',
+    badgeLink: 'what Verified means on a coupon code',
+    badgeAfter: '.',
     checkedNote:
         ", from how Caramel's website and extension work as of that date.",
 } as const
