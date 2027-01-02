@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { createServer } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
-import { LISTING_TAGS, setTags } from '../scripts/amo-tags.mjs'
+import {
+    LISTING_COMMENT,
+    LISTING_TAGS,
+    setListing,
+} from '../scripts/amo-listing.mjs'
 
 // A stand-in for AMO that keeps one listing and everything that was sent to it.
 const servers = []
@@ -10,8 +14,12 @@ afterEach(async () => {
         await new Promise(resolve => server.close(resolve))
 })
 
-async function fakeAmo({ tags = [], ignores = false } = {}) {
-    const state = { name: 'Caramel', tags, sent: [] }
+async function fakeAmo({
+    tags = [],
+    developer_comments = null,
+    ignores = false,
+} = {}) {
+    const state = { name: 'Caramel', tags, developer_comments, sent: [] }
     const server = createServer(async (request, response) => {
         const chunks = []
         for await (const chunk of request) chunks.push(chunk)
@@ -23,7 +31,17 @@ async function fakeAmo({ tags = [], ignores = false } = {}) {
             state.sent.push(body)
             if (!ignores) Object.assign(state, body)
         }
-        return send({ name: state.name, tags: state.tags })
+        // Links come back wrapped, as the real store does it.
+        const text = state.developer_comments?.['en-CA']?.replace(
+            /https:\S+/,
+            url =>
+                `<a href="https://outgoing.test/x" rel="nofollow">${url}</a>`,
+        )
+        return send({
+            name: state.name,
+            tags: state.tags,
+            developer_comments: text ? { 'en-CA': text } : null,
+        })
     })
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     servers.push(server)
@@ -31,7 +49,7 @@ async function fakeAmo({ tags = [], ignores = false } = {}) {
 }
 
 const run = (apiBase, over = {}) =>
-    setTags({
+    setListing({
         issuer: 'user:1:1',
         secret: 'fake-secret',
         apply: true,
@@ -40,17 +58,25 @@ const run = (apiBase, over = {}) =>
         ...over,
     })
 
-describe('setting the tags of the Firefox listing', () => {
-    it('sends the tags and nothing else', async () => {
+describe('setting the tags and the comment of the Firefox listing', () => {
+    it('sends the two and nothing else', async () => {
         const { state, apiBase } = await fakeAmo()
         await expect(run(apiBase)).resolves.toMatchObject({ applied: true })
-        expect(state.sent).toEqual([{ tags: LISTING_TAGS }])
+        expect(state.sent).toEqual([
+            {
+                tags: LISTING_TAGS,
+                developer_comments: { 'en-CA': LISTING_COMMENT },
+            },
+        ])
     })
 
-    it('sends nothing in a dry run or when the tags are there already', async () => {
+    it('sends nothing in a dry run or when both are there already', async () => {
         const empty = await fakeAmo()
         await run(empty.apiBase, { apply: false })
-        const set = await fakeAmo({ tags: ['shopping', 'coupon'] })
+        const set = await fakeAmo({
+            tags: ['shopping', 'coupon'],
+            developer_comments: { 'en-CA': LISTING_COMMENT },
+        })
         await run(set.apiBase)
         expect([...empty.state.sent, ...set.state.sent]).toEqual([])
     })
@@ -63,8 +89,8 @@ describe('setting the tags of the Firefox listing', () => {
         expect(state.sent).toEqual([])
     })
 
-    it('fails when the listing does not show the tags afterwards', async () => {
+    it('fails when the listing does not show them afterwards', async () => {
         const { apiBase } = await fakeAmo({ ignores: true })
-        await expect(run(apiBase)).rejects.toThrow('The listing shows: none')
+        await expect(run(apiBase)).rejects.toThrow('The listing shows:')
     })
 })
