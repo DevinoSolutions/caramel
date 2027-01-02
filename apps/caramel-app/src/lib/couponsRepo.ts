@@ -1122,8 +1122,14 @@ export async function listRecentlyWorkedCoupons(
 /**
  * The welcome page's "Try it now" block (shopsToTryCache.ts): shops where the
  * extension fills in the code itself AND a code that is `valid` now worked the
- * last time it was tried there, within SHOPS_TO_TRY_WINDOW_DAYS. Shops with the
- * most such codes come first, so a visitor's own cart has the best chance.
+ * last time it was tried there, within SHOPS_TO_TRY_WINDOW_DAYS. Shops where
+ * that happened on the most DIFFERENT carts come first, so a visitor's own cart
+ * has the best chance. The number of codes alone says little about that: hundreds
+ * of codes can all have worked on one and the same item and on nothing else.
+ *
+ * - A shopper's checkout is a cart of its own; the pipeline names its cart in
+ *   verification_message ("cart 1 item / 45.00 USD"). A shop whose message names
+ *   none still stands, behind the ones that do.
  *
  * - `labels` are the shops people may know (shopsToTryCache.ts): the part of the
  *   domain in front of the first dot. The caller keeps registrable domains only,
@@ -1169,7 +1175,9 @@ export async function listShopsToTry(
           AND tried.worked_at > (NOW() AT TIME ZONE 'UTC') - (${SHOPS_TO_TRY_WINDOW_DAYS}::int * INTERVAL '1 day')
           AND (tried.refused_at IS NULL OR tried.refused_at < tried.worked_at)
         GROUP BY c.site, store_configs.coupon_input_xpath
-        ORDER BY COUNT(*) DESC, MAX(tried.worked_at) DESC, c.site
+        ORDER BY COUNT(DISTINCT substring(c.verification_message FROM 'cart [0-9]+ items? / ([0-9.]+ [A-Z]+)'))
+                 + COUNT(*) FILTER (WHERE s.last_worked_at > (NOW() AT TIME ZONE 'UTC') - (${SHOPS_TO_TRY_WINDOW_DAYS}::int * INTERVAL '1 day')) DESC,
+                 COUNT(*) DESC, MAX(tried.worked_at) DESC, c.site
         LIMIT ${limit}
     `)
     return parseCouponRows(ShopToTryRowSchema, rawRows, 'welcome.shops-to-try')

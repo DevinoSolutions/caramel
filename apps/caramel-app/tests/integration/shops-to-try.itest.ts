@@ -22,6 +22,8 @@ type Code = {
     tried?: [Date, 'works' | 'refused']
     worked?: Date
     failed?: Date
+    /** What the pipeline's own try had in the cart. */
+    cart?: string
 }
 const SHOPS: Record<string, { config?: boolean; codes: Code[] }> = {
     // Shown: the pipeline's own try worked.
@@ -35,9 +37,25 @@ const SHOPS: Record<string, { config?: boolean; codes: Code[] }> = {
             { worked: ago(3 * DAY) },
         ],
     },
-    // Shown second: two codes, though the newest of them is five days old.
+    // Shown too: two codes, though the newest of them is five days old.
     'try-two-codes.test': {
         codes: [{ worked: ago(5 * DAY) }, { worked: ago(6 * DAY) }],
+    },
+    // Shown before the next one, though it has fewer codes: they worked on two
+    // different carts.
+    'try-two-carts.test': {
+        codes: [
+            { tried: [AFTER_START, 'works'], cart: '1 item / 52.00 USD' },
+            { tried: [AFTER_START, 'works'], cart: '2 items / 75.50 USD' },
+        ],
+    },
+    // Three codes, all on the same single item.
+    'try-one-cart.test': {
+        codes: [
+            { tried: [AFTER_START, 'works'], cart: '1 item / 45.00 USD' },
+            { tried: [AFTER_START, 'works'], cart: '1 item / 45.00 USD' },
+            { tried: [AFTER_START, 'works'], cart: '1 item / 45.00 USD' },
+        ],
     },
     // Everything fits, but nobody knows the name.
     'nobody-knows-it.test': {
@@ -127,6 +145,9 @@ beforeAll(async () => {
                     expired: code.expired ?? false,
                     lastRealTryAt: code.tried?.[0],
                     lastRealTryResult: code.tried?.[1],
+                    verificationMessage: code.cart
+                        ? `Discount code accepted (Shopify cart.json; cart ${code.cart})`
+                        : undefined,
                 },
             })
             if (code.worked || code.failed) {
@@ -148,13 +169,15 @@ afterAll(async () => {
 })
 
 describe('listShopsToTry (real pg)', () => {
-    it('shows only known shops with a config where a valid code worked at the last try: most codes first, then the newest', async () => {
+    it('shows only known shops with a config where a valid code worked at the last try: most different carts first, then most codes, then the newest', async () => {
         const rows = await listShopsToTry(10_000, KNOWN)
         expect(rows.map(r => r.site)).toEqual([
             'try-shoppers.test',
+            'try-two-carts.test',
             'try-two-codes.test',
-            'try-pipeline.test',
+            'try-one-cart.test',
             'try-recovered.test',
+            'try-pipeline.test',
         ])
         expect(rows[0]!.couponInput).toBe('#coupon')
         // UTC in, UTC out: two days ago, not two days and an offset.
