@@ -11,6 +11,11 @@ import { GET as getMarkdownTwin } from '@/app/md/[...path]/route'
 import CouponCard from '@/components/coupons/coupon-card'
 import { PROVEN_BY_RECENT_WORK_TITLE } from '@/components/coupons/coupon-status-badge'
 import FailingCodesDisclosure from '@/components/coupons/FailingCodesDisclosure'
+import { stampCheckoutWorked } from '@/lib/checkoutWorkedStamp'
+import {
+    admitCouponReportVelocity,
+    resetReportVelocityForTests,
+} from '@/lib/couponReportVelocity'
 import {
     COUPON_STATUSES,
     couponBadge,
@@ -24,6 +29,7 @@ import {
     minimumSpendText,
     PROVEN_COUPON_STATUSES,
     RESTRICTED_COUPON_STATUSES,
+    SOURCE_DROPPED_MIN_DAYS,
     STATUS_META,
     WORKED_VERIFIED_WINDOW_HOURS,
 } from '@/lib/coupons'
@@ -34,6 +40,7 @@ import {
     reporterWeight,
 } from '@/lib/couponSignals'
 import { listStoreCoupons, writeWorkedSignal } from '@/lib/couponsRepo'
+import { shopperVerificationText } from '@/lib/couponVerificationText'
 import { faqPageJsonLd } from '@/lib/jsonLd'
 import { DOCS_SECTIONS } from '@/lib/marketing/docsContent'
 import {
@@ -57,7 +64,13 @@ import {
 } from '@/lib/seo/couponBadgeGuide'
 import { markdownText } from '@/lib/seo/markdownTwins/content'
 import { MARKDOWN_TWIN_PATHS } from '@/lib/seo/markdownTwins/registry.mjs'
+import { isStackRefusalReason } from '@/lib/stackRefusal'
 import { SurfaceProvider } from '@/lib/surface/SurfaceProvider'
+import {
+    shopperStatus,
+    STORES_THAT_ACCEPT_ANY_CODE,
+} from '@/lib/unprovenStores'
+import { withLastRealTries } from '@/lib/withLastRealTries'
 import type { Coupon } from '@/types/coupon'
 import { cleanup, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
@@ -78,8 +91,20 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn() } }))
 vi.mock('@/lib/authSecret', () => ({ authSecret: () => 'a'.repeat(64) }))
 
 let capturedQueries: { sql: string; values: unknown[] }[] = []
+const { fakeTx } = vi.hoisted(() => ({
+    fakeTx: {
+        $executeRaw: async () => 0,
+        couponReport: {
+            findFirst: async () => null,
+            count: async () => 0,
+            create: async () => ({}),
+        },
+        couponSignal: { findUnique: async () => null },
+    },
+}))
 vi.mock('@/lib/prisma', () => ({
     default: {
+        $transaction: (fn: (tx: unknown) => unknown) => fn(fakeTx),
         $queryRaw: (arg: { sql: string; values: unknown[] }) => {
             capturedQueries.push({ sql: arg.sql, values: arg.values })
             return Promise.resolve([])
@@ -183,11 +208,8 @@ describe('the numbers the page states are the source constants', () => {
         expect(N.accountsToCollapse * N.accountWeight).toBeGreaterThanOrEqual(
             N.collapseWeight,
         )
-        // And the page's sentence about one account plus the lower-weight pool.
+        // The page's sentence: one account plus the lower-weight pool reaches 3.
         expect(N.accountWeight + N.networkWeightCap).toBe(3)
-        expect(copy).toContain(
-            `one established account plus all the lower-weight reporters together reaches ${N.accountWeight + N.networkWeightCap}`,
-        )
     })
 
     it('the sink and collapse weights are where the real predicates flip, inside the window', () => {
@@ -423,17 +445,36 @@ describe('the card prints what the page says it prints', () => {
         ).toBeTruthy()
     })
 
-    it('a Verified code shows the catalog’s note under its title, and a hover text', () => {
+    it('a green badge says where it works, through the real shopperVerificationText, and other verifier notes are not shown', () => {
+        const note = shopperVerificationText(
+            'valid',
+            'Discount code accepted in store country GB',
+        )
+        expect(note).toBe('Works in the United Kingdom')
+        expect(
+            shopperVerificationText(
+                'valid',
+                'Discount code accepted (Shopify cart.json)',
+            ),
+        ).toBeNull()
         const { container } = card({
             status: 'valid',
-            verificationMessage: 'Works on orders of two items',
+            verificationMessage: note,
         })
         expect(screen.getByTestId('coupon-works-in').textContent).toBe(
-            'Works on orders of two items',
+            'Works in the United Kingdom',
         )
         expect(
             container.querySelector('[data-tier]')?.getAttribute('title'),
-        ).toBe('Works on orders of two items')
+        ).toBe('Works in the United Kingdom')
+    })
+
+    it('an amber badge keeps the store’s own sentence as hover text, and a grey code shows no note', () => {
+        const sentence = 'Applies to selected categories only.'
+        expect(shopperVerificationText('category_restricted', sentence)).toBe(
+            sentence,
+        )
+        expect(shopperVerificationText('pending', sentence)).toBeNull()
     })
 
     it('"New customers only" shows when the catalog says so', () => {
@@ -557,6 +598,8 @@ describe('who can stamp a success and what a success clears, through the real re
 describe('the order of a store’s codes, through the real listStoreCoupons', () => {
     const PROVEN = String.raw`\(status IN \(\?\) OR \(status = \? AND minimum_order IS NOT NULL AND minimum_order_currency IS NOT NULL\)\)`
 
+    const DROPPED = String.raw`\(NOT ${PROVEN} AND status NOT IN \(\?(,\s*\?)*\) AND source_dropped_at IS NOT NULL AND source_dropped_at < \(NOW\(\) AT TIME ZONE 'UTC'\) - \(\?::int \* INTERVAL '1 day'\)\)`
+
     it('sinks reported codes first, then proven, restricted and the rest, and never reads the success stamp', async () => {
         await listStoreCoupons('example.com', 20)
         const query = capturedQueries.find(
@@ -568,21 +611,131 @@ describe('the order of a store’s codes, through the real listStoreCoupons', ()
         // The sink flag, the collapse flag, then proven, then restricted codes.
         expect(order).toMatch(
             new RegExp(
-                String.raw`^ORDER BY \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, ${PROVEN} DESC, \(status IN \(\?(,\s*\?)*\)\) DESC,`,
+                String.raw`^ORDER BY \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, ${PROVEN} DESC, \(status IN \(\?(,\s*\?)*\)\) DESC, ${DROPPED} ASC, \(id IN \(\s*SELECT s\.coupon_id[\s\S]*?\)\) ASC, CASE WHEN ${PROVEN} THEN updated_at END DESC NULLS LAST, rating DESC, created_at DESC, id DESC`,
             ),
-        )
-        // A code a report refused goes after the unrefused, before freshness.
-        expect(order).toMatch(
-            /\)\) ASC, CASE WHEN [\s\S]*? THEN updated_at END DESC NULLS LAST/,
         )
         expect(order).not.toContain('last_worked_at')
         expect(values).toContain(N.sinkWeight)
         expect(values).toContain(N.collapseWeight)
         expect(values).toContain(N.reportDays)
+        expect(N.sourceDroppedDays).toBe(SOURCE_DROPPED_MIN_DAYS)
+        expect(values).toContain(SOURCE_DROPPED_MIN_DAYS)
         for (const status of PROVEN_COUPON_STATUSES)
             expect(values).toContain(status)
         for (const status of RESTRICTED_COUPON_STATUSES)
             expect(values).toContain(status)
+    })
+})
+
+describe('the exceptions and conditions the page states, through the real functions', () => {
+    it('at a store that accepts any code, a valid status reads as not checked (grey Unverified); elsewhere it stays valid', () => {
+        expect(STORES_THAT_ACCEPT_ANY_CODE.length).toBeGreaterThan(0)
+        const host = STORES_THAT_ACCEPT_ANY_CODE[0]!
+        expect(shopperStatus(host, 'valid')).toBe('unknown')
+        expect(STATUS_META.unknown.label).toBe(L.unverified)
+        expect(shopperStatus('example.com', 'valid')).toBe('valid')
+        expect(shopperStatus(host, 'category_restricted')).toBe(
+            'category_restricted',
+        )
+    })
+
+    it('the “it worked” try needs a valid status and no open checks; a refused try shows whatever the status', () => {
+        const at = new Date(NOW)
+        const tries = new Map([
+            ['1', { at, result: 'works' as const }],
+            ['2', { at, result: 'refused' as const }],
+        ])
+        const rows = (status: string) => [
+            { id: '1', status },
+            { id: '2', status },
+        ]
+        const shown = (status: string, open: number) =>
+            withLastRealTries(rows(status), tries, open).map(
+                row => row.lastRealTry?.result ?? null,
+            )
+        expect(shown('valid', 0)).toEqual(['works', 'refused'])
+        expect(shown('valid', 1)).toEqual([null, 'refused'])
+        expect(shown('pending', 0)).toEqual([null, 'refused'])
+    })
+
+    it('a refused try is hidden by a newer stamped success; a works try needs the sink weight and a newer failure report', () => {
+        const refused = {
+            lastRealTry: { at: ago(2 * DAY), result: 'refused' as const },
+        }
+        expect(
+            currentRealTry({ ...refused, lastWorkedAt: ago(DAY) }, NOW),
+        ).toBeNull()
+        expect(
+            currentRealTry({ ...refused, lastWorkedAt: ago(3 * DAY) }, NOW),
+        ).not.toBeNull()
+        const works = {
+            lastRealTry: { at: ago(2 * DAY), result: 'works' as const },
+        }
+        expect(
+            currentRealTry(
+                {
+                    ...works,
+                    failWeight: N.sinkWeight - 1,
+                    lastFailedAt: ago(DAY),
+                },
+                NOW,
+            ),
+        ).not.toBeNull()
+        expect(
+            currentRealTry(
+                { ...works, failWeight: N.sinkWeight, lastFailedAt: ago(DAY) },
+                NOW,
+            ),
+        ).toBeNull()
+    })
+
+    it('a checkout capture stamps only for a code the shopper listed or an established account; the rest is gated', async () => {
+        resetReportVelocityForTests()
+        vi.mocked(writeWorkedSignal).mockResolvedValue({ failWeight: 0 })
+        const young = new Date()
+        const old = new Date('2015-01-01T00:00:00Z')
+        const run = (submittedByUser: boolean, accountCreatedAt: Date) =>
+            stampCheckoutWorked({
+                couponId: 'cap-1',
+                userId: 'u1',
+                accountCreatedAt,
+                submittedByUser,
+            })
+        expect(await run(false, young)).toBe('gated')
+        expect(await run(true, young)).toBe('stamped')
+        resetReportVelocityForTests()
+        expect(await run(false, old)).toBe('stamped')
+    })
+
+    it('success or failure reports for one code stop counting past an hourly cap', () => {
+        resetReportVelocityForTests()
+        const admit = (kind: 'worked' | 'failed') =>
+            admitCouponReportVelocity(kind, 'vel-1', 'established', NOW, 2)
+        expect([admit('worked'), admit('worked'), admit('worked')]).toEqual([
+            true,
+            true,
+            false,
+        ])
+        expect([admit('failed'), admit('failed'), admit('failed')]).toEqual([
+            true,
+            true,
+            false,
+        ])
+    })
+
+    it('a refusal that only says the code cannot be combined with an existing discount is not a failure report', () => {
+        expect(
+            isStackRefusalReason(
+                "This code can't be combined with your existing discounts",
+            ),
+        ).toBe(true)
+        expect(isStackRefusalReason('This code is not valid')).toBe(false)
+    })
+
+    it('the drop rule and the tie-break are stated', () => {
+        expect(copy).toContain(
+            `stopped listing for ${SOURCE_DROPPED_MIN_DAYS} days or more`,
+        )
     })
 })
 

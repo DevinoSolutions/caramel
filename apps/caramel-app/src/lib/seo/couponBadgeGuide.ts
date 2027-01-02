@@ -69,6 +69,8 @@ export const COUPON_BADGE_NUMBERS = {
     accountsToSink: 2,
     /** Established accounts needed to reach the collapse weight. */
     accountsToCollapse: 3,
+    /** Days every coupon site must have stopped listing an unverified code for it to order last. */
+    sourceDroppedDays: 30,
 } as const
 
 const N = COUPON_BADGE_NUMBERS
@@ -116,7 +118,7 @@ export type CouponBadgeSection = {
 
 export const COUPON_BADGE_BODY = {
     heading: 'What “Verified” means on a Caramel coupon code',
-    summary: `On Caramel, “${L.verified}” means one of two things about a coupon code. Either the code's status in Caramel's catalog is valid, which Caramel's own code checking sets, or a shopper's successful apply of a code that would otherwise read ${L.unverified} was stamped in the last ${N.verifiedWindowHours} hours from a shopper's report. It is a label on Caramel's record of the code, not a promise for your basket: a store can refuse the code for your items, your account or the date, and the record can be older than your visit.`,
+    summary: `On Caramel, “${L.verified}” means one of two things about a coupon code. The labels “${L.verified} from <amount>” and the amber “${L.amber[0]}” are separate labels, explained in the table. Either the code's status in Caramel's catalog is valid, which Caramel's own code checking sets, or a shopper's successful apply of a code that would otherwise read ${L.unverified} was stamped in the last ${N.verifiedWindowHours} hours from a shopper's report. It is a label on Caramel's record of the code, not a promise for your basket: a store can refuse the code for your items, your account or the date, and the record can be older than your visit.`,
     jumpHeading: 'On this page',
     labelsHeading: 'What each label says',
     labelsColumns: { name: 'Label', meaning: 'What it says' },
@@ -142,15 +144,15 @@ export const COUPON_BADGE_LABELS: ReadonlyArray<{
     },
     {
         name: `${L.verified} from <amount>`,
-        meaning: `Green, with a minimum spend named, such as ${L.verified} from $30. It shows only for a code that Caramel's checking saw refused below that amount and accepted above it, with the amount and its currency recorded. A code whose store only said to spend more stays ${L.unverified}.`,
+        meaning: `Green, with a minimum spend named, such as ${L.verified} from $30. It shows only for a code whose catalog record carries the minimum-spend status together with the amount and its currency, which Caramel's checking supplies as its proof of the minimum. A code whose store only said to spend more stays ${L.unverified}.`,
     },
     {
         name: L.amber.join(', '),
-        meaning: `Amber. The code's catalog status carries a restriction a shopper could trip over, for example a code that applies to one category. A shopper's success does not switch these to green: a code that worked in one basket can still fail in yours. Each label is fixed text and does not list the items the restriction covers.`,
+        meaning: `Amber. The code's catalog status carries a restriction a shopper could trip over, for example a code that applies to one category. A shopper's success does not switch these to green: a code that worked in one basket can still fail in yours. Each label is fixed text and does not list the items the restriction covers. “${L.amber[0]}” is amber, not green: a shopper's success does not switch it.`,
     },
     {
         name: L.unverified,
-        meaning: `Grey. Caramel holds no proof either way. The code was collected and not checked yet, a check is waiting or running, the store answered in a way the check could not read, the check itself failed, the store asked for a signed-in account or a saved session, or the check's basket did not reach the code's minimum spend. It still shows on the page, and the label is not a finding that the code fails.`,
+        meaning: `Grey. Caramel holds no proof either way. The code was collected and not checked yet, a check is waiting or running, the store answered in a way the check could not read, the check itself failed, the store asked for a signed-in account or a saved session, or the check's basket did not reach the code's minimum spend. At a store where Caramel's check also accepted a code that was made up, a code whose catalog status is valid reads ${L.unverified} too. It still shows on the page, and the label is not a finding that the code fails.`,
     },
     {
         name: L.red.join(', '),
@@ -163,8 +165,8 @@ export const COUPON_BADGE_SECTIONS: readonly CouponBadgeSection[] = [
         id: 'catalog',
         heading: 'Way one: the code’s status in the catalog',
         paragraphs: [
-            `A code whose catalog status is valid shows ${L.verified}. Caramel's own code checking sets that status, and the website shows it as it finds it: the badge carries no date, so it cannot tell you when the check last ran.`,
-            `When the catalog holds a short note about how a code was checked, a card with a green badge shows that note under the code's title. The badge's hover text shows the same note for a badge that comes from the catalog.`,
+            `A code whose catalog status is valid shows ${L.verified}, with two exceptions. At a store where Caramel's check also accepted a code that was made up, the website shows ${L.unverified} instead, because an accepted code proves nothing there. And a card drops the green label when the code has reached the collapse weight described below, or when its last try in the shop was refused. Caramel's own code checking sets that status, and the website shows it as it finds it: the badge carries no date, so it cannot tell you when the check last ran.`,
+            `When Caramel could only confirm a code in the store's own country, a card with a green badge says where it works, for example “Works in the United Kingdom”, under the code's title, and the badge's hover text says the same. The hover text of an amber badge can carry the store's own sentence about why the code may not apply to your basket. Other notes from Caramel's checking are not shown.`,
             `A store's list leaves out the codes whose status is ${L.red.join(' or ')}. The other statuses can be listed, each with the label in the table above.`,
         ],
     },
@@ -172,18 +174,18 @@ export const COUPON_BADGE_SECTIONS: readonly CouponBadgeSection[] = [
         id: 'recent-success',
         heading: 'Way two: a shopper’s recent success',
         paragraphs: [
-            `The Caramel extension reports a successful apply at checkout. When a code that reads ${L.unverified}, or has no status, has a success stamped within the last ${N.verifiedWindowHours} hours, the card shows ${L.verified} in its place. The badge's hover text then says: ${T.recentWorkHover}. Past ${N.verifiedWindowHours} hours the card goes back to the catalog's label.`,
+            `The Caramel extension reports a successful apply at checkout, and the website asks “Did it work?” after you copy a code. When a code that reads ${L.unverified}, or has no status, has a success stamped within the last ${N.verifiedWindowHours} hours, the card shows ${L.verified} in its place. The badge's hover text then says: ${T.recentWorkHover}. Past ${N.verifiedWindowHours} hours the card goes back to the catalog's label.`,
             `This is worked out when the page is drawn. Nothing rewrites the code's catalog status, and the catalog's next update still decides that status. Amber and red codes are not switched: a success in one basket does not lift a restriction.`,
-            `Only some reports move the stamp. A report from an established account does. A report from an anonymous network, from a young account, or from an established account past its daily limit is accepted and does not move it, however many of them agree. An established account is one older than a number of days that Caramel sets. A shopper's checkout capture can also stamp a code, when the shopper listed that code themselves or has an established account.`,
-            `So the second way rests on one shopper's report that a code worked, from an account Caramel trusts to say so. It is not a check Caramel ran. A code that a shopper added can be stamped by that same shopper, so the label on it rests on that one report.`,
+            `Only some reports move the stamp. A success report from an established account does, within Caramel's limits: one report per account for a code each day, a daily limit on how many codes one account can vouch for, and a limit on how many success reports for one code Caramel counts in an hour. A report over a limit is accepted and does not move the stamp. A report from an anonymous network, from a young account, or from an established account past its daily limit is accepted and does not move it either, however many of them agree. An established account is one older than a number of days that Caramel sets. Success reports come from the extension and from the “Did it work?” question the website asks after you copy a code. A code that the extension shares from checkout, when the shopper has turned on code sharing there, can also stamp it, when the shopper added that code themselves or has an established account.`,
+            `So the second way rests on one report that a code worked, from an account Caramel trusts to say so. It is not a check Caramel ran. A code that a shopper shared from checkout can be stamped by that same shopper, so the label on it rests on that one report. Adding a code with the website's form does not stamp it.`,
         ],
     },
     {
         id: 'under-code',
         heading: 'The lines under a code',
         paragraphs: [
-            `“${T.justWorked}”, “${T.workedHours}” or “${T.workedDays}” comes from the last stamped success. It reads “${T.justWorked}” under an hour, then whole hours, then whole days, and it is not shown once the stamp is more than ${N.workedLineDays} days old. It outlasts the ${N.verifiedWindowHours}-hour window that switches the label, so a code can show a Worked line and still read ${L.unverified}.`,
-            `On a store's own page, “${T.triedWorked}” or “${T.triedRefused}” is Caramel's own last try of the code in the shop, and its hover text says so. It is shown while the try is at most ${N.tryLineDays} days old, and not when a shopper report newer than the try says the opposite. After ${N.workedLineDays} days it gives a date in place of the hours or days. A code whose last try was refused does not show the green label.`,
+            `“${T.justWorked}”, “${T.workedHours}” or “${T.workedDays}” comes from the last stamped success. It reads “${T.justWorked}” under an hour, then whole hours, then whole days, and on a store's page or the coupons page it is not shown once the stamp is more than ${N.workedLineDays} days old. It outlasts the ${N.verifiedWindowHours}-hour window that switches the label, so a code can show a Worked line and still read ${L.unverified}.`,
+            `On a store's own page, “${T.triedWorked}” or “${T.triedRefused}” is Caramel's own last try of the code in the shop, and its hover text says so. The “it worked” line shows only on a code whose status is valid, and only when the store has no valid code whose own try is still open; the “refused” line can show whatever the code's status is. The line is shown while the try is at most ${N.tryLineDays} days old. A “refused” try is hidden when a stamped success is newer than it, and an “it worked” try is hidden when the code has reached the sink weight below with a failure report newer than the try. After ${N.workedLineDays} days the line gives a date in place of the hours or days. A code whose last try was refused does not show the green label.`,
             `“${T.reported}” is shown when failure reports from shoppers and the extension add up to the weight in the next section. Its hover text says: ${T.reportedHover} While it shows, the Worked line and the switch to ${L.verified} are dropped from that card.`,
             `“${T.newCustomers}” is shown when the catalog marks a code as working only for a new account at the store.`,
         ],
@@ -192,7 +194,7 @@ export const COUPON_BADGE_SECTIONS: readonly CouponBadgeSection[] = [
         id: 'reports',
         heading: 'How shopper reports move a code',
         paragraphs: [
-            `A failure report counts once per code for each distinct reporter, and a reporter has a weight: ${N.accountWeight} for an established account, ${N.networkWeight} for an anonymous network or a young account. The lower-weight reporters add at most ${N.networkWeightCap} together.`,
+            `A failure report counts once per code for each distinct reporter, and a reporter has a weight: ${N.accountWeight} for an established account, ${N.networkWeight} for an anonymous network or a young account. The lower-weight reporters add at most ${N.networkWeightCap} together. A refusal that only says the code cannot be combined with a discount already in the basket is not counted, and Caramel limits how many failure reports for one code it counts in an hour.`,
             `A code reads “${T.reported.replace(' 2h ago', '')}” and sinks below the others when the weights add up to ${N.sinkWeight} and the latest report is within ${N.reportDays} days. That takes at least ${N.accountsToSink} established accounts: one established account plus all the lower-weight reporters together reaches ${N.accountWeight + N.networkWeightCap}. A failure report older than ${N.reportDays} days no longer counts.`,
             `At a weight of ${N.collapseWeight}, which takes ${N.accountsToCollapse} established accounts, the code moves into a group at the end of the list that reads, for example, “2 ${T.collapsed}”. The group is closed until you open it. Its codes stay on the page and can be copied, and the page says they may still work for you.`,
             `A success report from an established account within its daily limit, made after a failure report, clears that failure. These are reports, not checks: a code is moved down or into the closed group, and is not removed.`,
@@ -202,7 +204,7 @@ export const COUPON_BADGE_SECTIONS: readonly CouponBadgeSection[] = [
         id: 'order',
         heading: 'How a store’s codes are ordered',
         paragraphs: [
-            `In the list of a store's codes, the first group is codes whose status is valid, or that carry a proven minimum spend. The second is the amber restricted codes, and the third is the rest. Inside a group, a code that a shopper report refused goes after the ones no report refused, and the most recently proven codes lead the first group.`,
+            `In the list of a store's codes, the first group is codes whose status is valid, or that carry a proven minimum spend. The second is the amber restricted codes, and the third is the rest. Inside a group, a code that a shopper report refused goes after the ones no report refused, and the most recently proven codes lead the first group. In the third group, a code that all the coupon sites Caramel reads have stopped listing for ${N.sourceDroppedDays} days or more goes after the rest. Codes that are still level are ordered by the rating the site gave them, then by how new they are.`,
             `A code with enough failure reports to read “${T.reported.replace(' 2h ago', '')}” goes below these groups, and the closed group comes last. A ${L.verified} label earned only from a shopper's recent success does not move a code up: the order reads the catalog status, not the stamp.`,
         ],
     },
@@ -212,7 +214,7 @@ export const COUPON_BADGE_SECTIONS: readonly CouponBadgeSection[] = [
         paragraphs: [
             `A label describes Caramel's record of the code, which can be older than your visit. A store can refuse a code for reasons the label does not show: the items in your basket, a minimum spend, a date, or an account that is not new.`,
             `${L.unverified} is the absence of proof, not a report that the code fails, and ${L.verified} is a record of proof, not a promise. Caramel words the failure line as a report because it comes from shoppers and the extension, and a single report is weak: that is why the reports are weighted as above.`,
-            `Where to see the labels: on a store's page, at /coupons followed by the store's domain, on the coupons page, and on the home page in the list of codes that just worked.`,
+            `Where to see the labels: on a store's page, at /coupons followed by the store's domain, and on the coupons page. The home page's list of codes that just worked shows only the ${L.verified} label, from a success in the last ${N.verifiedWindowHours} hours or from a proven minimum spend, and gives a date in place of the Worked line's hours or days after ${N.workedLineDays} days.`,
         ],
     },
 ]
@@ -223,11 +225,11 @@ export const COUPON_BADGE_FAQ: ReadonlyArray<{
 }> = [
     {
         question: 'What does Verified mean on a coupon code?',
-        answer: `On Caramel it means the code's catalog status is valid, or a shopper's successful apply of an Unverified code was stamped in the last ${N.verifiedWindowHours} hours. The first comes from Caramel's own code checking; the second is a shopper's report. It is a label on Caramel's record, not a promise for your basket.`,
+        answer: `On Caramel it means the code's catalog status is valid, or a shopper's successful apply of an Unverified code was stamped in the last ${N.verifiedWindowHours} hours. The first comes from Caramel's own code checking; the second is a shopper's report. It is a label on Caramel's record, not a promise for your basket. Two exceptions apply: a store where Caramel's check also accepted a made-up code shows Unverified, and a card drops the green label for a code that keeps failing or whose last try was refused.`,
     },
     {
         question: 'Can a Verified coupon code still be refused?',
-        answer: `Yes. A store can refuse a code for the items in your basket, a minimum spend, the date or your account, and the label can be older than your visit. The card may also show a line such as “${T.triedRefused}” or “${T.reported}”, which is newer information than the badge, and a code that keeps failing, or whose last try was refused, does not show the green label.`,
+        answer: `Yes. A store can refuse a code for the items in your basket, a minimum spend, the date or your account, and the label can be older than your visit. The card may also show a line such as “${T.triedRefused}” or “${T.reported}”, which can disagree with the badge, and a code that keeps failing, or whose last try was refused, does not show the green label.`,
     },
     {
         question: 'What does Unverified mean on a coupon code?',
@@ -243,6 +245,6 @@ export const COUPON_BADGE_FAQ: ReadonlyArray<{
     },
     {
         question: 'Where can I see these labels?',
-        answer: `On a store's page (/coupons followed by its domain), on the coupons page and on the home page. Developers can read the status and the report fields in the coupon API's JSON.`,
+        answer: `On a store's page (/coupons followed by its domain) and on the coupons page; the home page's list of codes that just worked shows the Verified label only. Developers can read the status and the report fields in the coupon API's JSON.`,
     },
 ]
