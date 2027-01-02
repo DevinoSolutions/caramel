@@ -10,6 +10,7 @@ import { DOCS_PATH } from '@/lib/marketing/docsContent'
 import { HOW_CARAMEL_TRIES } from '@/lib/marketing/howCaramelPicks'
 import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
 import { COUPON_API_PATH } from '@/lib/seo/couponApiGuide'
+import { COUPON_BADGE_PATH } from '@/lib/seo/couponBadgeGuide'
 import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
@@ -80,6 +81,9 @@ const LLMS_TXT = `# Caramel
 - [Submit a coupon code](${origin}${COUPON_SUBMIT_PATH}): add a code you know
   to a store's page: the form's checks, the code format, the daily limit and
   what Unverified means.
+- [What Verified means](${origin}${COUPON_BADGE_PATH}): what the Verified,
+  Unverified and restriction labels on a coupon code say, and how a code gets
+  them.
 - [Request a store](${origin}${STORE_REQUEST_PATH}): ask Caramel to support a
   store it does not cover: where the form is, what it checks and saves.
 - [Agent setup](${origin}/agent-setup): onboard an AI coding agent; the

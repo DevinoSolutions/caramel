@@ -156,6 +156,12 @@ export const DOCS_SECTIONS: ReadonlyArray<DocsSection> = [
                     'add a code you know to a store’s page, and what the form checks',
             },
             {
+                label: 'What Verified means',
+                href: '/verified-coupon-codes',
+                description:
+                    'what the Verified, Unverified and restriction labels on a code say',
+            },
+            {
                 label: 'Request a store',
                 href: '/request-a-store',
                 description:

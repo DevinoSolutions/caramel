@@ -7,6 +7,7 @@ import { BASE_URL } from '@/lib/env.client'
 import { DOCS_PATH } from '@/lib/marketing/docsContent'
 import { CODE_REFUSED_PATH } from '@/lib/seo/codeRefusedGuide'
 import { COUPON_API_PATH } from '@/lib/seo/couponApiGuide'
+import { COUPON_BADGE_PATH } from '@/lib/seo/couponBadgeGuide'
 import { COUPON_MCP_PATH } from '@/lib/seo/couponMcpGuide'
 import { COUPON_SAVINGS_PATH } from '@/lib/seo/couponSavingsGuide'
 import { COUPON_SUBMIT_PATH } from '@/lib/seo/couponSubmitGuide'
@@ -60,6 +61,7 @@ const STATIC_ROUTES: ReadonlyArray<StaticRoute> = [
     { path: COUPON_MCP_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: COUPON_SAVINGS_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: COUPON_SUBMIT_PATH, changeFrequency: 'monthly', priority: 0.6 },
+    { path: COUPON_BADGE_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: STORE_REQUEST_PATH, changeFrequency: 'monthly', priority: 0.6 },
     { path: AGENT_SETUP_PATH, changeFrequency: 'monthly', priority: 0.6 },
     ...AGENT_GUIDES.map(guide => ({

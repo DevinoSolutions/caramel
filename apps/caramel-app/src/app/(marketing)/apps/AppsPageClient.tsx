@@ -187,6 +187,7 @@ const RELATED_LINKS = [
     { href: '/coupon-savings-tracker', label: 'Coupon savings tracker' },
     { href: '/submit-coupon-code', label: 'Submit a coupon code' },
     { href: '/request-a-store', label: 'Request a store' },
+    { href: '/verified-coupon-codes', label: 'What Verified means' },
     { href: '/support', label: 'Support' },
 ] as const
 

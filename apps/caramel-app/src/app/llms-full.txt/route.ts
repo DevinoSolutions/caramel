@@ -27,6 +27,13 @@ import {
     COUPON_API_SECTIONS,
 } from '@/lib/seo/couponApiGuide'
 import {
+    COUPON_BADGE_BODY,
+    COUPON_BADGE_FAQ,
+    COUPON_BADGE_LABELS,
+    COUPON_BADGE_PATH,
+    COUPON_BADGE_SECTIONS,
+} from '@/lib/seo/couponBadgeGuide'
+import {
     COUPON_MCP_BODY,
     COUPON_MCP_FAQ,
     COUPON_MCP_GROUPS,
@@ -188,6 +195,18 @@ const couponSubmitChecks = COUPON_SUBMIT_CHECKS.map(
 ).join('\n')
 
 const couponSubmitFaq = COUPON_SUBMIT_FAQ.map(
+    item => `### ${item.question}\n\n${item.answer}`,
+).join('\n\n')
+
+const couponBadgeSections = COUPON_BADGE_SECTIONS.map(
+    section => `### ${section.heading}\n\n${section.paragraphs.join('\n\n')}`,
+).join('\n\n')
+
+const couponBadgeLabels = COUPON_BADGE_LABELS.map(
+    row => `- ${row.name}: ${row.meaning}`,
+).join('\n')
+
+const couponBadgeFaq = COUPON_BADGE_FAQ.map(
     item => `### ${item.question}\n\n${item.answer}`,
 ).join('\n\n')
 
@@ -366,6 +385,20 @@ ${couponSubmitSections}
 
 ${couponSubmitFaq}
 
+## ${COUPON_BADGE_BODY.heading}
+
+The page: ${origin}${COUPON_BADGE_PATH}
+
+${COUPON_BADGE_BODY.summary}
+
+### ${COUPON_BADGE_BODY.labelsHeading}
+
+${couponBadgeLabels}
+
+${couponBadgeSections}
+
+${couponBadgeFaq}
+
 ## ${STORE_REQUEST_BODY.heading}
 
 The page: ${origin}${STORE_REQUEST_PATH}
@@ -405,6 +438,9 @@ ${storeRequestFaq}
 - [Submit a coupon code](${origin}${COUPON_SUBMIT_PATH}): add a code you know
   to a store's page: the form's checks, the code format, the daily limit and
   what Unverified means.
+- [What Verified means](${origin}${COUPON_BADGE_PATH}): what the Verified,
+  Unverified and restriction labels on a coupon code say, and how a code gets
+  them.
 - [Request a store](${origin}${STORE_REQUEST_PATH}): ask Caramel to support a
   store it does not cover: where the form is, what it checks and saves.
 - [Coupons](${origin}/coupons): browse the full coupon catalog.
