@@ -54,15 +54,43 @@ type ActivePrompt = {
     context: PromptContext
 }
 
+/**
+ * How long after the page has loaded the extension gets to announce itself.
+ * Its content script runs once the document is idle, so a prompt picked on
+ * first render would offer Caramel to people who already have it.
+ */
+export const PRESENCE_GRACE_MS = 2000
+
+function usePresenceSettled(graceMs: number): boolean {
+    const [settled, setSettled] = useState(false)
+    useEffect(() => {
+        let timer: number | undefined
+        const startTimer = () => {
+            timer = window.setTimeout(() => setSettled(true), graceMs)
+        }
+        if (document.readyState === 'complete') startTimer()
+        else window.addEventListener('load', startTimer, { once: true })
+        return () => {
+            window.removeEventListener('load', startTimer)
+            window.clearTimeout(timer)
+        }
+    }, [graceMs])
+    return settled
+}
+
 export default function GrowthPromptHost({
     registrations = GROWTH_PROMPTS,
     now = () => Date.now(),
+    presenceGraceMs = PRESENCE_GRACE_MS,
 }: {
     /** Overridable for tests; production mounts the registry. */
     registrations?: readonly GrowthPromptDefinition[]
     now?: () => number
+    /** Overridable for tests; see PRESENCE_GRACE_MS. */
+    presenceGraceMs?: number
 }) {
     const surface = useSurface()
+    const presenceSettled = usePresenceSettled(presenceGraceMs)
     const { data: session } = useSession()
     const pathname = usePathname()
     const [active, setActive] = useState<ActivePrompt | null>(null)
@@ -91,12 +119,16 @@ export default function GrowthPromptHost({
             promptsEnabled = readPromptsEnabled(local) ?? true
         }
 
+        // Counted before the wait below: a short visit is still a visit.
+        const visits = countVisit({ session: sessionStore, local })
+        if (!presenceSettled) return
+
         const context: PromptContext = {
             now: now(),
             surface: surface.surface,
             platform: surface.platform,
             browser: surface.browser,
-            visits: countVisit({ session: sessionStore, local }),
+            visits,
             promptsEnabled,
             shownThisSession: wasAnyPromptShownThisSession(sessionStore),
             pathname: pathname ?? '/',
@@ -128,6 +160,7 @@ export default function GrowthPromptHost({
         active,
         slotClosed,
         surface,
+        presenceSettled,
         signedIn,
         serverPromptsEnabled,
         pathname,
@@ -157,7 +190,24 @@ export default function GrowthPromptHost({
         [active],
     )
 
-    if (!active) return null
+    // The extension can announce itself after the prompt is up. A prompt that
+    // would not be picked where we now know we are leaves the screen.
+    const overtaken =
+        active !== null &&
+        surface.surface !== 'unknown' &&
+        surface.surface !== 'app-shell' &&
+        surface.surface !== active.context.surface &&
+        !active.definition.decide(
+            { ...active.context, surface: surface.surface },
+            { lastShownAt: null, dismissals: 0 },
+        ).show
+    useEffect(() => {
+        if (!overtaken) return
+        setActive(null)
+        setSlotClosed(true)
+    }, [overtaken])
+
+    if (!active || overtaken) return null
     const { definition, context } = active
     return (
         <GrowthPromptCard

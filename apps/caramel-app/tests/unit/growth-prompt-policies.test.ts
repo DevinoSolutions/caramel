@@ -54,6 +54,15 @@ describe('install_extension policy', () => {
         ).toMatchObject({ show: false, reason: 'surface_not_web' })
     })
 
+    it('never shows on /welcome, the page a fresh install opens', () => {
+        expect(
+            decideInstallExtension(
+                context({ pathname: '/welcome', visits: 5 }),
+                fresh,
+            ),
+        ).toMatchObject({ show: false, reason: 'just_installed' })
+    })
+
     it('stays quiet on /apps, on auth pages, on phones, and for a browser with no listing', () => {
         expect(
             decideInstallExtension(context({ pathname: '/apps' }), fresh),

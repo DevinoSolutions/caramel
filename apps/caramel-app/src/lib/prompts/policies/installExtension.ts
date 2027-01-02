@@ -5,7 +5,8 @@
 //
 // WHEN: on the web surface only (never where the extension already is), on a
 // device that can install an extension at all (not a phone), never
-// on /apps (the page IS the pitch) or the auth pages, only for a browser
+// on /apps (the page IS the pitch), on /welcome (the page a fresh install
+// opens) or the auth pages, only for a browser
 // Caramel is actually listed for, from the SECOND visit — or on the first
 // visit at a value moment, a store coupon page (`/coupons/<store>`), where a
 // shopper has just seen the codes the extension would apply for them. Seven
@@ -44,6 +45,9 @@ export function decideInstallExtension(
     }
     if (context.pathname.startsWith('/apps')) {
         return { show: false, reason: 'on_apps_page' }
+    }
+    if (context.pathname === '/welcome') {
+        return { show: false, reason: 'just_installed' }
     }
     if (AUTH_PATHS.has(context.pathname)) {
         return { show: false, reason: 'auth_page' }
