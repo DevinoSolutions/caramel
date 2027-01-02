@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'REPLACE changes the pictures, CAPTIONS only writes their captions; empty is a dry run'
+        description: 'REPLACE changes the pictures, CAPTIONS only writes their captions, LISTING only sets the tags and the developer comment; empty is a dry run'
         type: string
         required: false
         default: ''
@@ -47,7 +47,8 @@ jobs:
           case "$CONFIRM" in
             REPLACE) apply=(--apply) ;;
             CAPTIONS) apply=(--captions) ;;
+            LISTING) node apps/caramel-extension/scripts/amo-listing.mjs --apply; exit 0 ;;
             '') apply=() ;;
-            *) echo "::error::confirm must be REPLACE, CAPTIONS or empty. Nothing was sent."; exit 1 ;;
+            *) echo "::error::confirm must be REPLACE, CAPTIONS, LISTING or empty. Nothing was sent."; exit 1 ;;
           esac
           node apps/caramel-extension/scripts/amo-previews.mjs docs/store-kit/firefox "${apply[@]}"

@@ -34,8 +34,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const API_BASE = 'https://addons.mozilla.org/api/v5'
-const ADDON = 'caramel@devino.ca'
+export const API_BASE = 'https://addons.mozilla.org/api/v5'
+export const ADDON = 'caramel@devino.ca'
 const ATTEMPTS = 3
 const MAX_WAIT_S = 90
 const CAPTION_ROUNDS = 6
@@ -84,7 +84,7 @@ export function readPictures(dir) {
 }
 
 /** One API call. Only a 429 is tried again: AMO did nothing in that case. */
-function client({ issuer, secret, apiBase, sleep }) {
+export function createClient({ issuer, secret, apiBase, sleep }) {
     return async (method, path, { json, form } = {}) => {
         for (let attempt = 1; ; attempt++) {
             const response = await fetch(`${apiBase}${path}`, {
@@ -116,7 +116,7 @@ function client({ issuer, secret, apiBase, sleep }) {
 const inOrder = previews => previews.toSorted((a, b) => a.position - b.position)
 
 // AMO's answers to a plain read are cached for minutes; a new address is not.
-const fresh = addon => `${addon}?t=${randomBytes(8).toString('hex')}`
+export const fresh = addon => `${addon}?t=${randomBytes(8).toString('hex')}`
 
 // The language AMO shows a picture's caption in when the visitor's has none.
 const FALLBACK_LOCALE = 'en-US'
@@ -156,7 +156,7 @@ export async function replacePreviews({
     log = console.log,
     sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
 }) {
-    const call = client({ issuer, secret, apiBase, sleep })
+    const call = createClient({ issuer, secret, apiBase, sleep })
     const addon = `/addons/addon/${encodeURIComponent(ADDON)}/`
     const { previews, default_locale: locale } = await call('GET', fresh(addon))
     const old = inOrder(previews)
