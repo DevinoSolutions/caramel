@@ -196,8 +196,8 @@ export const COUPON_BADGE_SECTIONS: readonly CouponBadgeSection[] = [
         paragraphs: [
             `A failure report counts once per code for each distinct reporter, and a reporter has a weight: ${N.accountWeight} for an established account, ${N.networkWeight} for an anonymous network or a young account. The lower-weight reporters add at most ${N.networkWeightCap} together. A refusal that only says the code cannot be combined with a discount already in the basket is not counted, and Caramel limits how many failure reports for one code it counts in an hour.`,
             `A code reads “${T.reported.replace(' 2h ago', '')}” and sinks below the others when the weights add up to ${N.sinkWeight} and the latest report is within ${N.reportDays} days. That takes at least ${N.accountsToSink} established accounts: one established account plus all the lower-weight reporters together reaches ${N.accountWeight + N.networkWeightCap}. A failure report older than ${N.reportDays} days no longer counts.`,
-            `At a weight of ${N.collapseWeight}, which takes ${N.accountsToCollapse} established accounts, the code moves into a group at the end of the list that reads, for example, “2 ${T.collapsed}”. The group is closed until you open it. Its codes stay on the page and can be copied, and the page says they may still work for you.`,
-            `A success report from an established account within its daily limit, made after a failure report, clears that failure. These are reports, not checks: a code is moved down or into the closed group, and is not removed.`,
+            `At a weight of ${N.collapseWeight}, which takes ${N.accountsToCollapse} established accounts, a store's page moves the code into a group at the end of the list that reads, for example, “2 ${T.collapsed}”. The group is closed until you open it. Its codes stay on the page and can be copied, and the page says they may still work for you. On the coupons page, which lists codes from all stores, the code goes to the end of the list without a group.`,
+            `A success report from an established account within its daily limit, made after a failure report, clears that failure. These are reports, not checks: on a store's page a code is moved down or into the closed group and is not removed. The coupon API's list for a store can leave out a code that all the coupon sites Caramel reads stopped listing ${N.sourceDroppedDays} days or more ago and that shopper reports have refused.`,
         ],
     },
     {
@@ -241,7 +241,7 @@ export const COUPON_BADGE_FAQ: ReadonlyArray<{
     },
     {
         question: 'Why does a code say Reported not working?',
-        answer: `Failure reports from shoppers and the extension added up to a weight of ${N.sinkWeight} within ${N.reportDays} days, which takes at least ${N.accountsToSink} established accounts. The code moves down the list. It is not removed, and it is not a check Caramel ran.`,
+        answer: `Failure reports from shoppers and the extension added up to a weight of ${N.sinkWeight} within ${N.reportDays} days, which takes at least ${N.accountsToSink} established accounts. The code moves down the list. On a store's page it is not removed, and it is not a check Caramel ran.`,
     },
     {
         question: 'Where can I see these labels?',
