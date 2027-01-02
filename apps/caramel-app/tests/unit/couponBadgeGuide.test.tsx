@@ -39,7 +39,11 @@ import {
     REPORTER_WEIGHT,
     reporterWeight,
 } from '@/lib/couponSignals'
-import { listStoreCoupons, writeWorkedSignal } from '@/lib/couponsRepo'
+import {
+    listCoupons,
+    listStoreCoupons,
+    writeWorkedSignal,
+} from '@/lib/couponsRepo'
 import { shopperVerificationText } from '@/lib/couponVerificationText'
 import { faqPageJsonLd } from '@/lib/jsonLd'
 import { DOCS_SECTIONS } from '@/lib/marketing/docsContent'
@@ -730,6 +734,28 @@ describe('the exceptions and conditions the page states, through the real functi
             ),
         ).toBe(true)
         expect(isStackRefusalReason('This code is not valid')).toBe(false)
+    })
+
+    it('the closed group is a store-page feature, and the API store list can leave out a dropped and refused code', async () => {
+        const section = flat('src/components/coupons/coupons-section.tsx')
+        expect(section).toContain(
+            "const groupFailing = filters.site.trim() !== ''",
+        )
+        expect(section).toContain('failingCoupons: [] as Coupon[]')
+        expect(copy).toContain("a store's page moves the code into a group")
+        expect(copy).toContain('goes to the end of the list without a group')
+        capturedQueries = []
+        await listCoupons({ baseSite: 'example.com', limit: 20, skip: 0 })
+        const q = capturedQueries.find(c => c.sql.includes('FROM coupons'))
+        expect(q?.sql).toMatch(
+            /NOT \(\(NOT [\s\S]*source_dropped_at IS NOT NULL[\s\S]*AND \(id IN \(\s*SELECT s\.coupon_id/,
+        )
+        expect(q?.values).toContain(SOURCE_DROPPED_MIN_DAYS)
+        expect(N.sourceDroppedDays).toBe(SOURCE_DROPPED_MIN_DAYS)
+        expect(copy).toContain(
+            `stopped listing ${SOURCE_DROPPED_MIN_DAYS} days or more ago and that shopper reports have refused`,
+        )
+        expect(copy).toContain("On a store's page it is not removed")
     })
 
     it('the drop rule and the tie-break are stated', () => {
