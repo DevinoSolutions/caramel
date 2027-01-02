@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import GrowthPromptHost from '@/components/growth/GrowthPromptHost'
+import GrowthPromptHost, {
+    PRESENCE_GRACE_MS,
+} from '@/components/growth/GrowthPromptHost'
 import InstallSurfaceGate from '@/components/growth/InstallSurfaceGate'
 import {
     PROMPT_SESSION_SHOWN_KEY,
@@ -49,7 +51,7 @@ const installPrompt: GrowthPromptDefinition = {
     }),
 }
 
-function mountHost() {
+function mountHost({ presenceGraceMs = 0 } = {}) {
     return render(
         <SurfaceProvider>
             <InstallSurfaceGate>
@@ -58,6 +60,7 @@ function mountHost() {
             <GrowthPromptHost
                 registrations={[installPrompt]}
                 now={() => 1_800_000_000_000}
+                presenceGraceMs={presenceGraceMs}
             />
         </SurfaceProvider>,
     )
@@ -156,6 +159,61 @@ describe('GrowthPromptHost', () => {
 
         expect(screen.queryByRole('dialog')).toBeNull()
         expect(screen.queryByText('Install Extension')).toBeNull()
+    })
+
+    it('never offers the extension to a person whose extension announces itself a moment after the page loaded', async () => {
+        vi.useFakeTimers()
+        try {
+            mountHost({ presenceGraceMs: PRESENCE_GRACE_MS })
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(PRESENCE_GRACE_MS - 500)
+            })
+            expect(screen.queryByRole('dialog')).toBeNull()
+
+            await act(async () => {
+                document.documentElement.setAttribute(
+                    EXTENSION_STAMP_ATTRIBUTE,
+                    '1.4.51',
+                )
+                await vi.advanceTimersByTimeAsync(PRESENCE_GRACE_MS * 2)
+            })
+
+            expect(screen.queryByRole('dialog')).toBeNull()
+            expect(trackMock).not.toHaveBeenCalled()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('still offers it, once the wait is over, to a person without the extension', async () => {
+        vi.useFakeTimers()
+        try {
+            mountHost({ presenceGraceMs: PRESENCE_GRACE_MS })
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(PRESENCE_GRACE_MS + 100)
+            })
+            expect(screen.queryByRole('dialog')).not.toBeNull()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('takes an open install prompt away when the extension announces itself late, without counting a refusal', async () => {
+        mountHost()
+        await screen.findByRole('dialog')
+
+        await act(async () => {
+            document.documentElement.setAttribute(
+                EXTENSION_STAMP_ATTRIBUTE,
+                '1.4.51',
+            )
+        })
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        expect(trackMock).not.toHaveBeenCalledWith(
+            'prompt_dismissed',
+            expect.anything(),
+        )
     })
 
     it('drops the install CTA when the extension announces itself after hydration', async () => {
